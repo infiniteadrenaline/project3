@@ -1,0 +1,76 @@
+import { getCurrentRestaurant, getOpeningHours, describeToday } from '@/lib/restaurant';
+
+export type SiteRestaurant = {
+  id: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  cuisine: string | null;
+  priceRange: string | null;
+  phone: string | null;
+  email: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  postalCode: string | null;
+  mapsUrl: string | null;
+  heroImageUrl: string | null;
+  logoText: string | null;
+  accentColor: string;
+  acceptsOrders: boolean;
+  reservation: { maxPartySize: number; minLeadMinutes: number; maxAdvanceDays: number };
+};
+
+export type SiteHours = { weekday: number; opens_at: string | null; closes_at: string | null; is_closed: boolean; note: string | null };
+
+export type SiteContext = {
+  restaurant: SiteRestaurant;
+  hours: SiteHours[];
+  now: { open: boolean; label: string };
+};
+
+export async function getSiteContext(): Promise<SiteContext> {
+  const restaurant = await getCurrentRestaurant();
+  const hours = await getOpeningHours(restaurant.id);
+  return {
+    restaurant: {
+      id: restaurant.id,
+      name: restaurant.name,
+      tagline: restaurant.tagline,
+      description: restaurant.description,
+      cuisine: restaurant.cuisine,
+      priceRange: restaurant.price_range,
+      phone: restaurant.phone,
+      email: restaurant.email,
+      addressLine1: restaurant.address_line1,
+      addressLine2: restaurant.address_line2,
+      city: restaurant.city,
+      postalCode: restaurant.postal_code,
+      mapsUrl: restaurant.maps_url,
+      heroImageUrl: restaurant.hero_image_url,
+      logoText: restaurant.logo_text,
+      accentColor: restaurant.accent_color,
+      acceptsOrders: restaurant.accepts_orders,
+      reservation: {
+        maxPartySize: restaurant.max_party_size,
+        minLeadMinutes: restaurant.min_lead_minutes,
+        maxAdvanceDays: restaurant.max_advance_days,
+      },
+    },
+    hours,
+    now: describeToday(hours),
+  };
+}
+
+export function formatTime(value: string | null): string {
+  if (!value) return '';
+  const [hour, minute] = value.split(':').map(Number);
+  const suffix = hour >= 12 ? 'pm' : 'am';
+  const display = hour % 12 === 0 ? 12 : hour % 12;
+  return minute === 0 ? `${display}${suffix}` : `${display}:${String(minute).padStart(2, '0')}${suffix}`;
+}
+
+export function formatDate(value: string): string {
+  const date = new Date(`${value}T12:00:00`);
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}

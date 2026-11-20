@@ -1,0 +1,98 @@
+import Link from 'next/link';
+import { getSiteContext, formatTime } from '@/lib/site';
+import { WEEKDAYS } from '@/lib/restaurant';
+import { SiteHeader } from '@/components/customer/SiteHeader';
+import { BottomNav } from '@/components/customer/BottomNav';
+
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const { restaurant, hours, now } = await getSiteContext();
+  const today = new Date().getDay();
+  const orderedDays = [...Array(7)].map((_, index) => (today + index) % 7);
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader
+        name={restaurant.name}
+        logoText={restaurant.logoText}
+        isOpen={now.open}
+        statusLabel={now.label}
+      />
+      <main className="flex-1 pb-20 md:pb-0">{children}</main>
+
+      <footer className="mt-16 border-t border-cream-200 bg-cream-100/70">
+        <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="sm:col-span-2">
+            <p className="font-display text-xl font-semibold text-ink-900">{restaurant.name}</p>
+            <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-500">
+              {restaurant.tagline ?? restaurant.description}
+            </p>
+            <p className="mt-4 text-sm text-ink-500">
+              {[restaurant.addressLine1, restaurant.city, restaurant.postalCode].filter(Boolean).join(', ')}
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Hours</h3>
+            <ul className="mt-3 space-y-1.5 text-sm text-ink-500">
+              {orderedDays.map((weekday) => {
+                const day = hours.find((h) => h.weekday === weekday);
+                return (
+                  <li key={weekday} className="flex justify-between gap-4">
+                    <span className={weekday === today ? 'font-medium text-ink-900' : undefined}>
+                      {WEEKDAYS[weekday].slice(0, 3)}
+                    </span>
+                    <span className={weekday === today ? 'font-medium text-ink-900' : undefined}>
+                      {!day || day.is_closed || !day.opens_at
+                        ? 'Closed'
+                        : `${formatTime(day.opens_at)}–${formatTime(day.closes_at)}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Contact</h3>
+            <ul className="mt-3 space-y-2 text-sm text-ink-500">
+              {restaurant.phone ? (
+                <li>
+                  <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className="hover:text-terracotta-600">
+                    {restaurant.phone}
+                  </a>
+                </li>
+              ) : null}
+              {restaurant.email ? (
+                <li>
+                  <a href={`mailto:${restaurant.email}`} className="hover:text-terracotta-600">
+                    {restaurant.email}
+                  </a>
+                </li>
+              ) : null}
+              {restaurant.mapsUrl ? (
+                <li>
+                  <a href={restaurant.mapsUrl} className="hover:text-terracotta-600" target="_blank" rel="noreferrer">
+                    Directions
+                  </a>
+                </li>
+              ) : null}
+              <li>
+                <Link href="/chat" className="hover:text-terracotta-600">
+                  Message the restaurant
+                </Link>
+              </li>
+            </ul>
+            <p className="mt-6 text-[12px] text-ink-500/80">
+              Staff?{' '}
+              <Link href="/staff/login" className="underline decoration-cream-300 underline-offset-2 hover:text-terracotta-600">
+                Staff sign in
+              </Link>
+            </p>
+          </div>
+        </div>
+      </footer>
+
+      <BottomNav />
+    </div>
+  );
+}
