@@ -1,0 +1,81 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { clsx } from '@/lib/clsx';
+
+const ITEMS = [
+  {
+    href: '/',
+    label: 'Home',
+    icon: (
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5 12 3l9 7.5M5.5 9.5V21h13V9.5" />
+    ),
+  },
+  {
+    href: '/menu',
+    label: 'Menu',
+    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h10" />,
+  },
+  {
+    href: '/chat',
+    label: 'Chat',
+    icon: (
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M21 12a8 8 0 1 1-3.2-6.4M21 5v5h-5"
+      />
+    ),
+  },
+  {
+    href: '/reserve',
+    label: 'Reserve',
+    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
+  },
+  {
+    href: '/my',
+    label: 'My visits',
+    icon: <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0" />,
+  },
+];
+
+export function BottomNav() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-cream-200 bg-cream-50/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <ul className="grid grid-cols-5">
+        {ITEMS.map((item) => {
+          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={clsx(
+                  'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
+                  active ? 'text-terracotta-600' : 'text-ink-500',
+                )}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-5.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={active ? 2 : 1.7}
+                  aria-hidden
+                >
+                  {item.icon}
+                </svg>
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

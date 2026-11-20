@@ -1,0 +1,287 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { cookies } from 'next/headers';
+import bcrypt from 'bcryptjs';
+import { query, queryOne } from './db';
+import { env } from './env';
+
+export const STAFF_COOKIE = 'lumina_staff';
+export const CUSTOMER_COOKIE = 'lumina_customer';
+export const GUEST_COOKIE = 'lumina_guest';
+
+const SESSION_DAYS = 30;
+
+export type StaffRole = 'manager' | 'waiter' | 'kitchen';
+
+export type StaffSession = {
+  sessionId: string;
+  staffUserId: string;
+  restaurantId: string;
+  email: string;
+  name: string;
+  role: StaffRole;
+};
+
+export type CustomerSession = {
+  sessionId: string;
+  customerId: string;
+  restaurantId: string;
+  email: string;
+  name: string;
+};
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function newToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 11);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+type CookieJar = { set: (name: string, value: string, opts: Record<string, unknown>) => void; delete: (name: string) => void };
+
+function cookieOptions(maxAgeSeconds: number) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: env.isProd,
+    path: '/',
+    maxAge: maxAgeSeconds,
+  };
+}
+
+function jarFrom(store: CookieJar) {
+  return store;
+}
+
+async function writeSessionCookie(store: CookieJar, name: string, token: string) {
+  jarFrom(store).set(name, token, cookieOptions(SESSION_DAYS * 24 * 60 * 60));
+}
+
+async function createSession(params: {
+  subjectType: 'staff' | 'customer' | 'guest';
+  restaurantId: string;
+  staffUserId?: string;
+  customerId?: string;
+  guestToken?: string;
+  userAgent?: string;
+}): Promise<string> {
+  const token = newToken();
+  await query(
+    `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`,
+    [
+      hashToken(token),
+      params.subjectType,
+      params.staffUserId ?? null,
+      params.customerId ?? null,
+      params.restaurantId,
+      params.guestToken ?? null,
+      params.userAgent?.slice(0, 300) ?? null,
+      String(SESSION_DAYS),
+    ],
+  );
+  return token;
+}
+
+export async function startStaffSession(params: {
+  restaurantId: string;
+  staffUserId: string;
+  userAgent?: string;
+}): Promise<void> {
+  const store = await cookies();
+  const token = await createSession({
+    subjectType: 'staff',
+    restaurantId: params.restaurantId,
+    staffUserId: params.staffUserId,
+    userAgent: params.userAgent,
+  });
+  await writeSessionCookie(store as unknown as CookieJar, STAFF_COOKIE, token);
+}
+
+export async function startCustomerSession(params: {
+  restaurantId: string;
+  customerId: string;
+  userAgent?: string;
+}): Promise<void> {
+  const store = await cookies();
+  const token = await createSession({
+    subjectType: 'customer',
+    restaurantId: params.restaurantId,
+    customerId: params.customerId,
+    userAgent: params.userAgent,
+  });
+  await writeSessionCookie(store as unknown as CookieJar, CUSTOMER_COOKIE, token);
+}
+
+/** Guest sessions let anonymous visitors message, reserve and track orders. */
+export async function startGuestSession(restaurantId: string): Promise<string> {
+  const store = await cookies();
+  const guestToken = newToken();
+  const token = await createSession({
+    subjectType: 'guest',
+    restaurantId,
+    guestToken,
+  });
+  await writeSessionCookie(store as unknown as CookieJar, GUEST_COOKIE, token);
+  return guestToken;
+}
+
+export async function endSession(cookieName: string): Promise<void> {
+  const store = await cookies();
+  const token = store.get(cookieName)?.value;
+  if (token) {
+    await query('delete from sessions where token_hash = $1', [hashToken(token)]);
+  }
+  store.delete(cookieName);
+}
+
+async function readSession(cookieName: string) {
+  const store = await cookies();
+  const token = store.get(cookieName)?.value;
+  if (!token) return null;
+  return queryOne<{
+    id: string;
+    subject_type: string;
+    staff_user_id: string | null;
+    customer_id: string | null;
+    restaurant_id: string;
+    guest_token: string | null;
+  }>(
+    `select id, subject_type, staff_user_id, customer_id, restaurant_id, guest_token
+       from sessions
+      where token_hash = $1 and expires_at > now()`,
+    [hashToken(token)],
+  );
+}
+
+/** Resolves the current staff member, enforcing that the account is active. */
+export async function getStaffSession(): Promise<StaffSession | null> {
+  const session = await readSession(STAFF_COOKIE);
+  if (!session?.staff_user_id) return null;
+  const staff = await queryOne<{
+    id: string;
+    restaurant_id: string;
+    email: string;
+    name: string;
+    role: StaffRole;
+    status: string;
+  }>(
+    `select id, restaurant_id, email, name, role, status from staff_users where id = $1`,
+    [session.staff_user_id],
+  );
+  if (!staff || staff.status !== 'active') return null;
+  return {
+    sessionId: session.id,
+    staffUserId: staff.id,
+    restaurantId: staff.restaurant_id,
+    email: staff.email,
+    name: staff.name,
+    role: staff.role,
+  };
+}
+
+export async function getCustomerSession(): Promise<CustomerSession | null> {
+  const session = await readSession(CUSTOMER_COOKIE);
+  if (!session?.customer_id) return null;
+  const customer = await queryOne<{ id: string; restaurant_id: string; email: string; name: string }>(
+    `select id, restaurant_id, email, name from customers where id = $1`,
+    [session.customer_id],
+  );
+  if (!customer) return null;
+  return {
+    sessionId: session.id,
+    customerId: customer.id,
+    restaurantId: customer.restaurant_id,
+    email: customer.email,
+    name: customer.name,
+  };
+}
+
+export async function getGuestToken(): Promise<string | null> {
+  const session = await readSession(GUEST_COOKIE);
+  return session?.guest_token ?? null;
+}
+
+/**
+ * Resolves the acting customer identity for a write operation, minting a guest
+ * session when the visitor has none so their submission stays claimable later.
+ */
+export async function ensureCustomerIdentity(): Promise<{
+  customerId: string | null;
+  guestToken: string | null;
+  name: string | null;
+  email: string | null;
+}> {
+  const customer = await getCustomerSession();
+  if (customer) {
+    return { customerId: customer.customerId, guestToken: null, name: customer.name, email: customer.email };
+  }
+  const existing = await getGuestToken();
+  if (existing) return { customerId: null, guestToken: existing, name: null, email: null };
+
+  const session = await readSession(GUEST_COOKIE);
+  const restaurantId = session?.restaurant_id ?? (await currentRestaurantId());
+  return { customerId: null, guestToken: await startGuestSession(restaurantId), name: null, email: null };
+}
+
+async function currentRestaurantId(): Promise<string> {
+  const { getCurrentRestaurant } = await import('./restaurant');
+  const restaurant = await getCurrentRestaurant();
+  return restaurant.id;
+}
+
+export type Viewer = {
+  kind: 'staff' | 'customer' | 'guest' | 'anonymous';
+  restaurantId?: string;
+  staff?: StaffSession;
+  customer?: CustomerSession;
+  guestToken?: string;
+};
+
+/** Resolves whoever is making the request, in priority order. */
+export async function getViewer(): Promise<Viewer> {
+  const staff = await getStaffSession();
+  if (staff) return { kind: 'staff', restaurantId: staff.restaurantId, staff };
+  const customer = await getCustomerSession();
+  if (customer) return { kind: 'customer', restaurantId: customer.restaurantId, customer };
+  const guestToken = await getGuestToken();
+  if (guestToken) {
+    const session = await readSession(GUEST_COOKIE);
+    return { kind: 'guest', restaurantId: session?.restaurant_id, guestToken };
+  }
+  return { kind: 'anonymous' };
+}
+
+export class HttpError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, message: string, code = 'error') {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Requires an active staff session with one of the given roles. */
+export async function requireStaff(roles?: StaffRole[]): Promise<StaffSession> {
+  const staff = await getStaffSession();
+  if (!staff) throw new HttpError(401, 'Sign in to the staff dashboard to continue.', 'unauthenticated');
+  if (roles && !roles.includes(staff.role)) {
+    throw new HttpError(403, 'Your role does not have access to this action.', 'forbidden');
+  }
+  return staff;
+}
+
+export async function requireCustomer(): Promise<CustomerSession> {
+  const customer = await getCustomerSession();
+  if (!customer) throw new HttpError(401, 'Please sign in to continue.', 'unauthenticated');
+  return customer;
+}
