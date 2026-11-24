@@ -33,7 +33,7 @@ export default async function MenuPage() {
 
         <div className="container-page pb-10">
           <MenuBrowser categories={categories} acceptsOrders={restaurant.acceptsOrders} />
-          <CartBar href="/order" />
+          <CartBar href="/restaurant/order" />
         </div>
       </CartProvider>
     </ToastProvider>

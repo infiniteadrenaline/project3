@@ -1,5 +1,5 @@
 import { isUniqueViolation, query } from '@/lib/db';
-import { HttpError, hashPassword, startCustomerSession } from '@/lib/auth';
+import { HttpError, claimGuestHistory, getGuestToken, hashPassword, startCustomerSession } from '@/lib/auth';
 import { ok, readJson, route } from '@/lib/api';
 import { customerSignupSchema } from '@/lib/validation';
 import { getCurrentRestaurant } from '@/lib/restaurant';
@@ -18,6 +18,11 @@ export const POST = route(async (req) => {
       [restaurant.id, body.email, body.name, body.phone ?? null, hash],
     );
     const customer = rows[0];
+    // Anything they did as a guest follows them into the new account.
+    const guestToken = await getGuestToken();
+    if (guestToken) {
+      await claimGuestHistory({ restaurantId: restaurant.id, guestToken, customerId: customer.id });
+    }
     await startCustomerSession({
       restaurantId: restaurant.id,
       customerId: customer.id,

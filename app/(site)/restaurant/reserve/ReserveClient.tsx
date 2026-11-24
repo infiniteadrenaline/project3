@@ -22,16 +22,6 @@ type Reservation = {
   access_token?: string;
 };
 
-type Availability = {
-  day: { opensAt: string | null; closesAt: string | null; isClosed: boolean; note: string | null } | null;
-  slot: { bookedSeats: number; bookings: number; capacitySeats: number };
-};
-
-function todayISO(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
 function timeSlots(open: string | null, close: string | null, slotMinutes = 30) {
   const slots: string[] = [];
   if (!open || !close) return slots;
@@ -53,16 +43,19 @@ export function ReserveClient({
   maxAdvanceDays,
   hours,
   initialDate,
+  today,
 }: {
   restaurantName: string;
   maxPartySize: number;
   maxAdvanceDays: number;
   hours: { weekday: number; opens_at: string | null; closes_at: string | null; is_closed: boolean; note: string | null }[];
   initialDate?: string;
+  /** Today's date at the restaurant, so a traveller's clock cannot book the past. */
+  today: string;
 }) {
   const toast = useToast();
   const [step, setStep] = useState<'details' | 'done'>('details');
-  const [date, setDate] = useState(initialDate ?? todayISO());
+  const [date, setDate] = useState(initialDate ?? today);
   const [partySize, setPartySize] = useState(2);
   const [time, setTime] = useState('');
   const [name, setName] = useState('');
@@ -71,7 +64,6 @@ export function ReserveClient({
   const [notes, setNotes] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [availability, setAvailability] = useState<Availability | null>(null);
   const [existing, setExisting] = useState<Reservation[]>([]);
   const [created, setCreated] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -113,14 +105,6 @@ export function ReserveClient({
     if (!slots.length) setTime('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, slots.join(',')]);
-
-  useEffect(() => {
-    if (!date || !time) return;
-    const params = new URLSearchParams({ date, time });
-    api<Availability>(`/api/reservations/availability?${params}`)
-      .then(setAvailability)
-      .catch(() => setAvailability(null));
-  }, [date, time]);
 
   const maxDate = useMemo(() => {
     const limit = new Date();
@@ -208,13 +192,13 @@ export function ReserveClient({
 
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             <Link
-              href="/menu"
+              href="/restaurant/menu"
               className="inline-flex h-11 items-center justify-center rounded-xl bg-terracotta-500 text-sm font-semibold text-white transition hover:bg-terracotta-600"
             >
               Order before you arrive
             </Link>
             <Link
-              href="/chat"
+              href="/restaurant/chat"
               className="inline-flex h-11 items-center justify-center rounded-xl bg-white text-sm font-semibold text-ink-900 ring-1 ring-cream-300 transition hover:bg-cream-100"
             >
               Message the restaurant
@@ -284,7 +268,7 @@ export function ReserveClient({
             <Input
               type="date"
               value={date}
-              min={todayISO()}
+              min={today}
               max={maxDate}
               onChange={(event) => setDate(event.target.value)}
             />
@@ -334,14 +318,10 @@ export function ReserveClient({
             </p>
           )}
 
-          {availability ? (
-            <p className="mt-2.5 text-[12.5px] leading-relaxed text-ink-500">
-              {availability.slot.bookings === 0
-                ? 'Nothing else booked at that time yet — a good chance we can seat you.'
-                : `${availability.slot.bookings} other ${availability.slot.bookings === 1 ? 'booking' : 'bookings'} around that time.`}{' '}
-              Every request is confirmed by a person, so this is a guide, not a guarantee.
-            </p>
-          ) : null}
+          <p className="mt-2.5 text-[12.5px] leading-relaxed text-ink-500">
+            We confirm every booking by hand, so we will reply to let you know the table is yours. Not sure about a
+            time? Message us and we will check the floor.
+          </p>
         </div>
 
         <div className="mt-6 space-y-4">

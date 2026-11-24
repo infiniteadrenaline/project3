@@ -4,6 +4,7 @@ import { HttpError } from '@/lib/auth';
 import { audit } from '@/lib/menu-admin';
 import { emitEvent } from '@/lib/events';
 import { imageUrlSchema } from '@/lib/image-hosts';
+import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #c2410c.');
 
@@ -27,7 +28,7 @@ export const settingsSchema = z.object({
   maxPartySize: z.coerce.number().int().min(1).max(200).optional(),
   minLeadMinutes: z.coerce.number().int().min(0).max(10080).optional(),
   maxAdvanceDays: z.coerce.number().int().min(1).max(365).optional(),
-  autoConfirmReservations: z.boolean().optional(),
+  timezone: z.string().trim().min(1).max(64).refine(isValidTimeZone, 'Use a valid IANA timezone, e.g. America/Los_Angeles.').optional(),
   acceptsOrders: z.boolean().optional(),
   orderLeadMinutes: z.coerce.number().int().min(0).max(1440).optional(),
 });
@@ -43,7 +44,7 @@ export async function updateSettings(
         address_line1 = $9, address_line2 = $10, city = $11, postal_code = $12, maps_url = $13,
         hero_image_url = $14, logo_text = $15, accent_color = $16,
         reservation_slot_minutes = $17, max_party_size = $18, min_lead_minutes = $19,
-        max_advance_days = $20, auto_confirm_reservations = $21, accepts_orders = $22,
+        max_advance_days = $20, timezone = $21, accepts_orders = $22,
         order_lead_minutes = $23, updated_at = now()
       where id = $1`,
     [
@@ -67,7 +68,7 @@ export async function updateSettings(
       input.maxPartySize ?? 12,
       input.minLeadMinutes ?? 0,
       input.maxAdvanceDays ?? 60,
-      input.autoConfirmReservations ?? false,
+      safeTimeZone(input.timezone),
       input.acceptsOrders ?? true,
       input.orderLeadMinutes ?? 0,
     ],

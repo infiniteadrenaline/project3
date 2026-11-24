@@ -1,6 +1,7 @@
 import { query, queryOne, withTransaction } from './db';
 import { HttpError, newToken, type StaffRole } from './auth';
 import { emitEvent } from './events';
+import { wallClockToInstant } from './timezone';
 import type { z } from 'zod';
 import type { reservationSchema } from './validation';
 
@@ -110,7 +111,9 @@ export function validateReservationTiming(
     maxPartySize: number;
     minLeadMinutes: number;
     maxAdvanceDays: number;
+    timeZone: string;
   },
+  now: Date = new Date(),
 ): void {
   if (input.partySize > settings.maxPartySize) {
     throw new HttpError(
@@ -119,11 +122,10 @@ export function validateReservationTiming(
       'party_too_large',
     );
   }
-  const requested = new Date(`${input.date}T${input.time}:00`);
+  const requested = wallClockToInstant(input.date, input.time, settings.timeZone);
   if (Number.isNaN(requested.getTime())) {
     throw new HttpError(422, 'Enter a valid date and time.', 'invalid_datetime');
   }
-  const now = new Date();
   if (requested.getTime() < now.getTime() + settings.minLeadMinutes * 60_000) {
     throw new HttpError(
       422,
@@ -139,15 +141,18 @@ export function validateReservationTiming(
   }
 }
 
+/**
+ * Bookings always start 'pending'. Only a staff decision moves a reservation
+ * out of that state — the app never books a table on its own.
+ */
 export async function createReservation(params: {
   restaurantId: string;
   customerId?: string | null;
   guestToken?: string | null;
   input: z.infer<typeof reservationSchema>;
-  autoConfirm: boolean;
 }): Promise<ReservationRow> {
   const token = newToken();
-  const status = params.autoConfirm ? 'confirmed' : 'pending';
+  const status = 'pending';
   const row = await withTransaction(async (client) => {
     const inserted = await client.query<{ id: string }>(
       `insert into reservations (restaurant_id, customer_id, guest_session_token, guest_name, guest_email,
@@ -167,8 +172,8 @@ export async function createReservation(params: {
         params.input.notes ?? null,
         status,
         token,
-        params.autoConfirm ? new Date() : null,
-        params.autoConfirm ? 'Automatically confirmed by restaurant settings.' : null,
+        null,
+        null,
       ],
     );
     const id = inserted.rows[0].id;

@@ -190,14 +190,14 @@ export function TablesManager({ appUrl }: { appUrl: string }) {
         {qr ? (
           <div className="space-y-3 text-center">
             <img
-              src={`/api/qr?data=${encodeURIComponent(`${appUrl}/t/${qr.qr_token}`)}`}
+              src={`/api/qr?data=${encodeURIComponent(`${appUrl}/restaurant/t/${qr.qr_token}`)}`}
               alt={`QR code for table ${qr.label}`}
               className="mx-auto size-52 rounded-xl bg-white p-2 ring-1 ring-cream-300"
             />
-            <p className="text-[12.5px] break-all text-ink-500">{`${appUrl}/t/${qr.qr_token}`}</p>
+            <p className="text-[12.5px] break-all text-ink-500">{`${appUrl}/restaurant/t/${qr.qr_token}`}</p>
             <div className="flex justify-center gap-2">
               <a
-                href={`/api/qr?data=${encodeURIComponent(`${appUrl}/t/${qr.qr_token}`)}&download=1`}
+                href={`/api/qr?data=${encodeURIComponent(`${appUrl}/restaurant/t/${qr.qr_token}`)}&download=1`}
                 download={`table-${qr.label}-qr.png`}
                 className="inline-flex h-10 items-center rounded-xl bg-ink-900 px-4 text-[13px] font-semibold text-cream-50"
               >

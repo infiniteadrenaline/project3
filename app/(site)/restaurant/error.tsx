@@ -28,7 +28,7 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
           Try again
         </button>
         <a
-          href="/chat"
+          href="/restaurant/chat"
           className="rounded-full px-5 py-3 text-sm font-semibold text-ink-700 ring-1 ring-cream-300 transition hover:bg-cream-100"
         >
           Message the restaurant

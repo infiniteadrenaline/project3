@@ -149,7 +149,7 @@ export function OrderPageClient({
           Browse the menu and add a few things. You can order now or send it in when you sit down.
         </p>
         <Link
-          href="/menu"
+          href="/restaurant/menu"
           className="mt-6 inline-flex h-11 items-center rounded-xl bg-terracotta-500 px-5 text-sm font-semibold text-white transition hover:bg-terracotta-600"
         >
           Open the menu
@@ -404,13 +404,13 @@ function OrderConfirmation({
 
       <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
         <Link
-          href="/my"
+          href="/restaurant/my"
           className="inline-flex h-12 items-center justify-center rounded-xl bg-terracotta-500 text-sm font-semibold text-white transition hover:bg-terracotta-600"
         >
           Track this order
         </Link>
         <Link
-          href={`/my?order=${order.access_token}`}
+          href={`/restaurant/my?order=${order.access_token}`}
           className="inline-flex h-12 items-center justify-center rounded-xl bg-white text-sm font-semibold text-ink-900 ring-1 ring-cream-300 transition hover:bg-cream-100"
         >
           Add more in a moment
@@ -418,7 +418,7 @@ function OrderConfirmation({
       </div>
       <p className={clsx('mt-4 text-center text-[12.5px] text-ink-500')}>
         Need to change something?{' '}
-        <Link href="/chat" className="font-medium text-terracotta-600 underline underline-offset-2">
+        <Link href="/restaurant/chat" className="font-medium text-terracotta-600 underline underline-offset-2">
           Message the restaurant
         </Link>
       </p>

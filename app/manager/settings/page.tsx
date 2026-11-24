@@ -36,7 +36,7 @@ export default async function ManagerSettingsPage() {
           maxPartySize: restaurant.max_party_size,
           minLeadMinutes: restaurant.min_lead_minutes,
           maxAdvanceDays: restaurant.max_advance_days,
-          autoConfirmReservations: restaurant.auto_confirm_reservations,
+          timezone: restaurant.timezone,
           acceptsOrders: restaurant.accepts_orders,
           orderLeadMinutes: restaurant.order_lead_minutes,
         }}

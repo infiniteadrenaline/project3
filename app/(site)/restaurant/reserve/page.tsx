@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function ReservePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const params = await searchParams;
-  const { restaurant, hours } = await getSiteContext();
+  const { restaurant, hours, todayISO } = await getSiteContext();
 
   return (
     <ToastProvider>
@@ -22,6 +22,7 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
         maxAdvanceDays={restaurant.reservation.maxAdvanceDays}
         hours={hours}
         initialDate={params.date}
+        today={todayISO}
       />
     </ToastProvider>
   );

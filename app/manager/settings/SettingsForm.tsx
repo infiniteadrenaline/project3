@@ -26,7 +26,7 @@ export type RestaurantSettings = {
   maxPartySize: number;
   minLeadMinutes: number;
   maxAdvanceDays: number;
-  autoConfirmReservations: boolean;
+  timezone: string;
   acceptsOrders: boolean;
   orderLeadMinutes: number;
 };
@@ -64,7 +64,7 @@ export function SettingsForm({ initial }: { initial: RestaurantSettings }) {
           maxPartySize: form.maxPartySize,
           minLeadMinutes: form.minLeadMinutes,
           maxAdvanceDays: form.maxAdvanceDays,
-          autoConfirmReservations: form.autoConfirmReservations,
+          timezone: form.timezone,
           acceptsOrders: form.acceptsOrders,
           orderLeadMinutes: form.orderLeadMinutes,
         },
@@ -180,20 +180,23 @@ export function SettingsForm({ initial }: { initial: RestaurantSettings }) {
           </Field>
         </div>
 
-        <label className="mt-3.5 flex items-start gap-2.5 rounded-lg bg-cream-50 p-3 text-[13px] text-ink-700 ring-1 ring-cream-200">
-          <input
-            type="checkbox"
-            checked={form.autoConfirmReservations}
-            onChange={(event) => set('autoConfirmReservations', event.target.checked)}
-            className="mt-0.5 size-4 rounded border-cream-300"
+        <Field
+          label="Restaurant timezone"
+          hint="IANA zone, e.g. America/Los_Angeles. Reservation times and opening hours are read in this zone, not the server's."
+        >
+          <Input
+            value={form.timezone}
+            onChange={(event) => set('timezone', event.target.value)}
+            placeholder="America/Los_Angeles"
+            autoComplete="off"
+            spellCheck={false}
           />
-          <span>
-            <span className="font-medium text-ink-900">Confirm bookings automatically</span>
-            <span className="mt-0.5 block text-[12.5px] text-ink-500">
-              Off by default. Staff confirm by hand, which keeps the floor from being overbooked.
-            </span>
-          </span>
-        </label>
+        </Field>
+
+        <p className="mt-3.5 rounded-lg bg-cream-50 p-3 text-[12.5px] leading-relaxed text-ink-500 ring-1 ring-cream-200">
+          Bookings always arrive as <span className="font-medium text-ink-700">pending</span>. Staff confirm each one by
+          hand, so the floor can never be overbooked by the app.
+        </p>
       </Section>
 
       <Section title="Orders">

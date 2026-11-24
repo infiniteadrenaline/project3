@@ -49,7 +49,6 @@ export const POST = route(async (req) => {
       time: body.time,
       notes: body.notes,
     },
-    autoConfirm: false,
   });
   return ok({ reservation }, { status: 201 });
 });

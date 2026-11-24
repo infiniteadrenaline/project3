@@ -39,6 +39,7 @@ export const POST = route(async (req) => {
       maxPartySize: restaurant.max_party_size,
       minLeadMinutes: restaurant.min_lead_minutes,
       maxAdvanceDays: restaurant.max_advance_days,
+      timeZone: restaurant.timezone,
     },
   );
 
@@ -49,7 +50,6 @@ export const POST = route(async (req) => {
     customerId: identity.customerId,
     guestToken: identity.guestToken,
     input: body,
-    autoConfirm: restaurant.auto_confirm_reservations,
   });
 
   return ok({ reservation }, { status: 201 });

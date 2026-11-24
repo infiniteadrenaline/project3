@@ -18,6 +18,10 @@ const TEST_GUESTS = [
   'Beta',
   'Nosey',
   'Owner',
+  'Claim Test',
+  'Kitchen Scope',
+  'Reply Owner',
+  'Converting Guest',
   'Test Guest',
   'Order Tester',
   'Tamper',
@@ -32,7 +36,23 @@ const TEST_GUESTS = [
   'Concurrent 4',
 ];
 
-const TEST_EMAIL_PATTERNS = ['newhire-%@example.com', 'tester-%@example.com'];
+const TEST_EMAIL_PATTERNS = [
+  'newhire-%@example.com',
+  'tester-%@example.com',
+  'waiter2-%@example.com',
+  'owner-%@example.com',
+  'dup-%@example.com',
+  'login-%@example.com',
+  'prov-%@example.com',
+  'iso-%@example.com',
+];
+
+/** Restaurants provisioned by the owner-registration tests. */
+const TEST_RESTAURANT_SLUGS = [
+  'provisioned-%',
+  'isolated-%',
+  'test-kitchen',
+];
 
 async function main() {
   const apply = process.argv.includes('--apply');
@@ -59,6 +79,16 @@ async function main() {
     `select 1 from staff_users where ${TEST_EMAIL_PATTERNS.map((_, i) => `email like $${i + 1}`).join(' or ')}`,
     TEST_EMAIL_PATTERNS,
   );
+  await count(
+    'restaurants',
+    `select 1 from restaurants where ${TEST_RESTAURANT_SLUGS.map((_, i) => `slug like $${i + 1}`).join(' or ')}`,
+    TEST_RESTAURANT_SLUGS,
+  );
+  await count(
+    'owner accounts',
+    `select 1 from platform_accounts where ${TEST_EMAIL_PATTERNS.map((_, i) => `email like $${i + 1}`).join(' or ')}`,
+    TEST_EMAIL_PATTERNS,
+  );
 
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   for (const [label, n] of Object.entries(counts)) console.log(`  ${label}: ${n}`);
@@ -76,6 +106,15 @@ async function main() {
     await client.query('delete from conversations where guest_name = any($1)', [TEST_GUESTS]);
     for (const pattern of TEST_EMAIL_PATTERNS) {
       await client.query('delete from staff_users where email like $1', [pattern]);
+    }
+    // Restaurants go before owner accounts: restaurants.owner_account_id
+    // references platform_accounts, and dropping a restaurant cascades to the
+    // staff, menu, tables and orders provisioned for it.
+    for (const slug of TEST_RESTAURANT_SLUGS) {
+      await client.query('delete from restaurants where slug like $1', [slug]);
+    }
+    for (const pattern of TEST_EMAIL_PATTERNS) {
+      await client.query('delete from platform_accounts where email like $1', [pattern]);
     }
     await client.query('commit');
     console.log(`\nDeleted ${total} test row(s).`);

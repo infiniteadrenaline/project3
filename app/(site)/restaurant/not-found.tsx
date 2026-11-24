@@ -15,13 +15,13 @@ export default function NotFound() {
       </p>
       <div className="mt-7 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
         <Link
-          href="/menu"
+          href="/restaurant/menu"
           className="rounded-full bg-ink-900 px-5 py-3 text-sm font-semibold text-cream-50 transition hover:bg-ink-700"
         >
           Browse the menu
         </Link>
         <Link
-          href="/"
+          href="/restaurant"
           className="rounded-full px-5 py-3 text-sm font-semibold text-ink-700 ring-1 ring-cream-300 transition hover:bg-cream-100"
         >
           Go home

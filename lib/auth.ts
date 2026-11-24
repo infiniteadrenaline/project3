@@ -238,6 +238,48 @@ async function currentRestaurantId(): Promise<string> {
   return restaurant.id;
 }
 
+/**
+ * Hands a browser guest's history to the account that just signed in or up.
+ * Everything they did anonymously (threads, bookings, orders) follows them, so
+ * signing up does not lose the conversation they were having at the table.
+ * Runs in one transaction: either the whole history moves or none of it does.
+ */
+export async function claimGuestHistory(params: {
+  restaurantId: string;
+  guestToken: string;
+  customerId: string;
+}): Promise<{ conversations: number; reservations: number; orders: number }> {
+  const { withTransaction } = await import('./db');
+  return withTransaction(async (client) => {
+    const conversations = await client.query(
+      `update conversations
+          set customer_id = $3, guest_session_token = null
+        where restaurant_id = $1 and guest_session_token = $2
+          and (customer_id is null or customer_id = $3)`,
+      [params.restaurantId, params.guestToken, params.customerId],
+    );
+    const reservations = await client.query(
+      `update reservations
+          set customer_id = $3, guest_session_token = null
+        where restaurant_id = $1 and guest_session_token = $2
+          and (customer_id is null or customer_id = $3)`,
+      [params.restaurantId, params.guestToken, params.customerId],
+    );
+    const orders = await client.query(
+      `update orders
+          set customer_id = $3, guest_session_token = null
+        where restaurant_id = $1 and guest_session_token = $2
+          and (customer_id is null or customer_id = $3)`,
+      [params.restaurantId, params.guestToken, params.customerId],
+    );
+    return {
+      conversations: conversations.rowCount ?? 0,
+      reservations: reservations.rowCount ?? 0,
+      orders: orders.rowCount ?? 0,
+    };
+  });
+}
+
 export type Viewer = {
   kind: 'staff' | 'customer' | 'guest' | 'anonymous';
   restaurantId?: string;

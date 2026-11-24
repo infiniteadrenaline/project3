@@ -1,5 +1,5 @@
 import { queryOne } from '@/lib/db';
-import { HttpError, startCustomerSession, verifyPassword } from '@/lib/auth';
+import { HttpError, claimGuestHistory, getGuestToken, startCustomerSession, verifyPassword } from '@/lib/auth';
 import { ok, readJson, route } from '@/lib/api';
 import { loginSchema } from '@/lib/validation';
 import { getCurrentRestaurant } from '@/lib/restaurant';
@@ -26,6 +26,11 @@ export const POST = route(async (req) => {
     throw new HttpError(401, 'That email and password do not match.', 'invalid_credentials');
   }
 
+  // A guest who books first and signs in later keeps that history.
+  const guestToken = await getGuestToken();
+  if (guestToken) {
+    await claimGuestHistory({ restaurantId: restaurant.id, guestToken, customerId: customer.id });
+  }
   await startCustomerSession({
     restaurantId: restaurant.id,
     customerId: customer.id,

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
 import { api, errorMessage } from '@/lib/client';
+import { staffNext } from '@/lib/redirects';
 
 export function StaffLoginForm() {
   const router = useRouter();
@@ -19,9 +20,14 @@ export function StaffLoginForm() {
     setError(null);
     setLoading(true);
     try {
-      await api('/api/auth/staff/login', { method: 'POST', body: { email: email.trim(), password } });
-      const next = params.get('next');
-      router.replace(next && next.startsWith('/staff') ? next : '/staff');
+      const result = await api<{ staff?: { role?: string } }>('/api/auth/staff/login', {
+        method: 'POST',
+        body: { email: email.trim(), password },
+      });
+      // Managers run the restaurant, so send them to the console they came for
+      // unless the redirect they arrived with is explicitly allowed.
+      const fallback = result?.staff?.role === 'manager' ? '/manager' : '/staff';
+      router.replace(staffNext(params.get('next'), fallback));
       router.refresh();
     } catch (caught) {
       setError(errorMessage(caught));

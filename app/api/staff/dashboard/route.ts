@@ -9,9 +9,13 @@ import { latestEventId } from '@/lib/events';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Counts and lists that drive the staff overview screen. */
+/**
+ * Counts and lists that drive the staff overview screen.
+ * Kitchen sees order work only — guest conversations and bookings are not theirs.
+ */
 export const GET = route(async () => {
   const staff = await requireStaff();
+  const seesFrontOfHouse = staff.role !== 'kitchen';
 
   const [counts, conversations, reservations, orders, cursor] = await Promise.all([
     queryOne<{
@@ -38,8 +42,12 @@ export const GET = route(async () => {
          (select count(*)::int from staff_users where restaurant_id = $1 and status = 'pending') as pending_staff`,
       [staff.restaurantId],
     ),
-    listConversations(staff.restaurantId, 6, { awaitingStaffOnly: true }),
-    listReservations(staff.restaurantId, { statuses: ['pending', 'confirmed', 'seated'], limit: 8 }),
+    seesFrontOfHouse
+      ? listConversations(staff.restaurantId, 6, { awaitingStaffOnly: true })
+      : Promise.resolve([]),
+    seesFrontOfHouse
+      ? listReservations(staff.restaurantId, { statuses: ['pending', 'confirmed', 'seated'], limit: 8 })
+      : Promise.resolve([]),
     listOrders(staff.restaurantId, { statuses: ['submitted', 'accepted', 'preparing', 'ready'], limit: 12 }),
     latestEventId(staff.restaurantId),
   ]);

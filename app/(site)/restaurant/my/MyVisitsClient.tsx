@@ -211,10 +211,10 @@ export function MyVisitsClient({ initialOrderToken }: { initialOrderToken?: stri
                 ) : null}
                 {reservation.status === 'confirmed' ? (
                   <>
-                    <Link href="/menu" className="text-[12.5px] font-medium text-terracotta-600 hover:text-terracotta-700">
+                    <Link href="/restaurant/menu" className="text-[12.5px] font-medium text-terracotta-600 hover:text-terracotta-700">
                       Order before you arrive →
                     </Link>
-                    <Link href="/chat" className="text-[12.5px] font-medium text-ink-500 hover:text-ink-700">
+                    <Link href="/restaurant/chat" className="text-[12.5px] font-medium text-ink-500 hover:text-ink-700">
                       Message us
                     </Link>
                   </>

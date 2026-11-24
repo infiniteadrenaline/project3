@@ -40,6 +40,36 @@ export const customerSignupSchema = z.object({
   password: passwordSchema,
 });
 
+/**
+ * Owner registration. `confirmPassword` is checked here rather than in the
+ * component so a direct API call cannot skip the confirmation step.
+ */
+export const ownerRegisterSchema = z
+  .object({
+    name: nameSchema,
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm your password.'),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+/** A new restaurant's minimum viable identity. Everything else is configured later. */
+export const restaurantCreateSchema = z.object({
+  name: nameSchema.max(120),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, 'Enter a URL name.')
+    .max(60)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.'),
+  city: z.string().trim().max(120).optional().or(z.literal('').transform(() => undefined)),
+  timezone: z.string().trim().min(1).max(64).default('UTC'),
+});
+
 export const reservationSchema = z.object({
   guestName: nameSchema,
   guestEmail: emailSchema,

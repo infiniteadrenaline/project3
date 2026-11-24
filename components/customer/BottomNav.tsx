@@ -6,19 +6,19 @@ import { clsx } from '@/lib/clsx';
 
 const ITEMS = [
   {
-    href: '/',
+    href: '/restaurant',
     label: 'Home',
     icon: (
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5 12 3l9 7.5M5.5 9.5V21h13V9.5" />
     ),
   },
   {
-    href: '/menu',
+    href: '/restaurant/menu',
     label: 'Menu',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h10" />,
   },
   {
-    href: '/chat',
+    href: '/restaurant/chat',
     label: 'Chat',
     icon: (
       <path
@@ -29,12 +29,12 @@ const ITEMS = [
     ),
   },
   {
-    href: '/reserve',
+    href: '/restaurant/reserve',
     label: 'Reserve',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   },
   {
-    href: '/my',
+    href: '/restaurant/my',
     label: 'My visits',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0" />,
   },
@@ -49,7 +49,7 @@ export function BottomNav() {
     >
       <ul className="grid grid-cols-5">
         {ITEMS.map((item) => {
-          const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const active = item.href === '/restaurant' ? pathname === '/restaurant' : pathname.startsWith(item.href);
           return (
             <li key={item.href}>
               <Link

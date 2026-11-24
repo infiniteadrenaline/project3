@@ -7,10 +7,10 @@ import { WEEKDAYS } from '@/lib/restaurant';
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const { restaurant, hours, now } = await getSiteContext();
+  const { restaurant, hours, now, todayWeekday } = await getSiteContext();
   const menu = await getMenu(restaurant.id);
   const featured = menu.flatMap((category) => category.items).filter((item) => item.is_featured).slice(0, 3);
-  const today = new Date().getDay();
+  const today = todayWeekday;
   const todayHours = hours.find((h) => h.weekday === today);
 
   return (
@@ -43,27 +43,31 @@ export default async function HomePage() {
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
-              href="/reserve"
-              className="inline-flex h-12 items-center rounded-xl bg-cream-50 px-6 text-[15px] font-semibold text-ink-900 shadow-lg transition hover:bg-white"
-            >
-              Reserve a table
-            </Link>
-            <Link
-              href="/menu"
-              className="inline-flex h-12 items-center rounded-xl bg-white/12 px-6 text-[15px] font-semibold text-cream-50 ring-1 ring-white/30 backdrop-blur transition hover:bg-white/20"
-            >
-              See the menu
-            </Link>
-            <Link
-              href="/chat"
-              className="inline-flex h-12 items-center gap-2 rounded-xl px-4 text-[15px] font-medium text-cream-100 transition hover:text-white"
+              href="/restaurant/chat"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-cream-50 px-6 text-[15px] font-semibold text-ink-900 shadow-lg transition hover:bg-white"
             >
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.4 8.4 0 0 1-9 8.4L4 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
               </svg>
-              Ask us anything
+              Message us
+            </Link>
+            <Link
+              href="/restaurant/reserve"
+              className="inline-flex h-12 items-center rounded-xl bg-white/12 px-6 text-[15px] font-semibold text-cream-50 ring-1 ring-white/30 backdrop-blur transition hover:bg-white/20"
+            >
+              Reserve a table
+            </Link>
+            <Link
+              href="/restaurant/menu"
+              className="inline-flex h-12 items-center rounded-xl px-4 text-[15px] font-medium text-cream-100 transition hover:text-white"
+            >
+              See the menu
             </Link>
           </div>
+
+          <p className="mt-5 max-w-md text-[13.5px] leading-relaxed text-cream-200/80">
+            Not sure if there is a table tonight? Send us a message and a person on the floor will tell you.
+          </p>
 
           <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-cream-200/80">
             <span className="inline-flex items-center gap-2">
@@ -87,29 +91,30 @@ export default async function HomePage() {
       <section className="container-page -mt-8 relative z-10">
         <div className="grid gap-3 sm:grid-cols-3">
           <ActionCard
-            href="/order?channel=dine_in"
-            title="Order at your table"
-            body="Scan the code on your table, or pick your table here. Your order goes straight to the kitchen."
-            cta="Start an order"
+            href="/restaurant/chat"
+            title="Ask about a table"
+            body="Message the floor directly. We'll tell you what's free tonight before you commit."
+            cta="Message us"
+            primary
             icon={
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 10h16M6 10V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M5 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.4 8.4 0 0 1-9 8.4L4 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
             }
           />
           <ActionCard
-            href="/order?channel=advance"
+            href="/restaurant/reserve"
+            title="Request a table"
+            body="Pick a date and time and we will confirm it by hand. No account needed."
+            cta="Reserve"
+            icon={
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v3m8-3v3M4 9h16M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z" />
+            }
+          />
+          <ActionCard
+            href="/restaurant/order?channel=advance"
             title="Order before you arrive"
             body="Choose your dishes now and tell us when you expect to sit down. We'll time the kitchen."
             cta="Order ahead"
             icon={<path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />}
-          />
-          <ActionCard
-            href="/chat"
-            title="Ask about a table"
-            body="Message the floor directly. We'll tell you what's free tonight before you commit."
-            cta="Message us"
-            icon={
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.4 8.4 0 0 1-9 8.4L4 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
-            }
           />
         </div>
       </section>
@@ -121,7 +126,7 @@ export default async function HomePage() {
               <h2 className="font-display text-2xl font-semibold text-ink-900 sm:text-3xl">From the kitchen</h2>
               <p className="mt-1.5 text-sm text-ink-500">What we are proudest of this week.</p>
             </div>
-            <Link href="/menu" className="hidden shrink-0 text-sm font-medium text-terracotta-600 hover:text-terracotta-700 sm:block">
+            <Link href="/restaurant/menu" className="hidden shrink-0 text-sm font-medium text-terracotta-600 hover:text-terracotta-700 sm:block">
               Full menu →
             </Link>
           </div>
@@ -130,7 +135,7 @@ export default async function HomePage() {
             {featured.map((item) => (
               <Link
                 key={item.id}
-                href="/menu"
+                href="/restaurant/menu"
                 className="group overflow-hidden rounded-2xl bg-white shadow-[var(--shadow-card)] ring-1 ring-cream-200 transition hover:shadow-[var(--shadow-lift)]"
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-cream-200">
@@ -168,7 +173,7 @@ export default async function HomePage() {
           </dl>
           <p className="mt-6 rounded-xl bg-cream-100 px-4 py-3 text-[13px] leading-relaxed text-ink-700">
             Larger group, a celebration, or a table at short notice?{' '}
-            <Link href="/chat" className="font-medium text-terracotta-600 underline decoration-terracotta-300 underline-offset-2">
+            <Link href="/restaurant/chat" className="font-medium text-terracotta-600 underline decoration-terracotta-300 underline-offset-2">
               Message us
             </Link>{' '}
             and a real person will answer.
@@ -233,13 +238,13 @@ export default async function HomePage() {
           </p>
           <div className="relative mt-7 flex flex-wrap justify-center gap-3">
             <Link
-              href="/order?channel=dine_in"
+              href="/restaurant/order?channel=dine_in"
               className="inline-flex h-11 items-center rounded-xl bg-cream-50 px-5 text-sm font-semibold text-ink-900 transition hover:bg-white"
             >
               Order at my table
             </Link>
             <Link
-              href="/my"
+              href="/restaurant/my"
               className="inline-flex h-11 items-center rounded-xl bg-white/10 px-5 text-sm font-semibold text-cream-50 ring-1 ring-white/25 transition hover:bg-white/20"
             >
               Track my orders
@@ -257,26 +262,46 @@ function ActionCard({
   body,
   cta,
   icon,
+  primary = false,
 }: {
   href: string;
   title: string;
   body: string;
   cta: string;
   icon: React.ReactNode;
+  primary?: boolean;
 }) {
   return (
     <Link
       href={href}
-      className="group flex flex-col rounded-2xl bg-white p-5 shadow-[var(--shadow-lift)] ring-1 ring-cream-200 transition hover:-translate-y-0.5 hover:ring-terracotta-300"
+      className={`group flex flex-col rounded-2xl p-5 shadow-[var(--shadow-lift)] ring-1 transition hover:-translate-y-0.5 ${
+        primary
+          ? 'bg-ink-900 text-cream-50 ring-ink-900 hover:ring-terracotta-400'
+          : 'bg-white ring-cream-200 hover:ring-terracotta-300'
+      }`}
     >
-      <span className="grid size-10 place-items-center rounded-xl bg-terracotta-50 text-terracotta-600">
+      <span
+        className={`grid size-10 place-items-center rounded-xl ${
+          primary ? 'bg-white/12 text-cream-50' : 'bg-terracotta-50 text-terracotta-600'
+        }`}
+      >
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
           {icon}
         </svg>
       </span>
-      <h3 className="mt-3.5 font-display text-[17px] font-semibold text-ink-900">{title}</h3>
-      <p className="mt-1.5 flex-1 text-[13px] leading-relaxed text-ink-500">{body}</p>
-      <span className="mt-3 text-[13px] font-semibold text-terracotta-600 group-hover:text-terracotta-700">{cta} →</span>
+      <h3 className={`mt-3.5 font-display text-[17px] font-semibold ${primary ? 'text-cream-50' : 'text-ink-900'}`}>
+        {title}
+      </h3>
+      <p className={`mt-1.5 flex-1 text-[13px] leading-relaxed ${primary ? 'text-cream-200/85' : 'text-ink-500'}`}>
+        {body}
+      </p>
+      <span
+        className={`mt-3 text-[13px] font-semibold ${
+          primary ? 'text-cream-50' : 'text-terracotta-600 group-hover:text-terracotta-700'
+        }`}
+      >
+        {cta} →
+      </span>
     </Link>
   );
 }

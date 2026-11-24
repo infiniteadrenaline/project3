@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getStaffSession } from '@/lib/auth';
-import { getSiteContext } from '@/lib/site';
+import { getRestaurantById } from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,9 @@ export default async function ManagerLayout({ children }: { children: React.Reac
   if (!staff) redirect('/staff/login?next=/manager');
   if (staff.role !== 'manager') redirect('/staff');
 
-  const { restaurant } = await getSiteContext();
+  // The console belongs to the signed-in manager's restaurant, so read it from
+  // the staff record rather than the deployment-wide slug.
+  const restaurant = await getRestaurantById(staff.restaurantId);
 
   return (
     <div className="min-h-dvh bg-cream-100/60">
@@ -36,7 +38,9 @@ export default async function ManagerLayout({ children }: { children: React.Reac
           <span className="text-cream-300" aria-hidden>
             /
           </span>
-          <span className="font-display text-[15px] font-semibold text-ink-900">{restaurant.name}</span>
+          <span className="font-display text-[15px] font-semibold text-ink-900">
+            {restaurant?.name ?? 'Restaurant'}
+          </span>
           <span className="ml-auto rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-cream-50 uppercase">
             Manager
           </span>
