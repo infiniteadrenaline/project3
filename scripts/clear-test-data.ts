@@ -25,6 +25,10 @@ const isTestEmail = (column: string) => `lower(${column}) ~ '@example[.]com$'`;
 const TEST_RESTAURANT_SLUGS = [
   'provisioned-%',
   'isolated-%',
+  'cross-%',
+  'hours-%',
+  'shared-one-%',
+  'shared-two-%',
   'test-kitchen',
 ];
 
@@ -38,6 +42,9 @@ const TEST_ACCOUNT_EMAILS = [
   'login-%@example.com',
   'prov-%@example.com',
   'iso-%@example.com',
+  'cross-%@example.com',
+  'hours-%@example.com',
+  'shared-%@example.com',
 ];
 
 type Target = { label: string; sql: string; params: unknown[] };
@@ -46,6 +53,18 @@ const TARGETS: Target[] = [
   { label: 'orders', sql: `select * from orders where ${isTestEmail('guest_email')}`, params: [] },
   { label: 'reservations', sql: `select * from reservations where ${isTestEmail('guest_email')}`, params: [] },
   { label: 'conversations', sql: `select * from conversations where ${isTestEmail('guest_email')}`, params: [] },
+  {
+    // deleteTable() deactivates rather than deletes, because orders reference
+    // the row. The manager test removes the table it created, so each run
+    // leaves one inactive row behind. Only touch deactivated tables matching
+    // the test's own label convention that no order has ever referenced.
+    label: 'inactive test tables',
+    sql: `select * from tables t
+           where t.is_active = false
+             and t.label ~ '^T[0-9]+$'
+             and not exists (select 1 from orders o where o.table_id = t.id)`,
+    params: [],
+  },
   {
     label: 'staff accounts',
     sql: `select * from staff_users where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
@@ -129,6 +148,12 @@ async function main() {
     await client.query(`delete from reservations where ${isTestEmail('guest_email')}`);
     // Messages cascade from their conversation.
     await client.query(`delete from conversations where ${isTestEmail('guest_email')}`);
+    await client.query(
+      `delete from tables t
+        where t.is_active = false
+          and t.label ~ '^T[0-9]+$'
+          and not exists (select 1 from orders o where o.table_id = t.id)`,
+    );
     for (const pattern of TEST_ACCOUNT_EMAILS) {
       await client.query('delete from staff_users where lower(email) like $1', [pattern]);
     }
