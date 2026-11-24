@@ -9,6 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
+import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE } from '@/lib/test-fixtures';
 
 // Only the audit assertions read the database directly; dotenv does not
 // override variables already set, so an explicit DATABASE_URL still wins.
@@ -1146,10 +1147,144 @@ test('a partial settings update keeps the stored timezone', async () => {
   // An explicit zone still applies.
   await owner(`/api/manager/${slug}/restaurant`, {
     method: 'PATCH',
-    body: { name: 'TZ Bistro', timezone: 'America/New_York' },
+    body: { timezone: 'America/New_York' },
   });
   const changed = await owner(`/api/manager/${slug}/restaurant`);
   assert.equal(changed.data.restaurant.timezone, 'America/New_York');
+});
+
+test('a partial settings update leaves every omitted field untouched', async () => {
+  const owner = session();
+  const email = `patch-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Patch Owner', email, password, confirmPassword: password },
+  });
+  const slug = `patch-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Patch Bistro', slug, timezone: 'Europe/Rome' },
+  });
+
+  // Populate every editable field.
+  const full = {
+    name: 'Patch Bistro',
+    tagline: 'Wood-fired and unhurried',
+    description: 'A small trattoria with a long table.',
+    cuisine: 'Italian',
+    priceRange: '$$',
+    phone: '+39 06 000000',
+    email: 'hello@patch.example',
+    addressLine1: 'Via Roma 1',
+    addressLine2: 'Piano 2',
+    city: 'Roma',
+    postalCode: '00100',
+    mapsUrl: 'https://maps.example/place',
+    heroImageUrl: '',
+    logoText: 'PB',
+    accentColor: '#b4553a',
+    reservationSlotMinutes: 45,
+    maxPartySize: 20,
+    minLeadMinutes: 30,
+    maxAdvanceDays: 90,
+    timezone: 'Europe/Rome',
+    acceptsOrders: true,
+    orderLeadMinutes: 15,
+  };
+  const seeded = await owner(`/api/manager/${slug}/restaurant`, { method: 'PATCH', body: full });
+  assert.equal(seeded.status, 200, JSON.stringify(seeded.data));
+  const before = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+
+  // A one-field PATCH. Every other column must come back unchanged: a partial
+  // update that writes defaults turns "change the phone number" into "erase the
+  // tagline, address, branding and reservation policy".
+  const saved = await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { phone: '+39 06 999999' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+
+  const after = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+  assert.equal(after.phone, '+39 06 999999', 'the requested field changes');
+  for (const key of Object.keys(before)) {
+    if (key === 'phone' || key === 'updated_at') continue;
+    assert.deepEqual(after[key], before[key], `${key} survives an unrelated PATCH`);
+  }
+  // The columns whose schema defaults could silently reappear.
+  assert.equal(after.reservation_slot_minutes, 45);
+  assert.equal(after.max_party_size, 20);
+  assert.equal(after.min_lead_minutes, 30);
+  assert.equal(after.max_advance_days, 90);
+  assert.equal(after.accent_color, '#b4553a');
+  assert.equal(after.order_lead_minutes, 15);
+  assert.equal(after.accepts_orders, true);
+  assert.equal(after.city, 'Roma');
+
+  // Clearing is still possible: an explicit empty string nulls the column,
+  // rather than being ignored as "absent".
+  await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { tagline: '', description: '' },
+  });
+  const cleared = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+  assert.equal(cleared.tagline, null, 'an explicit blank clears the tagline');
+  assert.equal(cleared.description, null);
+  assert.equal(cleared.city, 'Roma', 'clearing two fields does not touch the others');
+
+  // Nothing at all is a 422, not a silent no-op update.
+  const empty = await owner(`/api/manager/${slug}/restaurant`, { method: 'PATCH', body: {} });
+  assert.equal(empty.status, 422);
+  assert.equal(empty.data.error.code, 'empty_update');
+});
+
+test('the cleanup script only deletes restaurants owned by test accounts', async () => {
+  // A real restaurant may legitimately sit behind a fixture-looking slug such
+  // as `hours-%`. Deleting on slug alone would destroy it, and the cascade
+  // takes its menu, tables and orders with it. The guard must require the
+  // owner to be a test account too.
+  const owner = session();
+  const realEmail = `shopkeeper-${stamp}@realbistro.example`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Real Keeper', email: realEmail, password, confirmPassword: password },
+  });
+  const realSlug = `hours-real-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Real Trattoria', slug: realSlug, timezone: 'Europe/Rome' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // A fixture-owned restaurant with the same prefix must still be selectable.
+  const testEmail = `hours-${stamp}@example.com`;
+  const fixture = session();
+  await fixture('/api/auth/owner/register', {
+    body: { name: 'Fixture Owner', email: testEmail, password, confirmPassword: password },
+  });
+  const fixtureSlug = `hours-${stamp}`;
+  await fixture('/api/owner/restaurants', {
+    body: { name: 'Fixture Bistro', slug: fixtureSlug, timezone: 'Europe/Rome' },
+  });
+
+  const matched = await sqlRows(
+    `select r.slug from restaurants r where ${RESTAURANT_PREDICATE}`,
+    RESTAURANT_PARAMS,
+  );
+  const slugs = matched.map((row) => row.slug);
+
+  assert.ok(slugs.includes(fixtureSlug), 'a test-owned restaurant is selected for cleanup');
+  assert.ok(
+    !slugs.includes(realSlug),
+    'a real restaurant is never selected, even though its slug matches a fixture prefix',
+  );
+
+  // The seeded restaurant has no owner account, so the guard excludes it too.
+  assert.ok(!slugs.includes(SEEDED_SLUG), 'the seeded restaurant is never selected');
+
+  // Clean up by exact id. These rows look like real data on purpose, so the
+  // pattern-based cleanup must never be able to select them.
+  await sqlRows('delete from restaurants where slug = $1', [realSlug]);
+  await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
+  await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
+  await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
 });
 
 test('owner actions are attributed to the owner, not to a null or a staff row', async () => {

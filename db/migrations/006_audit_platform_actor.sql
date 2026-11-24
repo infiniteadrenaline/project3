@@ -28,15 +28,22 @@ create index if not exists audit_log_platform_account_idx
 
 -- Owner-driven changes recorded before this migration cannot be re-attributed:
 -- the identity was discarded at write time and the rows only carry a null. Flag
--- the count so an operator knows the gap is pre-existing rather than a fault.
+-- the gap so an operator knows it is pre-existing rather than a fault.
+--
+-- The marker carries no actor at all, which is how a reader tells it apart from
+-- a real action: both attribution columns are null and `entity` is 'system', a
+-- value no user-driven action uses. Any audit view should render it as a
+-- migration notice rather than as somebody's change.
 insert into audit_log (restaurant_id, action, entity, entity_id, detail)
 select r.id,
        'audit.attribution_gap',
-       'restaurant',
+       'system',
        r.id,
        jsonb_build_object(
+         'system_generated', true,
+         'migration', '006_audit_platform_actor',
          'reason',
-         'audit_log rows from before migration 006 have staff_user_id = null for owner actions; the platform identity was not recorded.'
+         'audit_log rows from before migration 006 have staff_user_id = null for owner actions; the platform identity was not recorded and cannot be recovered.'
        )
   from restaurants r
  where not exists (

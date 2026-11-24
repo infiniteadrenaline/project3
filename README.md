@@ -246,7 +246,9 @@ Staff (role-checked server-side on every call):
 `POST /api/staff/reservations/[id]`.
 
 Manager or owner, scoped to `:slug` and authorized per restaurant:
-`GET|PATCH /api/manager/:slug/restaurant`, `GET /api/manager/:slug/hours`,
+`GET|PATCH /api/manager/:slug/restaurant` (PATCH is genuinely partial: omitted
+fields keep their stored value, an explicit `''` clears a text column, and an
+empty body is a `422`), `GET /api/manager/:slug/hours`,
 `PATCH /api/manager/:slug/hours`, `GET|POST /api/manager/:slug/menu`,
 `POST /api/manager/:slug/menu/categories`,
 `PATCH|DELETE /api/manager/:slug/menu/categories/[id]`,
@@ -473,8 +475,15 @@ onto the floor's board; set `ALLOW_REMOTE_TESTS=1` only when that database is
 disposable.
 
 Even locally it leaves orders, conversations, reservations and staff accounts
-behind. `scripts/clear-test-data.ts` removes them by the fixed guest names and
-`@example.com` addresses the tests use, so it never touches real records:
+behind. `scripts/clear-test-data.ts` matches the reserved `@example.com`
+addresses and the NANP fictional phone range (`555-01xx`) that the tests use,
+never guest names, so a real diner called Alpha keeps their booking. Both
+signals are reserved for documentation and testing, so neither can collide with
+a real customer; the phone rule exists because dine-in orders legitimately
+carry no email at all. Restaurants need two signals before they are eligible: a
+fixture-shaped slug *and* an owner account that is positively a test account.
+A slug alone is not proof — `cross-%` and `hours-%` are plausible names for a
+real restaurant — and deleting one cascades to its menu, tables and orders.
 
 ```bash
 npx tsx scripts/clear-test-data.ts          # report what it would delete

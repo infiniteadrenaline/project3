@@ -9,7 +9,7 @@ import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #c2410c.');
 
 export const settingsSchema = z.object({
-  name: z.string().trim().min(1, 'The restaurant needs a name.').max(120),
+  name: z.string().trim().min(1, 'The restaurant needs a name.').max(120).optional(),
   tagline: z.string().trim().max(160).optional(),
   description: z.string().trim().max(2000).optional(),
   cuisine: z.string().trim().max(80).optional(),
@@ -33,55 +33,73 @@ export const settingsSchema = z.object({
   orderLeadMinutes: z.coerce.number().int().min(0).max(1440).optional(),
 });
 
+/**
+ * Input key -> column, plus how to store it.
+ *
+ * Absence and emptiness mean different things: a key missing from the payload
+ * leaves the column untouched, while an explicit `''` clears it. The form sends
+ * `''` when the owner empties a field, so `blankToNull` is what makes clearing
+ * a tagline or address actually stick.
+ */
+const SETTINGS_COLUMNS: Array<{
+  key: keyof z.infer<typeof settingsSchema>;
+  column: string;
+  blankToNull?: boolean;
+}> = [
+  { key: 'name', column: 'name' },
+  { key: 'tagline', blankToNull: true, column: 'tagline' },
+  { key: 'description', blankToNull: true, column: 'description' },
+  { key: 'cuisine', blankToNull: true, column: 'cuisine' },
+  { key: 'priceRange', blankToNull: true, column: 'price_range' },
+  { key: 'phone', blankToNull: true, column: 'phone' },
+  { key: 'email', column: 'email', blankToNull: true },
+  { key: 'addressLine1', blankToNull: true, column: 'address_line1' },
+  { key: 'addressLine2', blankToNull: true, column: 'address_line2' },
+  { key: 'city', blankToNull: true, column: 'city' },
+  { key: 'postalCode', blankToNull: true, column: 'postal_code' },
+  { key: 'mapsUrl', column: 'maps_url', blankToNull: true },
+  { key: 'heroImageUrl', column: 'hero_image_url', blankToNull: true },
+  { key: 'logoText', blankToNull: true, column: 'logo_text' },
+  { key: 'accentColor', column: 'accent_color' },
+  { key: 'reservationSlotMinutes', column: 'reservation_slot_minutes' },
+  { key: 'maxPartySize', column: 'max_party_size' },
+  { key: 'minLeadMinutes', column: 'min_lead_minutes' },
+  { key: 'maxAdvanceDays', column: 'max_advance_days' },
+  { key: 'timezone', column: 'timezone' },
+  { key: 'acceptsOrders', column: 'accepts_orders' },
+  { key: 'orderLeadMinutes', column: 'order_lead_minutes' },
+];
+
 export async function updateSettings(
   restaurantId: string,
   auditActor: AuditActor,
   input: z.infer<typeof settingsSchema>,
 ) {
-  // `timezone` is optional in a partial update. Falling back to UTC here would
-  // silently move a real restaurant seven hours off its day, so an omitted zone
-  // keeps whatever is already stored.
-  const existing = await queryOne<{ timezone: string }>('select timezone from restaurants where id = $1', [
-    restaurantId,
-  ]);
-  const timezone = input.timezone === undefined ? existing?.timezone : safeTimeZone(input.timezone);
+  // Only touch the columns the caller actually sent. Writing the whole row from
+  // a partial payload is how a PATCH silently resets every field it omitted —
+  // editing the phone number would clear the tagline, address and branding.
+  const assignments: string[] = [];
+  const values: unknown[] = [restaurantId];
 
-  await query(
-    `update restaurants set
-        name = $2, tagline = $3, description = $4, cuisine = $5, price_range = $6, phone = $7, email = $8,
-        address_line1 = $9, address_line2 = $10, city = $11, postal_code = $12, maps_url = $13,
-        hero_image_url = $14, logo_text = $15, accent_color = $16,
-        reservation_slot_minutes = $17, max_party_size = $18, min_lead_minutes = $19,
-        max_advance_days = $20, timezone = $21, accepts_orders = $22,
-        order_lead_minutes = $23, updated_at = now()
-      where id = $1`,
-    [
-      restaurantId,
-      input.name,
-      input.tagline ?? null,
-      input.description ?? null,
-      input.cuisine ?? null,
-      input.priceRange ?? null,
-      input.phone ?? null,
-      input.email || null,
-      input.addressLine1 ?? null,
-      input.addressLine2 ?? null,
-      input.city ?? null,
-      input.postalCode ?? null,
-      input.mapsUrl || null,
-      input.heroImageUrl || null,
-      input.logoText ?? null,
-      input.accentColor ?? '#c2410c',
-      input.reservationSlotMinutes ?? 30,
-      input.maxPartySize ?? 12,
-      input.minLeadMinutes ?? 0,
-      input.maxAdvanceDays ?? 60,
-      timezone,
-      input.acceptsOrders ?? true,
-      input.orderLeadMinutes ?? 0,
-    ],
+  for (const { key, column, blankToNull } of SETTINGS_COLUMNS) {
+    const value = input[key];
+    if (value === undefined) continue;
+    assignments.push(`${column} = $${values.length + 1}`);
+    values.push(blankToNull && value === '' ? null : value);
+  }
+
+  if (assignments.length === 0) throw new HttpError(422, 'No changes to save.', 'empty_update');
+
+  const rows = await query<{ id: string }>(
+    `update restaurants set ${assignments.join(', ')}, updated_at = now()
+      where id = $1 returning id`,
+    values,
   );
-  await audit(restaurantId, auditActor, 'settings.updated', 'restaurant', restaurantId, { name: input.name });
+  if (!rows[0]) throw new HttpError(404, 'Restaurant not found.', 'not_found');
+
+  await audit(restaurantId, auditActor, 'settings.updated', 'restaurant', restaurantId, {
+    fields: Object.keys(input).filter((key) => input[key as keyof typeof input] !== undefined),
+  });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'settings.updated', entityId: restaurantId });
   return { ok: true };
 }

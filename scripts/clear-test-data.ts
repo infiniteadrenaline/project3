@@ -18,47 +18,42 @@ config({ path: '.env' });
  *   npx tsx scripts/clear-test-data.ts --apply  # delete (asks for confirmation)
  *   npx tsx scripts/clear-test-data.ts --apply --yes
  */
-/** `@example.com`, case-insensitively, at the end of the address. */
-const isTestEmail = (column: string) => `lower(${column}) ~ '@example[.]com$'`;
+import {
+  isTestEmail,
+  isTestGuest,
+  RESTAURANT_PARAMS,
+  RESTAURANT_PREDICATE,
+  TEST_ACCOUNT_EMAILS,
+  TEST_RESTAURANT_SLUGS,
+} from '@/lib/test-fixtures';
 
-/** Restaurants provisioned by the owner-registration tests. */
-const TEST_RESTAURANT_SLUGS = [
-  'provisioned-%',
-  'isolated-%',
-  'cross-%',
-  'hours-%',
-  'shared-one-%',
-  'shared-two-%',
-  'coexist-%',
-  'tz-%',
-  'audit-%',
-  'test-kitchen',
-];
-
-/** Staff and owner accounts created by the suite. */
-const TEST_ACCOUNT_EMAILS = [
-  'newhire-%@example.com',
-  'tester-%@example.com',
-  'waiter2-%@example.com',
-  'owner-%@example.com',
-  'dup-%@example.com',
-  'login-%@example.com',
-  'prov-%@example.com',
-  'iso-%@example.com',
-  'cross-%@example.com',
-  'hours-%@example.com',
-  'shared-%@example.com',
-  'coexist-%@example.com',
-  'tz-%@example.com',
-  'audit-%@example.com',
-];
-
-type Target = { label: string; sql: string; params: unknown[] };
+type Target = {
+  label: string;
+  sql: string;
+  params: unknown[];
+  /** Column that names the row, so the preview is readable. */
+  sampleKey?: string;
+};
 
 const TARGETS: Target[] = [
-  { label: 'orders', sql: `select * from orders where ${isTestEmail('guest_email')}`, params: [] },
-  { label: 'reservations', sql: `select * from reservations where ${isTestEmail('guest_email')}`, params: [] },
-  { label: 'conversations', sql: `select * from conversations where ${isTestEmail('guest_email')}`, params: [] },
+  {
+    label: 'orders',
+    sql: `select * from orders where ${isTestGuest('guest_email', 'guest_phone')}`,
+    params: [],
+  },
+  {
+    label: 'reservations',
+    sql: `select * from reservations where ${isTestGuest('guest_email', 'guest_phone')}`,
+    params: [],
+  },
+  {
+    label: 'conversations',
+    // A conversation has no phone column; an email-less dine-in order still
+    // owns conversations only through its guest token, which the order delete
+    // cascades.
+    sql: `select * from conversations where ${isTestEmail('guest_email')}`,
+    params: [],
+  },
   {
     // deleteTable() deactivates rather than deletes, because orders reference
     // the row. The manager test removes the table it created, so each run
@@ -78,8 +73,10 @@ const TARGETS: Target[] = [
   },
   {
     label: 'restaurants',
-    sql: `select * from restaurants where ${TEST_RESTAURANT_SLUGS.map((_, i) => `slug like $${i + 1}`).join(' or ')}`,
-    params: TEST_RESTAURANT_SLUGS,
+    sql: `select r.* from restaurants r where ${RESTAURANT_PREDICATE}`,
+    params: RESTAURANT_PARAMS,
+    // A restaurant has its own contact `email`; the slug is what identifies it.
+    sampleKey: 'slug',
   },
   {
     label: 'owner accounts',
@@ -121,7 +118,16 @@ async function main() {
     counts[target.label] = result.rows.length;
     samples[target.label] = result.rows
       .slice(0, 5)
-      .map((row) => String(row.guest_email ?? row.email ?? row.slug ?? row.id ?? ''));
+      .map((row) =>
+        String(
+          (target.sampleKey ? row[target.sampleKey] : null) ??
+            row.guest_email ??
+            row.email ??
+            row.slug ??
+            row.id ??
+            '',
+        ),
+      );
   }
 
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -150,8 +156,8 @@ async function main() {
 
   await client.query('begin');
   try {
-    await client.query(`delete from orders where ${isTestEmail('guest_email')}`);
-    await client.query(`delete from reservations where ${isTestEmail('guest_email')}`);
+    await client.query(`delete from orders where ${isTestGuest('guest_email', 'guest_phone')}`);
+    await client.query(`delete from reservations where ${isTestGuest('guest_email', 'guest_phone')}`);
     // Messages cascade from their conversation.
     await client.query(`delete from conversations where ${isTestEmail('guest_email')}`);
     await client.query(
@@ -165,10 +171,10 @@ async function main() {
     }
     // Restaurants before owner accounts: restaurants.owner_account_id
     // references platform_accounts, and dropping a restaurant cascades to the
-    // staff, menu, tables and orders provisioned for it.
-    for (const slug of TEST_RESTAURANT_SLUGS) {
-      await client.query('delete from restaurants where slug like $1', [slug]);
-    }
+    // staff, menu, tables and orders provisioned for it. Use the same guarded
+    // predicate as the preview — a slug alone is not proof of test ownership,
+    // and a preview that disagrees with the delete is worse than no preview.
+    await client.query(`delete from restaurants r where ${RESTAURANT_PREDICATE}`, RESTAURANT_PARAMS);
     for (const pattern of TEST_ACCOUNT_EMAILS) {
       await client.query('delete from platform_accounts where lower(email) like $1', [pattern]);
     }
