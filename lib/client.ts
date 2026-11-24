@@ -2,12 +2,21 @@ export class ApiError extends Error {
   status: number;
   code: string;
   issues?: { path: string; message: string }[];
+  /** Extra payload a specific error code may return, e.g. restaurant choices. */
+  detail?: Record<string, unknown>;
 
-  constructor(status: number, message: string, code = 'error', issues?: { path: string; message: string }[]) {
+  constructor(
+    status: number,
+    message: string,
+    code = 'error',
+    issues?: { path: string; message: string }[],
+    detail?: Record<string, unknown>,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.issues = issues;
+    this.detail = detail;
   }
 }
 
@@ -30,13 +39,16 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
   const data = text ? (JSON.parse(text) as unknown) : null;
 
   if (!response.ok) {
-    const error = (data as { error?: { message?: string; code?: string; issues?: { path: string; message: string }[] } })
-      ?.error;
+    const { message, code, issues, ...detail } =
+      (data as {
+        error?: { message?: string; code?: string; issues?: { path: string; message: string }[] } & Record<string, unknown>;
+      })?.error ?? {};
     throw new ApiError(
       response.status,
-      error?.message ?? 'Something went wrong. Please try again.',
-      error?.code ?? 'error',
-      error?.issues,
+      message ?? 'Something went wrong. Please try again.',
+      code ?? 'error',
+      issues,
+      detail,
     );
   }
 

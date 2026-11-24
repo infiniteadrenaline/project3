@@ -1,8 +1,23 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import { getSiteContext, formatTime } from '@/lib/site';
 import { WEEKDAYS } from '@/lib/restaurant';
 import { SiteHeader } from '@/components/customer/SiteHeader';
 import { BottomNav } from '@/components/customer/BottomNav';
+
+/** The guest site carries the restaurant's own branding, not the platform's. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { restaurant } = await getSiteContext();
+  return {
+    // `absolute` stops the platform's title template leaking into the guest site.
+    title: {
+      absolute: restaurant.name,
+      template: `%s · ${restaurant.name}`,
+    },
+    description: restaurant.tagline ?? restaurant.description ?? undefined,
+    applicationName: restaurant.name,
+  };
+}
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const { restaurant, hours, now } = await getSiteContext();
@@ -77,7 +92,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 </li>
               ) : null}
               <li>
-                <Link href="/chat" className="hover:text-terracotta-600">
+                <Link href="/restaurant/chat" className="hover:text-terracotta-600">
                   Message the restaurant
                 </Link>
               </li>

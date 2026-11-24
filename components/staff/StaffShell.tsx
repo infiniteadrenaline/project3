@@ -26,10 +26,13 @@ const ROLE_LABEL: Record<string, string> = {
 export function StaffShell({
   staff,
   restaurantName,
+  managerSlug,
   children,
 }: {
   staff: StaffIdentity;
   restaurantName: string;
+  /** Present only for managers: the console is restaurant-scoped. */
+  managerSlug?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -51,7 +54,7 @@ export function StaffShell({
     ...(canSeeReservations
       ? [{ href: '/staff/reservations', label: 'Reservations', exact: false, badge: counts?.pending_reservations ?? 0 }]
       : []),
-    ...(isManager ? [{ href: '/manager', label: 'Manage', exact: false, badge: 0 }] : []),
+    ...(isManager ? [{ href: `/manager/${managerSlug ?? ''}`, label: 'Manage', exact: false, badge: 0 }] : []),
   ];
 
   const events = useActivityFeed({ scope: 'staff', intervalMs: 5000 });

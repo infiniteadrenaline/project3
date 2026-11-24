@@ -6,33 +6,98 @@ config({ path: '.env' });
 
 /**
  * Removes rows created by tests/workflows.test.ts. The suite talks to the real
- * API, so it leaves genuine orders, conversations and reservations behind. This
- * targets only the fixed guest names and email patterns those tests use, never
- * real customers.
+ * API, so it leaves genuine orders, conversations and reservations behind.
+ *
+ * Matching is on the test email domain, not on guest names. An earlier version
+ * matched a list of names that included "Alpha", "Beta" and "Owner" — names a
+ * real diner could plausibly type — and deleted every row with those names
+ * across all restaurants. `@example.com` is reserved for documentation and
+ * never reaches a real guest, so it is the only safe marker here.
  *
  *   npx tsx scripts/clear-test-data.ts          # report only
- *   npx tsx scripts/clear-test-data.ts --apply  # delete
+ *   npx tsx scripts/clear-test-data.ts --apply  # delete (asks for confirmation)
+ *   npx tsx scripts/clear-test-data.ts --apply --yes
  */
-const TEST_GUESTS = [
-  'Alpha',
-  'Beta',
-  'Nosey',
-  'Owner',
-  'Test Guest',
-  'Order Tester',
-  'Tamper',
-  'Seated Tester',
-  'Reservation Tester',
-  'Reject Tester',
-  'Bad Order',
-  'Concurrent 0',
-  'Concurrent 1',
-  'Concurrent 2',
-  'Concurrent 3',
-  'Concurrent 4',
+import {
+  isTestEmail,
+  isTestGuest,
+  RESTAURANT_PARAMS,
+  RESTAURANT_PREDICATE,
+  TEST_ACCOUNT_EMAILS,
+  TEST_RESTAURANT_SLUGS,
+  TEST_TABLE_PREDICATE,
+} from '@/lib/test-fixtures';
+
+type Target = {
+  label: string;
+  sql: string;
+  params: unknown[];
+  /** Column that names the row, so the preview is readable. */
+  sampleKey?: string;
+};
+
+const TARGETS: Target[] = [
+  {
+    label: 'orders',
+    sql: `select * from orders where ${isTestGuest('guest_email', 'guest_phone')}`,
+    params: [],
+  },
+  {
+    label: 'reservations',
+    sql: `select * from reservations where ${isTestGuest('guest_email', 'guest_phone')}`,
+    params: [],
+  },
+  {
+    label: 'conversations',
+    // A conversation has no phone column; an email-less dine-in order still
+    // owns conversations only through its guest token, which the order delete
+    // cascades.
+    sql: `select * from conversations where ${isTestEmail('guest_email')}`,
+    params: [],
+  },
+  {
+    // deleteTable() deactivates rather than deletes, because orders reference
+    // the row. The manager test removes the table it created, so each run
+    // leaves one inactive row behind. Only touch deactivated tables matching
+    // the test's own label convention that no order has ever referenced.
+    label: 'inactive test tables',
+    sql: `select * from tables t
+           where t.is_active = false
+             and t.label ~ '^T[0-9]+$'
+             and not exists (select 1 from orders o where o.table_id = t.id)`,
+    params: [],
+  },
+  {
+    label: 'staff accounts',
+    sql: `select * from staff_users where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
+    params: TEST_ACCOUNT_EMAILS,
+  },
+  {
+    label: 'restaurants',
+    sql: `select r.* from restaurants r where ${RESTAURANT_PREDICATE}`,
+    params: RESTAURANT_PARAMS,
+    // A restaurant has its own contact `email`; the slug is what identifies it.
+    sampleKey: 'slug',
+  },
+  {
+    label: 'owner accounts',
+    sql: `select * from platform_accounts where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
+    params: TEST_ACCOUNT_EMAILS,
+  },
 ];
 
-const TEST_EMAIL_PATTERNS = ['newhire-%@example.com', 'tester-%@example.com'];
+async function confirm(): Promise<boolean> {
+  if (process.argv.includes('--yes')) return true;
+  if (!process.stdin.isTTY) {
+    console.error('Refusing to delete without confirmation. Re-run with --yes to skip the prompt.');
+    return false;
+  }
+  const { createInterface } = await import('node:readline/promises');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question('Permanently delete these rows? Type "delete" to continue: ');
+  rl.close();
+  return answer.trim().toLowerCase() === 'delete';
+}
 
 async function main() {
   const apply = process.argv.includes('--apply');
@@ -46,22 +111,31 @@ async function main() {
   await client.connect();
 
   const counts: Record<string, number> = {};
-  const count = async (label: string, sql: string, params: unknown[]) => {
-    const result = await client.query<{ n: number }>(`select count(*)::int as n from (${sql}) s`, params);
-    counts[label] = result.rows[0]?.n ?? 0;
-  };
-
-  await count('orders', 'select 1 from orders where guest_name = any($1)', [TEST_GUESTS]);
-  await count('reservations', 'select 1 from reservations where guest_name = any($1)', [TEST_GUESTS]);
-  await count('conversations', 'select 1 from conversations where guest_name = any($1)', [TEST_GUESTS]);
-  await count(
-    'staff accounts',
-    `select 1 from staff_users where ${TEST_EMAIL_PATTERNS.map((_, i) => `email like $${i + 1}`).join(' or ')}`,
-    TEST_EMAIL_PATTERNS,
-  );
+  const samples: Record<string, string[]> = {};
+  // Show which rows match, not just how many: the whole risk with this script
+  // is deleting something that is not test data.
+  for (const target of TARGETS) {
+    const result = await client.query<Record<string, unknown>>(target.sql, target.params);
+    counts[target.label] = result.rows.length;
+    samples[target.label] = result.rows
+      .slice(0, 5)
+      .map((row) =>
+        String(
+          (target.sampleKey ? row[target.sampleKey] : null) ??
+            row.guest_email ??
+            row.email ??
+            row.slug ??
+            row.id ??
+            '',
+        ),
+      );
+  }
 
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  for (const [label, n] of Object.entries(counts)) console.log(`  ${label}: ${n}`);
+  for (const [label, n] of Object.entries(counts)) {
+    console.log(`  ${label}: ${n}`);
+    if (n > 0) console.log(`    e.g. ${samples[label].join(', ')}`);
+  }
 
   if (!apply) {
     console.log(`\n${total} test row(s) found. Re-run with --apply to delete them.`);
@@ -69,13 +143,41 @@ async function main() {
     return;
   }
 
+  if (total === 0) {
+    console.log('\nNothing to delete.');
+    await client.end();
+    return;
+  }
+
+  if (!(await confirm())) {
+    console.log('\nCancelled. Nothing was deleted.');
+    await client.end();
+    return;
+  }
+
   await client.query('begin');
   try {
-    await client.query('delete from orders where guest_name = any($1)', [TEST_GUESTS]);
-    await client.query('delete from reservations where guest_name = any($1)', [TEST_GUESTS]);
-    await client.query('delete from conversations where guest_name = any($1)', [TEST_GUESTS]);
-    for (const pattern of TEST_EMAIL_PATTERNS) {
-      await client.query('delete from staff_users where email like $1', [pattern]);
+    await client.query(`delete from orders where ${isTestGuest('guest_email', 'guest_phone')}`);
+    await client.query(`delete from reservations where ${isTestGuest('guest_email', 'guest_phone')}`);
+    // Messages cascade from their conversation.
+    await client.query(`delete from conversations where ${isTestEmail('guest_email')}`);
+    await client.query(
+      `delete from tables t
+        where t.is_active = false
+          and t.label ~ '^T[0-9]+$'
+          and not exists (select 1 from orders o where o.table_id = t.id)`,
+    );
+    for (const pattern of TEST_ACCOUNT_EMAILS) {
+      await client.query('delete from staff_users where lower(email) like $1', [pattern]);
+    }
+    // Restaurants before owner accounts: restaurants.owner_account_id
+    // references platform_accounts, and dropping a restaurant cascades to the
+    // staff, menu, tables and orders provisioned for it. Use the same guarded
+    // predicate as the preview — a slug alone is not proof of test ownership,
+    // and a preview that disagrees with the delete is worse than no preview.
+    await client.query(`delete from restaurants r where ${RESTAURANT_PREDICATE}`, RESTAURANT_PARAMS);
+    for (const pattern of TEST_ACCOUNT_EMAILS) {
+      await client.query('delete from platform_accounts where lower(email) like $1', [pattern]);
     }
     await client.query('commit');
     console.log(`\nDeleted ${total} test row(s).`);

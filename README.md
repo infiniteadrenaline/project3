@@ -1,16 +1,19 @@
-# Osteria Lumina — restaurant guest & operations app
+# Restaurant platform — guest & operations app
 
-A working restaurant application for a single restaurant, built so a second
-location is a configuration change rather than a rewrite.
+A working restaurant application, deployed first for Osteria Lumina and built as
+a platform so a second restaurant is a row in the database rather than a fork.
 
-Guests browse the menu, message the floor, request and track reservations, and
-order both before arriving and from the table by scanning a QR code. Staff get
-one operations view: an inbox, a reservation queue, an order board, and a
-kitchen display. Managers configure the restaurant from inside the app.
+There are three audiences, each with its own front door:
 
-- **Customer site:** `/`
-- **Staff operations:** `/staff` (sign in at `/staff/login`)
-- **Management:** `/manager` (menu, team, tables, hours, restaurant settings)
+| Audience | Where | What they do |
+| --- | --- | --- |
+| Guests | `/restaurant` | Browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
+| Staff | `/staff` (sign in at `/staff/login`) | One operations view: an inbox, a reservation queue, an order board, and a kitchen display. |
+| Owners | `/owner` | Register, create a restaurant, and manage menus, staff, tables, hours and settings. |
+
+`/` is the platform landing page. It renders on a completely empty database —
+before any restaurant exists — and is the only page that assumes nothing about
+tenant data.
 
 ## Stack and why
 
@@ -19,7 +22,7 @@ kitchen display. Managers configure the restaurant from inside the app.
 | Next.js 15 App Router + React 19 | One deployable unit for UI and API, server components for fast mobile first paint, Vercel-native. |
 | TypeScript + Zod | The same schemas validate requests at the edge and type the domain layer, so a client cannot invent prices or statuses. |
 | PostgreSQL (`pg`) | Relational data with real constraints (unique order numbers, foreign keys, `check` clauses). Serverless-friendly on Neon/Supabase/Vercel Postgres. |
-| Opaque session tokens in Postgres | Staff, customer, and guest sessions are revocable rows, not just a signed cookie. Tokens are stored only as SHA-256 hashes. |
+| Opaque session tokens in Postgres | Owner, staff, customer, and guest sessions are revocable rows, not just a signed cookie. Tokens are stored only as SHA-256 hashes. |
 | Polling the activity log | Real-time without extra infrastructure. Clients hold a cursor over an append-only table; works on serverless where a WebSocket server would not survive. |
 
 No payment provider is wired in on purpose. Orders carry a `payment_status` that
@@ -35,6 +38,13 @@ npm run dev                    # http://localhost:3000
 npm test                       # workflow tests, needs a running server
 ```
 
+Then open:
+
+- `http://localhost:3000/` — the platform landing page
+- `http://localhost:3000/restaurant` — the guest site for the seeded restaurant
+- `http://localhost:3000/staff/login` — the operations console
+- `http://localhost:3000/owner/register` — create an owner and a second restaurant
+
 Seeded accounts (password `Lumina!2026`):
 
 | Email | Role |
@@ -42,6 +52,10 @@ Seeded accounts (password `Lumina!2026`):
 | `manager@osterialumina.com` | manager |
 | `waiter@osterialumina.com` | waiter |
 | `kitchen@osterialumina.com` | kitchen |
+
+All three use `Lumina!2026` unless you set `SEED_MANAGER_PASSWORD`, which
+overrides **only** the manager. `db:seed` prints the credentials it actually
+used, so the seed output is the authoritative record for your deployment.
 
 `npm test` needs a server to drive. Either `npm run dev` in another terminal, or
 `npm run build && npm run start`, then `BASE_URL=http://localhost:3000 npm test`.
@@ -64,7 +78,7 @@ Session cookies are `httpOnly`, `sameSite=lax`, and `secure` in production.
 
 ```
 app/
-  (site)/            customer site: home, menu, order, chat, reserve, my visits, /t/[token]
+  (site)/            customer site: home, menu, order, chat, reserve, my visits, t/[token]
   staff/(app)/       authenticated operations: overview, messages, orders, kitchen, reservations
   staff/login/       staff sign-in
   manager/           manager-only: menu, team, tables, hours, restaurant settings
@@ -90,21 +104,68 @@ restaurant can never read another's rows.
 
 ### Identity model
 
-Three kinds of caller, resolved per request in `lib/auth.ts`:
+Four kinds of caller, resolved per request in `lib/auth.ts` and
+`lib/platform-auth.ts`:
 
+- **Owner** — a platform-level account, independent of any restaurant. Email +
+  password, bcrypt hash, own cookie and own `platform_sessions` table. An owner
+  exists before a restaurant does; that is the point.
 - **Staff** — email + password, bcrypt hash, row in `sessions`. Carries a role.
   Accounts are `pending`, `active`, or `disabled`; only `active` can act.
 - **Customer** — optional account, same session mechanics.
 - **Guest** — a random token in a cookie, minted the first time a visitor writes
   anything (a message, an order, a booking). That token is the ownership key, so
-  a guest can follow their own order without an account, and the record can be
-  claimed later if they sign up.
+  a guest can follow their own order without an account.
+
+  Signing up **or** signing in moves that history onto the account in a single
+  transaction: conversations, reservations and orders stamped with the guest
+  token are rewritten to the customer id, and the token is cleared. A guest who
+  books a table, signs up at the door, and opens the app again sees the booking
+  waiting for them. The update is guarded by `customer_id is null or
+  customer_id = $new`, so a stale token can never move someone else's records.
+
+### Owner accounts and provisioning
+
+An owner registers at `/owner/register` and immediately holds a session, with no
+restaurant and no staff role. Creating a restaurant at `/owner/new` is a single
+transaction that:
+
+1. inserts the `restaurants` row with the owner's `owner_account_id`,
+2. writes seven `opening_hours` rows that are all closed, with no opening times.
+   A restaurant's trading week is a business decision the application cannot
+   infer, so it does not invent one: publishing "11:00–22:00 daily" would be a
+   claim the owner never made, and guests would arrive on the strength of it.
+   Until real hours are entered, the manager console shows an "Opening hours are
+   not set" banner and the owner console badges the restaurant, so the
+   unconfigured state is visible rather than silently mirrored in a closed page,
+3. creates one `staff_users` row with role `manager`, copying the owner's
+   existing password hash so the owner signs into `/manager/<slug>` with the
+   same credentials they already use.
+
+Provisioning deliberately creates **no** demo data: no menu, no tables, no
+orders. A new restaurant starts empty and real. The tests assert this.
+
+A browser can hold a staff session and an owner session at the same time — the
+waiter at one restaurant who owns another. `lib/restaurant-access.ts` resolves
+each identity against the requested restaurant independently, so a staff cookie
+belonging to a different tenant falls through to the owner check rather than
+denying first. Neither identity ever authorises a restaurant it is not entitled
+to; combining the two grants the union of their own rights, not more.
+
+`staff_users.email` is unique per restaurant, not globally, so staff sign-in
+resolves the restaurant from the account instead of assuming the deployment's.
+When one email and password match accounts in more than one restaurant, the API
+returns `409 choose_restaurant` with the list, and the login form asks which to
+open. The list is only disclosed *after* the password is verified, so it cannot
+be used to enumerate restaurants from an address alone.
 
 ## Database schema
 
 | Table | Purpose |
 | --- | --- |
-| `restaurants` | Identity, contact details, branding, reservation and ordering settings. |
+| `restaurants` | Identity, contact details, branding, an IANA `timezone`, reservation and ordering settings, and the owning `owner_account_id`. |
+| `platform_accounts` | Platform-level owners, with `active`/`suspended` status. Not tied to a restaurant. |
+| `platform_sessions`, `platform_login_attempts` | Owner sessions and the per-account lockout counter, kept separate from staff auth. |
 | `opening_hours` | Seven rows per restaurant, one per weekday. |
 | `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`) and status. |
 | `customers` | Optional guest accounts. |
@@ -113,29 +174,65 @@ Three kinds of caller, resolved per request in `lib/auth.ts`:
 | `tables` | Physical tables, each with a unique `qr_token`. |
 | `reservations` | Booking with status, party size, notes, staff decision trail. |
 | `orders`, `order_items` | Order header plus immutable line snapshots (name, unit price, chosen options). |
-| `conversations`, `messages` | Threads with one `unread_for_staff` flag and a preview for the inbox. |
+| `conversations`, `messages` | Threads with owner (`customer_id` or `guest_session_token`), the answering `assigned_staff_id`, an `unread_for_staff` flag, and a preview for the inbox. |
 | `activity_events` | Append-only log with a `bigserial` cursor that powers live updates. |
 | `sessions` | Hashed opaque tokens for staff, customers, and guests. |
-| `audit_log` | Who changed what, including failed sign-in attempts for lockout. |
+| `audit_log` | Who changed what. Attribution is split across `staff_user_id` (shift staff) and `platform_account_id` (owners); a check constraint permits at most one, since an owner is not a staff member and crediting their edits to the mirrored staff row would misattribute a platform identity to a worker. |
 
 Line items store **snapshots**, not references, so a price change or a deleted
 dish never rewrites an order that already happened.
 
 ## Application routes
 
-Customer: `/`, `/menu`, `/order`, `/chat`, `/reserve`, `/my`, `/t/[token]`
-(QR landing that pins the order to a table).
+Platform: `/` (landing page, no tenant data).
+
+Guest site: `/restaurant`, `/restaurant/menu`, `/restaurant/order`,
+`/restaurant/chat`, `/restaurant/reserve`, `/restaurant/my`, and
+`/restaurant/t/[token]` (QR landing that pins the order to a table).
+
+Owner: `/owner/login`, `/owner/register`, `/owner` (your restaurants),
+`/owner/new` (create a restaurant).
 
 Staff: `/staff/login`, `/staff` (overview), `/staff/messages`,
 `/staff/orders`, `/staff/kitchen`, `/staff/reservations`.
 
-Manager: `/manager` (menu), `/manager/team`, `/manager/tables`,
-`/manager/hours`, `/manager/settings`.
+Manager: `/manager/<slug>` (menu), `/manager/<slug>/team`,
+`/manager/<slug>/tables`, `/manager/<slug>/hours`,
+`/manager/<slug>/settings`. `/manager` on its own forwards to the signed-in
+worker's restaurant, and owners reach the same console from their dashboard.
+
+Every manager page and API is scoped by restaurant slug in the URL and
+re-authorized server-side: the caller must hold an active `manager` staff row
+*or* own the restaurant through `platform_accounts.owner_account_id`. A manager
+of one restaurant gets a 403 on another restaurant's slug, which is what stops
+a single owner token from editing a restaurant it does not own.
+
+### Why the guest site moved to `/restaurant`
+
+`/` had to become the platform entry point, so the guest site moved under an
+explicit prefix. A route group cannot hold two `page.tsx` files at the same
+path, and a hostname split (restaurant.example.com vs example.com) needs DNS and
+wildcard certificates that a first deployment should not depend on. A path
+prefix works on any domain, on Vercel preview URLs, and on a phone without
+setup.
+
+The prefix is the natural place for tenant resolution later: `/restaurant`
+currently resolves the deployment's restaurant from `RESTAURANT_SLUG`, and a
+`/r/[slug]` sibling would resolve by slug without disturbing any guest link.
+Every internal link is absolute under `/restaurant`, so nothing breaks if that
+changes.
 
 ## API
 
-Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables`,
-`GET /api/reservations/availability`.
+Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables`.
+
+There is no availability endpoint. The app does not model which tables are
+free, so it cannot answer that question — staff do, in chat. A stub that
+guessed would be worse than no answer at all.
+
+Owner accounts: `POST /api/auth/owner/register`, `POST /api/auth/owner/login`,
+`GET /api/auth/owner/session`, `POST /api/auth/owner/logout`,
+and `GET|POST /api/owner/restaurants` (list and create).
 
 Guest writes (identified by session cookie, so guests never need an account):
 `POST /api/conversations`, `GET|POST /api/conversations/[id]/messages`,
@@ -148,12 +245,18 @@ Staff (role-checked server-side on every call):
 `POST /api/staff/orders/[id]`, `GET /api/staff/reservations`,
 `POST /api/staff/reservations/[id]`.
 
-Manager only: `GET|PATCH /api/manager/restaurant`, `GET /api/manager/hours`,
-`PATCH /api/manager/hours`, `GET|POST /api/manager/menu`,
-`POST /api/manager/menu/categories`, `PATCH|DELETE /api/manager/menu/categories/[id]`,
-`POST /api/manager/menu/items`, `PATCH|DELETE /api/manager/menu/items/[id]`,
-`GET|POST /api/manager/staff`, `PATCH /api/manager/staff/[id]`,
-`GET|POST /api/manager/tables`, `PATCH|POST|DELETE /api/manager/tables/[id]`,
+Manager or owner, scoped to `:slug` and authorized per restaurant:
+`GET|PATCH /api/manager/:slug/restaurant` (PATCH is genuinely partial: omitted
+fields keep their stored value, an explicit `''` clears a text column, and an
+empty body is a `422`), `GET /api/manager/:slug/hours`,
+`PATCH /api/manager/:slug/hours`, `GET|POST /api/manager/:slug/menu`,
+`POST /api/manager/:slug/menu/categories`,
+`PATCH|DELETE /api/manager/:slug/menu/categories/[id]`,
+`POST /api/manager/:slug/menu/items`,
+`PATCH|DELETE /api/manager/:slug/menu/items/[id]`,
+`GET|POST /api/manager/:slug/staff`, `PATCH /api/manager/:slug/staff/[id]`,
+`GET|POST /api/manager/:slug/tables`,
+`PATCH|POST|DELETE /api/manager/:slug/tables/[id]`,
 and `GET /api/qr?data=…` for printable table codes.
 
 ## Authentication and permissions
@@ -165,13 +268,18 @@ buttons are convenience, never the control.
 
 | Capability | Waiter | Kitchen | Manager |
 | --- | --- | --- | --- |
-| Read dashboard, orders, reservations | ✓ | ✓ | ✓ |
+| Read order queue and kitchen board | ✓ | ✓ | ✓ |
 | Reply to guests, confirm/seat/complete bookings | ✓ | — | ✓ |
 | Accept and close orders | ✓ | — | ✓ |
 | Move orders through preparing → ready | ✓ | ✓ | ✓ |
 | Menu, team, tables, hours, settings | — | — | ✓ |
 
-Kitchen staff cannot accept or close orders, and the test suite asserts that.
+Kitchen accounts are scoped to orders. They cannot open guest conversations or
+booking pages, and the API refuses those calls even if the URL is typed by hand:
+`/api/staff/conversations`, the conversation detail route, and the messages and
+reservations pages all require `waiter` or `manager`. The dashboard returns an
+empty conversation and reservation list to kitchen accounts instead of the real
+data. The test suite asserts the refusals.
 
 ## Reservation workflow
 
@@ -187,13 +295,30 @@ Kitchen staff cannot accept or close orders, and the test suite asserts that.
    `cancelled` as terminal branches. Every transition is checked against a table
    of allowed moves, so a rejected booking cannot silently become confirmed.
 
+A booking is **never** confirmed automatically. Every request lands in `pending`
+and waits for a person, because the app cannot see the room. There is no setting
+to turn auto-confirmation on.
+
+Dates and times are **restaurant wall-clock**, not the server's. `restaurants.timezone`
+holds an IANA zone (`America/Los_Angeles` for the seed data) and `lib/timezone.ts`
+converts between that wall clock and real instants. Without it, a 19:30 booking
+would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
+in UTC. The same helper decides "today" for the homepage hours and the booking
+form, so a guest whose phone is in another zone still sees the restaurant's day.
+Managers set the zone under **Restaurant → Settings**; an invalid zone is
+rejected on save, and creating a restaurant now requires one (migration 005
+drops the old `default 'UTC'`, which silently put every new restaurant seven
+hours off). Any restaurant still on UTC is flagged in the audit log as
+`restaurant.timezone.needs_review` for a human to confirm — the correct zone
+cannot be inferred from the stored data.
+
 ## Ordering workflow
 
 Two entry points, one order model. `channel` records which:
 
 - **`advance`** — order before arriving, with an expected `arrival_time` so the
   kitchen can time preparation. May be linked to a reservation id.
-- **`dine_in`** — order from the table; the QR token `/t/[token]` resolves the
+- **`dine_in`** — order from the table; the QR token `/restaurant/t/[token]` resolves the
   table and the order is stamped with its label.
 - **`takeaway`** — collection, no table.
 
@@ -218,6 +343,25 @@ unread count, and the last message preview. Replies flip the unread flag and
 append an event; the guest's client picks it up on its next poll. Staff can work
 several threads side by side on a tablet, with a two-pane layout on wide screens
 and a list-then-thread layout on phones.
+
+Each thread records **who is answering it**. Replying claims the thread, so the
+inbox then shows that person's name to everyone else; there is also an explicit
+Claim button for picking a guest up before typing. Claiming is first-come — a
+second waiter who replies gets a 409 rather than talking over the first, and the
+composer is replaced with "X is answering this guest" so the rule is visible
+before they type. Only a manager sees the Take over button and may claim a thread
+someone else holds; a waiter sees the notice and no composer. Managers can also
+release any thread; a waiter can only release their own. This is the difference between two staff replying to
+one guest and one staff member owning the exchange.
+
+A thread a guest owns is private to that guest. Reads and writes go through
+`conversationOwnedByViewer`, which checks the account id or the guest token
+against the row, so a guessed conversation id returns 404 rather than someone
+else's messages.
+
+When a guest closes their tab and comes back later, a closed thread is
+read-only. The chat screen offers **Start a new conversation**, which opens a
+fresh thread instead of reloading the closed one.
 
 ## Real-time updates
 
@@ -251,7 +395,9 @@ build-time data access. The runtime needs Postgres and four settings.
    not by the running app.
 
 3. Apply the schema and seed once, from your machine, against the production
-   database:
+   database. `db:migrate` applies every file in `db/migrations` in order and
+   records a checksum in `schema_migrations`; re-running it is a no-op, and
+   editing an applied file is refused rather than silently ignored:
 
    ```bash
    DATABASE_URL='postgresql://…' DATABASE_SSL=require npm run db:migrate
@@ -263,7 +409,7 @@ build-time data access. The runtime needs Postgres and four settings.
 4. Deploy, then sign in at `/staff/login` and open `/manager` to replace the
    seeded details, hours, menu, tables and staff accounts.
 
-Print table QR codes from `/manager/tables`. Each code points at `/t/<token>`,
+Print table QR codes from `/manager/<slug>/tables`. Each code points at `/restaurant/t/<token>`,
 so a guest who scans it orders to the right table without typing a number.
 
 ### Things that bite on Vercel
@@ -293,8 +439,23 @@ covers menu reads, two-way messaging, cross-guest isolation, the full
 reservation lifecycle with rejection rules, advance and dine-in ordering,
 server-side pricing despite a tampered client total, kitchen-vs-floor permission
 boundaries, invalid transitions, concurrent order numbering, employee
-provisioning and deactivation, settings propagation to the public site, and the
-event feed's per-guest scoping.
+provisioning and deactivation, settings propagation to the public site, the
+event feed's per-guest scoping, conversation claiming (including the 409 when a
+second waiter tries to take a claimed thread and the manager override), kitchen
+accounts being unable to reach threads or bookings, guest history moving onto an
+account at signup, role-restricted pages redirecting rather than erroring, the
+platform landing page rendering without tenant data, the guest site keeping its
+own branding and staying inside the `/restaurant` prefix, owner registration and
+its validation, owner sign-in, restaurant provisioning (including that it is
+empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
+that a newly provisioned restaurant sees its own empty menu rather than the
+seeded one.
+
+`scripts/clear-test-data.ts` tidies the rows the suite leaves behind. Match on
+the reserved `@example.com` domain, never on guest names: an earlier version
+matched names like "Alpha" and "Owner" and would have deleted a real diner's
+booking. It reports every match with a sample before deleting, and refuses to
+delete without an interactive confirmation or an explicit `--yes`.
 
 ```bash
 npm run typecheck
@@ -302,14 +463,36 @@ npm run build
 BASE_URL=http://localhost:3000 npm test
 ```
 
+The suite also guards the post-login redirect. `lib/redirects.ts` only allows
+same-origin paths under a given prefix, so `?next=https://evil.com`,
+`//evil.com` and `/managerx` (a prefix that is not a path boundary) all fall
+back to the default. Without that check, `/manager` → `/staff/login?next=/manager`
+would bounce a manager to `/staff` after signing in.
+
 The suite writes real rows, so it refuses to run against anything but a
 loopback address. Pointing it at a deployed instance would push fake tickets
 onto the floor's board; set `ALLOW_REMOTE_TESTS=1` only when that database is
 disposable.
 
 Even locally it leaves orders, conversations, reservations and staff accounts
-behind. `scripts/clear-test-data.ts` removes them by the fixed guest names and
-`@example.com` addresses the tests use, so it never touches real records:
+behind. `scripts/clear-test-data.ts` matches the reserved `@example.com`
+addresses and the NANP fictional phone range (`555-01xx`) that the tests use,
+never guest names, so a real diner called Alpha keeps their booking. Both
+signals are reserved for documentation and testing, so neither can collide with
+a real customer; the phone rule exists because dine-in orders legitimately
+carry no email at all. Restaurants need two signals before they are eligible: a
+fixture-shaped slug *and* an owner account that is positively a test account.
+A slug alone is not proof — `cross-%` and `hours-%` are plausible names for a
+real restaurant — and deleting one cascades to its menu, tables and orders.
+
+Soft-deleted tables follow the same rule. `deleteTable()` deactivates rather
+than removes, so a test that deletes its own table leaves the row behind, and
+cleanup has to collect it. A `T1` label is not proof of ownership — a real
+restaurant can have an inactive T1 that no order ever referenced, and deleting
+it removes part of a real floor plan — so a table is eligible only when it is
+also inside a restaurant identified as test data. Tests whose rows are
+deliberately shaped like real data remove them by exact id inside a `finally`,
+so a failing assertion cannot strand something cleanup is designed to ignore.
 
 ```bash
 npx tsx scripts/clear-test-data.ts          # report what it would delete

@@ -117,6 +117,17 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
     }
   };
 
+  /**
+   * Closed threads are read-only server-side, so we clear the local view to the
+   * new-conversation composer rather than reloading the same closed thread.
+   */
+  const startNewConversation = () => {
+    setConversation(null);
+    setMessages([]);
+    setDraft('');
+    setFailure(null);
+  };
+
   const send = async () => {
     if (!conversation || !draft.trim()) return;
     const text = draft.trim();
@@ -178,9 +189,14 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
           </div>
 
           {conversation.status === 'closed' ? (
-            <p className="mt-3 rounded-xl bg-cream-100 px-4 py-3 text-[13px] text-ink-700">
-              This conversation is closed. Refresh the page to start a new one.
-            </p>
+            <div className="mt-3 rounded-xl bg-cream-100 px-4 py-3">
+              <p className="text-[13px] text-ink-700">
+                We closed this conversation, usually because your visit is done. Start a new one any time.
+              </p>
+              <Button type="button" size="sm" className="mt-2.5" onClick={startNewConversation}>
+                Start a new conversation
+              </Button>
+            </div>
           ) : null}
 
           {failure ? (

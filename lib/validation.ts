@@ -31,6 +31,11 @@ export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen']);
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Enter your password.'),
+  /**
+   * Set only when the previous attempt reported `choose_restaurant`, i.e. the
+   * same email and password are valid at more than one restaurant.
+   */
+  restaurantSlug: z.string().trim().min(1).max(60).optional(),
 });
 
 export const customerSignupSchema = z.object({
@@ -38,6 +43,53 @@ export const customerSignupSchema = z.object({
   email: emailSchema,
   phone: phoneSchema,
   password: passwordSchema,
+});
+
+/**
+ * Owner registration. `confirmPassword` is checked here rather than in the
+ * component so a direct API call cannot skip the confirmation step.
+ */
+export const ownerRegisterSchema = z
+  .object({
+    name: nameSchema,
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm your password.'),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+/** A new restaurant's minimum viable identity. Everything else is configured later. */
+export const restaurantCreateSchema = z.object({
+  name: nameSchema.max(120),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, 'Enter a URL name.')
+    .max(60)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.'),
+  city: z.string().trim().max(120).optional().or(z.literal('').transform(() => undefined)),
+  /*
+   * Required on purpose. A default here is what let migration 002 silently put
+   * every existing restaurant in UTC; the zone is load-bearing for opening hours
+   * and reservations, so the caller has to state it.
+   */
+  timezone: z
+    .string()
+    .trim()
+    .min(1, 'Enter the restaurant\'s timezone.')
+    .max(64)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: zone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'Use a timezone name like America/Los_Angeles.'),
 });
 
 export const reservationSchema = z.object({

@@ -53,7 +53,7 @@ export default async function StaffLoginPage() {
           </div>
 
           <p className="mt-6 text-center text-[12.5px] text-ink-500">
-            <Link href="/" className="hover:text-terracotta-600">
+            <Link href="/restaurant" className="hover:text-terracotta-600">
               ← Back to the restaurant site
             </Link>
           </p>

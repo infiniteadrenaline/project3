@@ -8,7 +8,12 @@ config({ path: '.env' });
 
 const slug = process.env.RESTAURANT_SLUG ?? 'osteria-lumina';
 const managerEmail = (process.env.SEED_MANAGER_EMAIL ?? 'manager@osterialumina.com').toLowerCase();
-const managerPassword = process.env.SEED_MANAGER_PASSWORD ?? 'change-me-please';
+// Password for the seeded demo accounts. Override the manager's with
+// SEED_MANAGER_PASSWORD; the waiter/kitchen accounts always use this value so
+// the credentials printed at the end of the seed match the README.
+const demoPassword = 'Lumina!2026';
+const managerPassword = process.env.SEED_MANAGER_PASSWORD ?? demoPassword;
+const managerPasswordFromEnv = Boolean(process.env.SEED_MANAGER_PASSWORD);
 
 const img = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=80`;
 const qrToken = () => randomBytes(9).toString('base64url');
@@ -367,8 +372,8 @@ async function main() {
       `insert into restaurants (slug, name, tagline, description, cuisine, price_range, phone, email,
                                 address_line1, city, postal_code, maps_url, hero_image_url, logo_text,
                                 accent_color, reservation_slot_minutes, max_party_size, min_lead_minutes,
-                                max_advance_days, auto_confirm_reservations, accepts_orders, order_lead_minutes)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,30,12,15,60,false,true,20)
+                                max_advance_days, timezone, accepts_orders, order_lead_minutes)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,30,12,15,60,'America/Los_Angeles',true,20)
        returning id`,
       [
         slug,
@@ -412,7 +417,7 @@ async function main() {
       [restaurantId, managerEmail, 'Giulia Ferraro', managerHash],
     );
 
-    const demoPassword = await bcrypt.hash('Lumina!2026', 11);
+    const demoHash = await bcrypt.hash(demoPassword, 11);
     const staff: [string, string, string][] = [
       ['waiter@osterialumina.com', 'Marco Bellini', 'waiter'],
       ['kitchen@osterialumina.com', 'Sam Okafor', 'kitchen'],
@@ -421,7 +426,7 @@ async function main() {
       await client.query(
         `insert into staff_users (restaurant_id, email, name, password_hash, role, status)
          values ($1,$2,$3,$4,$5,'active')`,
-        [restaurantId, email, name, demoPassword, role],
+        [restaurantId, email, name, demoHash, role],
       );
     }
 
@@ -475,8 +480,16 @@ async function main() {
 
     await client.query('commit');
     console.log('Seeded Osteria Lumina.');
-    console.log(`  Manager: ${managerEmail} (password from SEED_MANAGER_PASSWORD)`);
-    console.log('  Demo staff: waiter@osterialumina.com / kitchen@osterialumina.com (Lumina!2026)');
+    console.log(
+      managerPasswordFromEnv
+        ? `  Manager: ${managerEmail} (password from SEED_MANAGER_PASSWORD)`
+        : `  Manager: ${managerEmail} (password ${demoPassword})`,
+    );
+    console.log(
+      managerPasswordFromEnv
+        ? `  Demo staff: waiter@osterialumina.com / kitchen@osterialumina.com (${demoPassword})`
+        : '  Demo staff: waiter@osterialumina.com / kitchen@osterialumina.com (same password)',
+    );
   } catch (error) {
     await client.query('rollback');
     throw error;

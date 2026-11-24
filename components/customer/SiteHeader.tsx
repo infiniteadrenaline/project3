@@ -6,11 +6,11 @@ import { useState } from 'react';
 import { clsx } from '@/lib/clsx';
 
 const LINKS = [
-  { href: '/menu', label: 'Menu' },
-  { href: '/reserve', label: 'Reserve' },
-  { href: '/order', label: 'Order' },
-  { href: '/chat', label: 'Chat' },
-  { href: '/my', label: 'My visits' },
+  { href: '/restaurant/menu', label: 'Menu' },
+  { href: '/restaurant/reserve', label: 'Reserve' },
+  { href: '/restaurant/order', label: 'Order' },
+  { href: '/restaurant/chat', label: 'Chat' },
+  { href: '/restaurant/my', label: 'My visits' },
 ];
 
 export function SiteHeader({
@@ -30,7 +30,7 @@ export function SiteHeader({
   return (
     <header className="sticky top-0 z-40 border-b border-cream-200/80 bg-cream-50/90 backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link href="/" className="group flex items-baseline gap-2">
+        <Link href="/restaurant" className="group flex items-baseline gap-2">
           <span className="font-display text-[19px] font-semibold tracking-tight text-ink-900">
             {logoText ?? name}
           </span>
@@ -72,7 +72,7 @@ export function SiteHeader({
           </span>
 
           <Link
-            href="/chat"
+            href="/restaurant/chat"
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-terracotta-500 px-3.5 text-[13px] font-medium text-white shadow-sm transition-colors hover:bg-terracotta-600"
           >
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden>

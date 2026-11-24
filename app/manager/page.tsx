@@ -1,19 +1,31 @@
-import { requireStaffPage } from '@/lib/page-guard';
-import { getMenu } from '@/lib/menu';
-import { ToastProvider } from '@/components/ui/Toast';
-import { MenuManager } from './MenuManager';
+import { redirect } from 'next/navigation';
+import { getStaffSession } from '@/lib/auth';
+import { getOwnerSession } from '@/lib/platform-auth';
+import { listOwnedRestaurants } from '@/lib/platform-auth';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = { title: 'Menu' };
+/**
+ * `/manager` carries no restaurant of its own, so it forwards to one.
+ *
+ * A manager holds a single restaurant on their staff record; an owner may hold
+ * several and picks from the owner console. Both land on a slug-scoped console
+ * rather than a deployment-wide default.
+ */
+export default async function ManagerIndexPage() {
+  const staff = await getStaffSession();
+  if (staff?.role === 'manager') {
+    const { getRestaurantById } = await import('@/lib/restaurant');
+    const restaurant = await getRestaurantById(staff.restaurantId);
+    if (restaurant) redirect(`/manager/${restaurant.slug}`);
+    redirect('/staff');
+  }
+  if (staff) redirect('/staff');
 
-export default async function ManagerMenuPage() {
-  const staff = await requireStaffPage(['manager']);
-  const categories = await getMenu(staff.restaurantId, { includeUnavailable: true });
+  const owner = await getOwnerSession();
+  if (!owner) redirect('/staff/login?next=/manager');
 
-  return (
-    <ToastProvider>
-      <MenuManager initialCategories={categories} />
-    </ToastProvider>
-  );
+  const owned = await listOwnedRestaurants(owner.id);
+  if (owned.length === 1) redirect(`/manager/${owned[0].slug}`);
+  redirect('/owner');
 }

@@ -1,5 +1,6 @@
 import { ok, route } from '@/lib/api';
 import { getCurrentRestaurant, getOpeningHours, describeToday } from '@/lib/restaurant';
+import { minutesInZone } from '@/lib/timezone';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,6 @@ export const GET = route(async () => {
       },
     },
     hours,
-    now: describeToday(hours),
+    now: describeToday(hours, minutesInZone(restaurant.timezone)),
   });
 });

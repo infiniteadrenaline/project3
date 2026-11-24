@@ -17,11 +17,10 @@ const body = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Osteria Lumina',
-    template: '%s · Osteria Lumina',
+    default: 'Restaurant platform',
+    template: '%s · Restaurant platform',
   },
-  description: 'Handmade pasta, wood fire, and a table waiting for you on SE Division.',
-  applicationName: 'Osteria Lumina',
+  description: 'Guest messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
   formatDetection: { telephone: true, address: true, email: true },
 };
 

@@ -15,6 +15,8 @@ type Conversation = {
   subject: string | null;
   status: 'open' | 'closed';
   unread_for_staff: boolean;
+  assigned_staff_id: string | null;
+  assigned_staff_name: string | null;
   last_message_at: string;
   last_message_preview: string | null;
   message_count: number;
@@ -42,7 +44,15 @@ function relative(iso: string): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-export function InboxClient({ currentStaffName }: { currentStaffName: string }) {
+export function InboxClient({
+  currentStaffName,
+  currentStaffId,
+  currentStaffRole,
+}: {
+  currentStaffName: string;
+  currentStaffId: string;
+  currentStaffRole: 'waiter' | 'manager';
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const toast = useToast();
@@ -153,7 +163,32 @@ export function InboxClient({ currentStaffName }: { currentStaffName: string }) 
     }
   };
 
+  const setOwnership = async (ownership: 'claim' | 'release') => {
+    if (!activeId) return;
+    try {
+      const data = await api<{ conversation: Conversation }>(`/api/staff/conversations/${activeId}`, {
+        method: 'PATCH',
+        body: { ownership },
+      });
+      setConversations((current) =>
+        current.map((c) =>
+          c.id === activeId
+            ? { ...c, assigned_staff_id: data.conversation.assigned_staff_id, assigned_staff_name: data.conversation.assigned_staff_name }
+            : c,
+        ),
+      );
+      toast.push(ownership === 'claim' ? 'You are answering this guest' : 'Handed back to the floor', 'success');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+      void loadList();
+    }
+  };
+
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
+  const activeMine = Boolean(active?.assigned_staff_id) && active?.assigned_staff_id === currentStaffId;
+  const activeClaimedByOther = Boolean(active?.assigned_staff_id) && !activeMine;
+  // Only managers may take a thread from its owner; waiters can release their own.
+  const canTakeOver = activeClaimedByOther && currentStaffRole === 'manager';
 
   return (
     <div className="space-y-4">
@@ -203,16 +238,28 @@ export function InboxClient({ currentStaffName }: { currentStaffName: string }) 
                       ) : null}
                       <p className="truncate text-[12.5px] text-ink-500">{conversation.last_message_preview}</p>
                     </div>
-                    <span
-                      className={clsx(
-                        'mt-0.5 w-fit rounded-full px-1.5 py-0.5 text-[10px] font-medium',
-                        conversation.status === 'open'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-zinc-100 text-zinc-600',
-                      )}
-                    >
-                      {conversation.status === 'open' ? 'Open' : 'Closed'}
-                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                      <span
+                        className={clsx(
+                          'w-fit rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                          conversation.status === 'open'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-zinc-100 text-zinc-600',
+                        )}
+                      >
+                        {conversation.status === 'open' ? 'Open' : 'Closed'}
+                      </span>
+                      <span
+                        className={clsx(
+                          'w-fit max-w-[9rem] truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                          conversation.assigned_staff_name
+                            ? 'bg-sky-50 text-sky-700'
+                            : 'bg-amber-50 text-amber-700',
+                        )}
+                      >
+                        {conversation.assigned_staff_name ?? 'Unclaimed'}
+                      </span>
+                    </div>
                   </button>
                 </li>
               ))}
@@ -237,13 +284,28 @@ export function InboxClient({ currentStaffName }: { currentStaffName: string }) 
                     {active.guest_email ?? 'No email'} · {active.message_count} messages
                   </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setStatus(active.status === 'open' ? 'closed' : 'open')}
-                >
-                  {active.status === 'open' ? 'Close' : 'Reopen'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {activeMine ? (
+                    <Button variant="ghost" size="sm" onClick={() => setOwnership('release')}>
+                      Release
+                    </Button>
+                  ) : canTakeOver ? (
+                    <Button variant="secondary" size="sm" onClick={() => setOwnership('claim')}>
+                      Take over
+                    </Button>
+                  ) : activeClaimedByOther ? null : (
+                    <Button variant="secondary" size="sm" onClick={() => setOwnership('claim')}>
+                      Claim
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setStatus(active.status === 'open' ? 'closed' : 'open')}
+                  >
+                    {active.status === 'open' ? 'Close' : 'Reopen'}
+                  </Button>
+                </div>
               </div>
 
               <div ref={scrollRef} className="scrollbar-thin max-h-[calc(100dvh-21rem)] min-h-56 flex-1 space-y-3 overflow-y-auto px-4 py-4">
@@ -306,6 +368,18 @@ export function InboxClient({ currentStaffName }: { currentStaffName: string }) 
                 <p className="border-t border-cream-200 px-4 py-3 text-[12.5px] text-ink-500">
                   This conversation is closed. Reopen it to reply.
                 </p>
+              ) : activeClaimedByOther ? (
+                <div className="flex items-center justify-between gap-3 border-t border-cream-200 bg-amber-50/60 px-4 py-3">
+                  <p className="text-[12.5px] text-amber-900">
+                    {active.assigned_staff_name} is answering this guest.
+                    {canTakeOver ? ' Take over only if they are off the floor.' : ''}
+                  </p>
+                  {canTakeOver ? (
+                    <Button variant="secondary" size="sm" onClick={() => setOwnership('claim')}>
+                      Take over
+                    </Button>
+                  ) : null}
+                </div>
               ) : (
                 <form
                   className="flex items-end gap-2 border-t border-cream-200 px-3 py-3"

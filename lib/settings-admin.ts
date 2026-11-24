@@ -1,14 +1,15 @@
 import { z } from 'zod';
-import { query, withTransaction } from '@/lib/db';
+import { query, queryOne, withTransaction } from '@/lib/db';
 import { HttpError } from '@/lib/auth';
-import { audit } from '@/lib/menu-admin';
+import { audit, type AuditActor } from '@/lib/menu-admin';
 import { emitEvent } from '@/lib/events';
 import { imageUrlSchema } from '@/lib/image-hosts';
+import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #c2410c.');
 
 export const settingsSchema = z.object({
-  name: z.string().trim().min(1, 'The restaurant needs a name.').max(120),
+  name: z.string().trim().min(1, 'The restaurant needs a name.').max(120).optional(),
   tagline: z.string().trim().max(160).optional(),
   description: z.string().trim().max(2000).optional(),
   cuisine: z.string().trim().max(80).optional(),
@@ -27,52 +28,78 @@ export const settingsSchema = z.object({
   maxPartySize: z.coerce.number().int().min(1).max(200).optional(),
   minLeadMinutes: z.coerce.number().int().min(0).max(10080).optional(),
   maxAdvanceDays: z.coerce.number().int().min(1).max(365).optional(),
-  autoConfirmReservations: z.boolean().optional(),
+  timezone: z.string().trim().min(1).max(64).refine(isValidTimeZone, 'Use a valid IANA timezone, e.g. America/Los_Angeles.').optional(),
   acceptsOrders: z.boolean().optional(),
   orderLeadMinutes: z.coerce.number().int().min(0).max(1440).optional(),
 });
 
+/**
+ * Input key -> column, plus how to store it.
+ *
+ * Absence and emptiness mean different things: a key missing from the payload
+ * leaves the column untouched, while an explicit `''` clears it. The form sends
+ * `''` when the owner empties a field, so `blankToNull` is what makes clearing
+ * a tagline or address actually stick.
+ */
+const SETTINGS_COLUMNS: Array<{
+  key: keyof z.infer<typeof settingsSchema>;
+  column: string;
+  blankToNull?: boolean;
+}> = [
+  { key: 'name', column: 'name' },
+  { key: 'tagline', blankToNull: true, column: 'tagline' },
+  { key: 'description', blankToNull: true, column: 'description' },
+  { key: 'cuisine', blankToNull: true, column: 'cuisine' },
+  { key: 'priceRange', blankToNull: true, column: 'price_range' },
+  { key: 'phone', blankToNull: true, column: 'phone' },
+  { key: 'email', column: 'email', blankToNull: true },
+  { key: 'addressLine1', blankToNull: true, column: 'address_line1' },
+  { key: 'addressLine2', blankToNull: true, column: 'address_line2' },
+  { key: 'city', blankToNull: true, column: 'city' },
+  { key: 'postalCode', blankToNull: true, column: 'postal_code' },
+  { key: 'mapsUrl', column: 'maps_url', blankToNull: true },
+  { key: 'heroImageUrl', column: 'hero_image_url', blankToNull: true },
+  { key: 'logoText', blankToNull: true, column: 'logo_text' },
+  { key: 'accentColor', column: 'accent_color' },
+  { key: 'reservationSlotMinutes', column: 'reservation_slot_minutes' },
+  { key: 'maxPartySize', column: 'max_party_size' },
+  { key: 'minLeadMinutes', column: 'min_lead_minutes' },
+  { key: 'maxAdvanceDays', column: 'max_advance_days' },
+  { key: 'timezone', column: 'timezone' },
+  { key: 'acceptsOrders', column: 'accepts_orders' },
+  { key: 'orderLeadMinutes', column: 'order_lead_minutes' },
+];
+
 export async function updateSettings(
   restaurantId: string,
-  staffUserId: string,
+  auditActor: AuditActor,
   input: z.infer<typeof settingsSchema>,
 ) {
-  await query(
-    `update restaurants set
-        name = $2, tagline = $3, description = $4, cuisine = $5, price_range = $6, phone = $7, email = $8,
-        address_line1 = $9, address_line2 = $10, city = $11, postal_code = $12, maps_url = $13,
-        hero_image_url = $14, logo_text = $15, accent_color = $16,
-        reservation_slot_minutes = $17, max_party_size = $18, min_lead_minutes = $19,
-        max_advance_days = $20, auto_confirm_reservations = $21, accepts_orders = $22,
-        order_lead_minutes = $23, updated_at = now()
-      where id = $1`,
-    [
-      restaurantId,
-      input.name,
-      input.tagline ?? null,
-      input.description ?? null,
-      input.cuisine ?? null,
-      input.priceRange ?? null,
-      input.phone ?? null,
-      input.email || null,
-      input.addressLine1 ?? null,
-      input.addressLine2 ?? null,
-      input.city ?? null,
-      input.postalCode ?? null,
-      input.mapsUrl || null,
-      input.heroImageUrl || null,
-      input.logoText ?? null,
-      input.accentColor ?? '#c2410c',
-      input.reservationSlotMinutes ?? 30,
-      input.maxPartySize ?? 12,
-      input.minLeadMinutes ?? 0,
-      input.maxAdvanceDays ?? 60,
-      input.autoConfirmReservations ?? false,
-      input.acceptsOrders ?? true,
-      input.orderLeadMinutes ?? 0,
-    ],
+  // Only touch the columns the caller actually sent. Writing the whole row from
+  // a partial payload is how a PATCH silently resets every field it omitted —
+  // editing the phone number would clear the tagline, address and branding.
+  const assignments: string[] = [];
+  const values: unknown[] = [restaurantId];
+
+  for (const { key, column, blankToNull } of SETTINGS_COLUMNS) {
+    const value = input[key];
+    if (value === undefined) continue;
+    assignments.push(`${column} = $${values.length + 1}`);
+    values.push(blankToNull && value === '' ? null : value);
+  }
+
+  if (assignments.length === 0) throw new HttpError(422, 'No changes to save.', 'empty_update');
+
+  const rows = await query<{ id: string }>(
+    `update restaurants set ${assignments.join(', ')}, updated_at = now()
+      where id = $1 returning id`,
+    values,
   );
-  await audit(restaurantId, staffUserId, 'settings.updated', 'restaurant', restaurantId, { name: input.name });
+  if (!rows[0]) throw new HttpError(404, 'Restaurant not found.', 'not_found');
+
+  await audit(restaurantId, auditActor, 'settings.updated', 'restaurant', restaurantId, {
+    fields: Object.keys(input).filter((key) => input[key as keyof typeof input] !== undefined),
+  });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'settings.updated', entityId: restaurantId });
   return { ok: true };
 }
@@ -89,7 +116,7 @@ export const hoursSchema = z.object({ hours: z.array(hourSchema).length(7, 'All 
 
 export async function replaceOpeningHours(
   restaurantId: string,
-  staffUserId: string,
+  auditActor: AuditActor,
   hours: z.infer<typeof hoursSchema>['hours'],
 ) {
   for (const day of hours) {
@@ -118,7 +145,7 @@ export async function replaceOpeningHours(
     }
     await emitEvent(client, { restaurantId, channel: 'menu', kind: 'hours.updated' });
   });
-  await audit(restaurantId, staffUserId, 'hours.updated', 'restaurant', restaurantId, {});
+  await audit(restaurantId, auditActor, 'hours.updated', 'restaurant', restaurantId, {});
 }
 
 export const tableSchema = z.object({
@@ -128,7 +155,7 @@ export const tableSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export async function createTable(restaurantId: string, staffUserId: string, input: z.infer<typeof tableSchema>) {
+export async function createTable(restaurantId: string, auditActor: AuditActor, input: z.infer<typeof tableSchema>) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   try {
     const rows = await query<{ id: string }>(
@@ -136,7 +163,7 @@ export async function createTable(restaurantId: string, staffUserId: string, inp
        values ($1,$2,$3,$4,$5,$6) returning id`,
       [restaurantId, input.label, input.zone ?? null, input.seats, input.isActive, token],
     );
-    await audit(restaurantId, staffUserId, 'table.created', 'table', rows[0].id, { label: input.label });
+    await audit(restaurantId, auditActor, 'table.created', 'table', rows[0].id, { label: input.label });
     return { id: rows[0].id, qrToken: token };
   } catch {
     throw new HttpError(409, 'A table with that label already exists.', 'table_taken');
@@ -145,7 +172,7 @@ export async function createTable(restaurantId: string, staffUserId: string, inp
 
 export async function updateTable(
   restaurantId: string,
-  staffUserId: string,
+  auditActor: AuditActor,
   tableId: string,
   input: Partial<z.infer<typeof tableSchema>>,
 ) {
@@ -159,22 +186,22 @@ export async function updateTable(
     [restaurantId, tableId, input.label ?? null, input.zone ?? null, input.seats ?? null, input.isActive ?? null],
   );
   if (!rows[0]) throw new HttpError(404, 'Table not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'table.updated', 'table', tableId, input);
+  await audit(restaurantId, auditActor, 'table.updated', 'table', tableId, input);
   return { id: tableId };
 }
 
-export async function regenerateTableToken(restaurantId: string, staffUserId: string, tableId: string) {
+export async function regenerateTableToken(restaurantId: string, auditActor: AuditActor, tableId: string) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   const rows = await query<{ id: string }>(
     'update tables set qr_token = $3 where restaurant_id = $1 and id = $2 returning id',
     [restaurantId, tableId, token],
   );
   if (!rows[0]) throw new HttpError(404, 'Table not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'table.qr_regenerated', 'table', tableId, {});
+  await audit(restaurantId, auditActor, 'table.qr_regenerated', 'table', tableId, {});
   return { id: tableId, qrToken: token };
 }
 
-export async function deleteTable(restaurantId: string, staffUserId: string, tableId: string) {
+export async function deleteTable(restaurantId: string, auditActor: AuditActor, tableId: string) {
   await query('update tables set is_active = false where restaurant_id = $1 and id = $2', [restaurantId, tableId]);
-  await audit(restaurantId, staffUserId, 'table.deactivated', 'table', tableId, {});
+  await audit(restaurantId, auditActor, 'table.deactivated', 'table', tableId, {});
 }

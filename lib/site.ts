@@ -1,4 +1,5 @@
 import { getCurrentRestaurant, getOpeningHours, describeToday } from '@/lib/restaurant';
+import { minutesInZone, todayInZone } from './timezone';
 
 export type SiteRestaurant = {
   id: string;
@@ -27,11 +28,15 @@ export type SiteContext = {
   restaurant: SiteRestaurant;
   hours: SiteHours[];
   now: { open: boolean; label: string };
+  /** Today's weekday (0 = Sunday) at the restaurant, not on the server. */
+  todayWeekday: number;
+  todayISO: string;
 };
 
 export async function getSiteContext(): Promise<SiteContext> {
   const restaurant = await getCurrentRestaurant();
   const hours = await getOpeningHours(restaurant.id);
+  const local = minutesInZone(restaurant.timezone);
   return {
     restaurant: {
       id: restaurant.id,
@@ -58,7 +63,9 @@ export async function getSiteContext(): Promise<SiteContext> {
       },
     },
     hours,
-    now: describeToday(hours),
+    now: describeToday(hours, local),
+    todayWeekday: local.weekday,
+    todayISO: todayInZone(restaurant.timezone),
   };
 }
 

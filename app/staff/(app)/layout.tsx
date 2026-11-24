@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getStaffSession } from '@/lib/auth';
-import { getSiteContext } from '@/lib/site';
+import { getRestaurantById } from '@/lib/restaurant';
 import { StaffShell } from '@/components/staff/StaffShell';
 
 export const dynamic = 'force-dynamic';
@@ -15,12 +15,15 @@ export default async function StaffAppLayout({ children }: { children: React.Rea
   const staff = await getStaffSession();
   if (!staff) redirect('/staff/login?next=/staff');
 
-  const { restaurant } = await getSiteContext();
+  // Scope to the restaurant on the staff record, not the deployment's default
+  // slug, so a worker always sees the restaurant they actually belong to.
+  const restaurant = await getRestaurantById(staff.restaurantId);
 
   return (
     <StaffShell
       staff={{ name: staff.name, role: staff.role, email: staff.email }}
-      restaurantName={restaurant.name}
+      restaurantName={restaurant?.name ?? 'Restaurant'}
+      managerSlug={restaurant?.slug ?? null}
     >
       {children}
     </StaffShell>

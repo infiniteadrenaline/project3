@@ -1,6 +1,7 @@
 import { query, queryOne } from './db';
 import { env } from './env';
 import { HttpError } from './auth';
+import { minutesInZone } from './timezone';
 
 export type Restaurant = {
   id: string;
@@ -24,9 +25,11 @@ export type Restaurant = {
   max_party_size: number;
   min_lead_minutes: number;
   max_advance_days: number;
-  auto_confirm_reservations: boolean;
+  timezone: string;
   accepts_orders: boolean;
   order_lead_minutes: number;
+  /** Platform account that owns this restaurant; null for seed/demo data. */
+  owner_account_id: string | null;
 };
 
 export type OpeningHour = {
@@ -77,18 +80,30 @@ export async function isRestaurantConfigured(): Promise<boolean> {
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-/** "Open until 22:30" / "Closed today" summary for the current moment. */
-export function describeToday(hours: OpeningHour[], now = new Date()): { open: boolean; label: string } {
-  const today = hours.find((h) => h.weekday === now.getDay());
+/**
+ * "Open until 22:30" / "Closed today" summary for the current moment.
+ * `now` is a restaurant-local wall clock, so this must be fed the restaurant's
+ * zone rather than the server's (see lib/timezone.ts).
+ */
+export function describeToday(
+  hours: OpeningHour[],
+  now: { weekday: number; minutes: number },
+): { open: boolean; label: string } {
+  const today = hours.find((h) => h.weekday === now.weekday);
   if (!today || today.is_closed || !today.opens_at || !today.closes_at) {
     return { open: false, label: 'Closed today' };
   }
-  const minutes = now.getHours() * 60 + now.getMinutes();
   const [openH, openM] = today.opens_at.split(':').map(Number);
   const [closeH, closeM] = today.closes_at.split(':').map(Number);
   const openMin = openH * 60 + openM;
   const closeMin = closeH * 60 + closeM;
-  if (minutes < openMin) return { open: false, label: `Opens at ${today.opens_at}` };
-  if (minutes >= closeMin) return { open: false, label: 'Closed for today' };
+  if (now.minutes < openMin) return { open: false, label: `Opens at ${today.opens_at}` };
+  if (now.minutes >= closeMin) return { open: false, label: 'Closed for today' };
   return { open: true, label: `Open until ${today.closes_at}` };
+}
+
+/** Today's opening hours, evaluated in the restaurant's own timezone. */
+export async function describeTodayFor(restaurant: Restaurant): Promise<{ open: boolean; label: string }> {
+  const hours = await getOpeningHours(restaurant.id);
+  return describeToday(hours, minutesInZone(restaurant.timezone));
 }

@@ -8,6 +8,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { config as loadEnv } from 'dotenv';
+import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
+
+// Only the audit assertions read the database directly; dotenv does not
+// override variables already set, so an explicit DATABASE_URL still wins.
+loadEnv({ path: '.env.local' });
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 
@@ -27,13 +33,16 @@ const MANAGER = { email: 'manager@osterialumina.com', password: process.env.SEED
 const WAITER = { email: 'waiter@osterialumina.com', password: 'Lumina!2026' };
 const KITCHEN = { email: 'kitchen@osterialumina.com', password: 'Lumina!2026' };
 
+/** Display name seeded for the manager account, used to assert thread ownership. */
+const MANAGER_NAME = 'Giulia Ferraro';
+
 /** Minimal cookie jar so guest sessions survive across requests. */
 function session() {
   const jar = new Map<string, string>();
-  return async function call(
+  const call = async function call(
     path: string,
     init: { method?: string; body?: unknown } = {},
-  ): Promise<{ status: number; data: any }> {
+  ): Promise<{ status: number; data: any; location: string | null }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (jar.size) headers.cookie = [...jar].map(([key, value]) => `${key}=${value}`).join('; ');
     const response = await fetch(`${BASE}${path}`, {
@@ -54,8 +63,22 @@ function session() {
     } catch {
       /* HTML page */
     }
-    return { status: response.status, data };
+    return { status: response.status, data, location: response.headers.get('location') };
   };
+  // Exposed so a test can compose cookies from two identities into one request.
+  return Object.assign(call, { __jar: jar });
+}
+
+/** Direct read for assertions about rows the API does not expose. */
+async function sqlRows(sql: string, params: unknown[]): Promise<any[]> {
+  const { Pool } = await import('pg');
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const result = await pool.query(sql, params);
+    return result.rows;
+  } finally {
+    await pool.end();
+  }
 }
 
 async function staffSession(credentials: { email: string; password: string }) {
@@ -65,7 +88,12 @@ async function staffSession(credentials: { email: string; password: string }) {
   return call;
 }
 
+/** Manager routes are restaurant-scoped; tests drive the seeded restaurant. */
+const SEEDED_SLUG = process.env.RESTAURANT_SLUG ?? 'osteria-lumina';
+const MANAGER_BASE = `/api/manager/${SEEDED_SLUG}`;
+
 let menuCache: { id: string; optionIds: string[] } | null = null;
+let waiterSeq = 0;
 
 async function orderableItem(call: any) {
   if (menuCache) return menuCache;
@@ -84,6 +112,25 @@ async function orderableItem(call: any) {
 }
 
 const stamp = Date.now();
+
+/** A date a few days ahead, so lead-time and horizon checks both pass. */
+function openDate(daysAhead = 3): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysAhead);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Another floor account, created by the manager, for two-waiter scenarios. */
+async function secondWaiter() {
+  const manager = await staffSession(MANAGER);
+  const email = `waiter2-${stamp}-${waiterSeq++}@example.com`;
+  const password = 'SecondWaiter123';
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Second Waiter', email, password, role: 'waiter' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  return staffSession({ email, password });
+}
 
 test('guest can browse the menu and read restaurant details', async () => {
   const call = session();
@@ -306,7 +353,7 @@ test('advance order: server prices it, kitchen cooks it, guest sees each step', 
 
 test('dine-in order through a table QR token is tagged with the table', async () => {
   const staff = await staffSession(MANAGER);
-  const tables = await staff('/api/manager/tables');
+  const tables = await staff(`${MANAGER_BASE}/tables`);
   const table = tables.data.tables.find((entry: any) => entry.is_active);
   assert.ok(table, 'seed data should include an active table');
 
@@ -367,28 +414,28 @@ test('employee APIs reject anonymous and wrong-role access', async () => {
   assert.equal((await anonymous('/api/staff/dashboard')).status, 401);
 
   const kitchen = await staffSession(KITCHEN);
-  assert.equal((await kitchen('/api/manager/menu')).status, 403);
-  assert.equal((await kitchen('/api/manager/staff')).status, 403);
+  assert.equal((await kitchen(`${MANAGER_BASE}/menu`)).status, 403);
+  assert.equal((await kitchen(`${MANAGER_BASE}/staff`)).status, 403);
 
   const waiter = await staffSession(WAITER);
-  assert.equal((await waiter('/api/manager/restaurant')).status, 403);
-  assert.equal((await waiter('/api/manager/tables')).status, 403);
+  assert.equal((await waiter(`${MANAGER_BASE}/restaurant`)).status, 403);
+  assert.equal((await waiter(`${MANAGER_BASE}/tables`)).status, 403);
 });
 
 test('managers can create staff, menus and tables that take effect immediately', async () => {
   const manager = await staffSession(MANAGER);
 
   const email = `newhire-${stamp}@example.com`;
-  const created = await manager('/api/manager/staff', {
+  const created = await manager(`${MANAGER_BASE}/staff`, {
     body: { name: 'New Hire', email, password: 'TempPassword123', role: 'waiter' },
   });
   assert.equal(created.status, 201, JSON.stringify(created.data));
 
   const login = session();
   assert.equal((await login('/api/auth/staff/login', { body: { email, password: 'TempPassword123' } })).status, 200);
-  assert.equal((await login('/api/manager/menu')).status, 403, 'a waiter cannot reach manager routes');
+  assert.equal((await login(`${MANAGER_BASE}/menu`)).status, 403, 'a waiter cannot reach manager routes');
 
-  const disabled = await manager(`/api/manager/staff/${created.data.staff?.id ?? created.data.id}`, {
+  const disabled = await manager(`${MANAGER_BASE}/staff/${created.data.staff?.id ?? created.data.id}`, {
     method: 'PATCH',
     body: { status: 'disabled' },
   });
@@ -397,11 +444,11 @@ test('managers can create staff, menus and tables that take effect immediately',
   const blockedLogin = await blocked('/api/auth/staff/login', { body: { email, password: 'TempPassword123' } });
   assert.equal(blockedLogin.status, 403, 'disabled accounts cannot sign in');
 
-  const category = await manager('/api/manager/menu/categories', { body: { name: `Test ${stamp}` } });
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Test ${stamp}` } });
   assert.equal(category.status, 201, JSON.stringify(category.data));
   const categoryId = category.data.category?.id ?? category.data.id;
 
-  const dish = await manager('/api/manager/menu/items', {
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
     body: { categoryId, name: `Dish ${stamp}`, priceCents: 2450, isAvailable: true },
   });
   assert.equal(dish.status, 201, JSON.stringify(dish.data));
@@ -413,7 +460,7 @@ test('managers can create staff, menus and tables that take effect immediately',
   assert.ok(visible, 'new dish is on the public menu right away');
   assert.equal(visible.price_cents, 2450);
 
-  const hidden = await manager(`/api/manager/menu/items/${dish.data.item?.id ?? dish.data.id}`, {
+  const hidden = await manager(`${MANAGER_BASE}/menu/items/${dish.data.item?.id ?? dish.data.id}`, {
     method: 'PATCH',
     body: { isAvailable: false },
   });
@@ -424,21 +471,25 @@ test('managers can create staff, menus and tables that take effect immediately',
     .find((entry: any) => entry.name === `Dish ${stamp}`);
   assert.equal(gone, undefined, 'sold-out dishes disappear from the public menu');
 
-  const table = await manager('/api/manager/tables', { body: { label: `T${stamp % 1000}`, seats: 4 } });
+  const table = await manager(`${MANAGER_BASE}/tables`, { body: { label: `T${stamp % 1000}`, seats: 4 } });
   assert.equal(table.status, 201, JSON.stringify(table.data));
   assert.ok(table.data.table?.qr_token ?? table.data.qr_token ?? table.data.qrToken, 'new tables get a QR token');
 
   // Remove what this test invented so the real menu and floor plan stay clean.
   const tableId = table.data.table?.id ?? table.data.id;
   if (tableId) {
-    const removedTable = await manager(`/api/manager/tables/${tableId}`, { method: 'DELETE' });
+    const removedTable = await manager(`${MANAGER_BASE}/tables/${tableId}`, { method: 'DELETE' });
     assert.equal(removedTable.status, 200, 'test table is deleted');
+    // DELETE soft-deletes, because orders reference the row. This table sits on
+    // the seeded restaurant, which cleanup refuses to touch, so remove it here
+    // by exact id — the suite must not degrade the real floor plan.
+    await sqlRows('delete from tables where id = $1', [tableId]);
   }
   const dishId = dish.data.item?.id ?? dish.data.id;
-  const removedDish = await manager(`/api/manager/menu/items/${dishId}`, { method: 'DELETE' });
+  const removedDish = await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
   assert.equal(removedDish.status, 200, 'test dish is deleted');
   // A category only deletes once it is empty, so this also proves the dish is gone.
-  const removedCategory = await manager(`/api/manager/menu/categories/${categoryId}`, { method: 'DELETE' });
+  const removedCategory = await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
   assert.equal(removedCategory.status, 200, 'test category is deleted');
   const cleanupMenu = await session()('/api/menu');
   assert.equal(
@@ -450,11 +501,11 @@ test('managers can create staff, menus and tables that take effect immediately',
 
 test('settings changes reach the public site', async () => {
   const manager = await staffSession(MANAGER);
-  const current = await manager('/api/manager/restaurant');
+  const current = await manager(`${MANAGER_BASE}/restaurant`);
   const restaurant = current.data.restaurant;
 
   const tagline = `Tagline ${stamp}`;
-  const update = await manager('/api/manager/restaurant', {
+  const update = await manager(`${MANAGER_BASE}/restaurant`, {
     method: 'PATCH',
     body: {
       name: restaurant.name,
@@ -463,7 +514,7 @@ test('settings changes reach the public site', async () => {
       maxPartySize: restaurant.max_party_size,
       minLeadMinutes: restaurant.min_lead_minutes,
       maxAdvanceDays: restaurant.max_advance_days,
-      autoConfirmReservations: restaurant.auto_confirm_reservations,
+      timezone: restaurant.timezone,
       acceptsOrders: restaurant.accepts_orders,
       orderLeadMinutes: restaurant.order_lead_minutes,
     },
@@ -474,7 +525,7 @@ test('settings changes reach the public site', async () => {
   assert.equal(publicSite.data.restaurant.tagline, tagline);
 
   // Restore, so a test run does not leave the demo restaurant renamed.
-  const restore = await manager('/api/manager/restaurant', {
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, {
     method: 'PATCH',
     body: {
       name: restaurant.name,
@@ -496,7 +547,7 @@ test('settings changes reach the public site', async () => {
       maxPartySize: restaurant.max_party_size,
       minLeadMinutes: restaurant.min_lead_minutes,
       maxAdvanceDays: restaurant.max_advance_days,
-      autoConfirmReservations: restaurant.auto_confirm_reservations,
+      timezone: restaurant.timezone,
       acceptsOrders: restaurant.accepts_orders,
       orderLeadMinutes: restaurant.order_lead_minutes,
     },
@@ -508,7 +559,7 @@ test('unauthenticated writes are rejected', async () => {
   const anonymous = session();
   assert.equal((await anonymous('/api/orders', { body: { channel: 'takeaway' } })).status, 422);
 
-  const dish = await anonymous('/api/manager/menu/items', { body: { name: 'nope' } });
+  const dish = await anonymous(`${MANAGER_BASE}/menu/items`, { body: { name: 'nope' } });
   assert.equal(dish.status, 401);
 });
 
@@ -537,4 +588,801 @@ test('staff event feed requires a session', async () => {
   assert.equal(feed.status, 200);
   assert.equal(feed.data.authorized, false);
   assert.deepEqual(feed.data.events, []);
+});
+
+test('kitchen accounts cannot reach guest conversations or bookings', async () => {
+  const kitchen = await staffSession(KITCHEN);
+
+  assert.equal((await kitchen('/api/staff/conversations')).status, 403, 'kitchen cannot list guest threads');
+  assert.equal((await kitchen('/api/staff/reservations')).status, 403, 'kitchen cannot list bookings');
+
+  const guest = session();
+  const created = await guest('/api/conversations', {
+    body: { guestName: 'Kitchen Scope', guestEmail: `scope-${stamp}@example.com`, body: 'Table for two?' },
+  });
+  const thread = await kitchen(`/api/staff/conversations/${created.data.conversationId}`);
+  assert.equal(thread.status, 403, 'kitchen cannot read a guest thread by id');
+  const reply = await kitchen(`/api/staff/conversations/${created.data.conversationId}`, {
+    body: { body: 'We can help.' },
+  });
+  assert.equal(reply.status, 403, 'kitchen cannot reply to a guest');
+
+  // The dashboard still works, but hides the front-of-house lists.
+  const dashboard = await kitchen('/api/staff/dashboard');
+  assert.equal(dashboard.status, 200);
+  assert.deepEqual(dashboard.data.conversations, [], 'kitchen dashboard shows no conversations');
+  assert.deepEqual(dashboard.data.reservations, [], 'kitchen dashboard shows no reservations');
+
+  const waiter = await staffSession(WAITER);
+  const waiterInbox = await waiter('/api/staff/conversations');
+  assert.ok(
+    waiterInbox.data.conversations.some((entry: any) => entry.id === created.data.conversationId),
+    'floor staff still see the thread',
+  );
+});
+
+test('claiming a conversation is exclusive, and a manager can take it over', async () => {
+  const guest = session();
+  const created = await guest('/api/conversations', {
+    body: { guestName: 'Claim Test', guestEmail: `claim-${stamp}@example.com`, body: 'Hello there' },
+  });
+  const id = created.data.conversationId;
+
+  const waiter = await staffSession(WAITER);
+  const claimed = await waiter(`/api/staff/conversations/${id}`, { method: 'PATCH', body: { ownership: 'claim' } });
+  assert.equal(claimed.status, 200);
+  assert.ok(claimed.data.conversation.assigned_staff_id, 'claim records the owner');
+  assert.ok(claimed.data.conversation.assigned_staff_name, 'inbox can show who is answering');
+
+  // A second waiter cannot silently take the guest.
+  const other = await secondWaiter();
+  const contested = await other(`/api/staff/conversations/${id}`, { method: 'PATCH', body: { ownership: 'claim' } });
+  assert.equal(contested.status, 409, 'a claimed thread rejects a second claim');
+
+  // Only the owner (or a manager) may release it.
+  const notOwner = await other(`/api/staff/conversations/${id}`, { method: 'PATCH', body: { ownership: 'release' } });
+  assert.equal(notOwner.status, 403, 'a bystander cannot release someone else\'s thread');
+
+  const manager = await staffSession(MANAGER);
+  const takeover = await manager(`/api/staff/conversations/${id}`, { method: 'PATCH', body: { ownership: 'claim' } });
+  assert.equal(takeover.status, 200, 'a manager can take over a claimed thread');
+
+  const released = await manager(`/api/staff/conversations/${id}`, { method: 'PATCH', body: { ownership: 'release' } });
+  assert.equal(released.status, 200);
+  assert.equal(released.data.conversation.assigned_staff_id, null, 'release frees the thread');
+});
+
+test('replying claims the thread, and a bystander cannot answer over the owner', async () => {
+  const guest = session();
+  const created = await guest('/api/conversations', {
+    body: { guestName: 'Reply Owner', guestEmail: `reply-${stamp}@example.com`, body: 'Are you open late?' },
+  });
+  const id = created.data.conversationId;
+
+  // The first reply takes the guest without an explicit claim.
+  const waiter = await staffSession(WAITER);
+  const first = await waiter(`/api/staff/conversations/${id}`, { body: { body: 'We serve until 22:00.' } });
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+
+  const afterReply = await waiter('/api/staff/conversations');
+  const entry = afterReply.data.conversations.find((row: any) => row.id === id);
+  assert.ok(entry.assigned_staff_id, 'replying claims the conversation');
+
+  // A second waiter is refused rather than talking over the first.
+  const other = await secondWaiter();
+  const intruding = await other(`/api/staff/conversations/${id}`, { body: { body: 'I can also help.' } });
+  assert.equal(intruding.status, 409, 'a bystander cannot reply to a claimed thread');
+
+  // The owner can keep replying, and a manager can take over.
+  assert.equal(
+    (await waiter(`/api/staff/conversations/${id}`, { body: { body: 'See you tonight.' } })).status,
+    201,
+  );
+  const manager = await staffSession(MANAGER);
+  assert.equal(
+    (await manager(`/api/staff/conversations/${id}`, { body: { body: 'Manager here.' } })).status,
+    201,
+    'a manager may join a claimed thread',
+  );
+});
+
+test('only a manager can take over a thread, and the owner can release it', async () => {
+  const guest = session();
+  const created = await guest('/api/conversations', {
+    body: { guestName: 'Claim Test', guestEmail: `claim-${stamp}@example.com`, body: 'Hello there' },
+  });
+  const id = created.data.conversationId;
+
+  const owner = await staffSession(WAITER);
+  assert.equal(
+    (await owner(`/api/staff/conversations/${id}`, { body: { body: 'Happy to help.' } })).status,
+    201,
+  );
+
+  // A waiter cannot take a thread away from a colleague, whether by claiming or replying.
+  const other = await secondWaiter();
+  const takeover = await other(`/api/staff/conversations/${id}`, {
+    method: 'PATCH',
+    body: { ownership: 'claim' },
+  });
+  assert.equal(takeover.status, 409, 'a waiter cannot take over a colleague\'s thread');
+
+  const manager = await staffSession(MANAGER);
+  const promoted = await manager(`/api/staff/conversations/${id}`, {
+    method: 'PATCH',
+    body: { ownership: 'claim' },
+  });
+  assert.equal(promoted.status, 200, JSON.stringify(promoted.data));
+
+  const after = await manager('/api/staff/conversations');
+  const entry = after.data.conversations.find((row: any) => row.id === id);
+  assert.equal(entry.assigned_staff_name, MANAGER_NAME, 'ownership moved to the manager');
+
+  // Releasing frees the thread so the next waiter can pick it up.
+  const released = await manager(`/api/staff/conversations/${id}`, {
+    method: 'PATCH',
+    body: { ownership: 'release' },
+  });
+  assert.equal(released.status, 200, JSON.stringify(released.data));
+
+  const reclaimed = await other(`/api/staff/conversations/${id}`, {
+    method: 'PATCH',
+    body: { ownership: 'claim' },
+  });
+  assert.equal(reclaimed.status, 200, 'a released thread is available again');
+});
+
+test('guest history follows the visitor into a new account', async () => {
+  const visitor = session();
+  const email = `convert-${stamp}@example.com`;
+  const created = await visitor('/api/conversations', {
+    body: { guestName: 'Converting Guest', guestEmail: email, body: 'I would like a table on Friday.' },
+  });
+  const id = created.data.conversationId;
+
+  const booking = await visitor('/api/reservations', {
+    body: {
+      guestName: 'Converting Guest',
+      guestEmail: email,
+      guestPhone: '503-555-0177',
+      date: openDate(),
+      time: '19:00',
+      partySize: 2,
+      notes: 'Window seat if possible.',
+    },
+  });
+  assert.equal(booking.status, 201, JSON.stringify(booking.data));
+
+  const signup = await visitor('/api/auth/customer/signup', {
+    body: { name: 'Converting Guest', email, password: 'a-good-password' },
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.data));
+
+  // The thread is still readable, now through the account rather than the token.
+  const thread = await visitor(`/api/conversations/${id}/messages`);
+  assert.equal(thread.status, 200, 'the thread survived signup');
+  assert.equal(thread.data.messages[0].body, 'I would like a table on Friday.');
+
+  const mine = await visitor('/api/reservations');
+  assert.ok(
+    mine.data.reservations.some((row: any) => row.id === booking.data.reservation.id),
+    'the booking made as a guest belongs to the account now',
+  );
+});
+
+test('role-restricted pages redirect instead of erroring', async () => {
+  // A page guard that throws renders Next's error page (500). Kitchen accounts
+  // must be sent to a board they can use, and anonymous visitors to sign-in.
+  const kitchen = await staffSession(KITCHEN);
+  const denied = await kitchen('/staff/messages');
+  assert.equal(denied.status, 307, 'kitchen hitting the inbox is redirected, not crashed');
+  assert.match(String(denied.data), /\/staff\/kitchen/, 'the redirect lands on the kitchen board');
+
+  const anonymous = session();
+  const login = await anonymous('/staff/reservations');
+  assert.equal(login.status, 307);
+  assert.match(String(login.data), /\/staff\/login/, 'anonymous visitors go to sign-in');
+
+  const waiter = await staffSession(WAITER);
+  assert.equal((await waiter('/staff/messages')).status, 200);
+  assert.equal((await waiter('/staff/reservations')).status, 200);
+});
+
+/* ------------------------------------------------------------------------- *
+ * Platform landing page, owner accounts and restaurant provisioning.
+ * ------------------------------------------------------------------------- */
+
+test('platform landing page renders without any restaurant dependency', async () => {
+  const response = await fetch(`${BASE}/`, { redirect: 'manual' });
+  assert.equal(response.status, 200, 'the landing page must render on a bare deployment');
+  const html = await response.text();
+  assert.match(html, /Restaurant platform/i);
+  // Three identities, three doors.
+  assert.match(html, /\/restaurant/);
+  assert.match(html, /\/staff\/login/);
+  assert.match(html, /\/owner/);
+});
+
+test('the guest site still lives at /restaurant with its own branding', async () => {
+  const response = await fetch(`${BASE}/restaurant`, { redirect: 'manual' });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Osteria Lumina/, 'the guest site keeps the restaurant name');
+  // Internal navigation must point inside the new prefix, not at the platform root.
+  assert.match(html, /href="\/restaurant\/menu"/);
+  assert.doesNotMatch(html, /href="\/menu"/, 'no link may escape the /restaurant prefix');
+});
+
+test('owner registration works before any restaurant exists', async () => {
+  const call = session();
+  const email = `owner-${stamp}@example.com`;
+  const created = await call('/api/auth/owner/register', {
+    body: { name: 'Owner Test', email, password: 'OwnerPass123', confirmPassword: 'OwnerPass123' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.owner.email, email);
+  assert.equal(created.data.owner.status, 'active');
+
+  // Registering opens a session immediately, so the next step needs no sign-in.
+  const me = await call('/api/auth/owner/session');
+  assert.equal(me.status, 200);
+  assert.equal(me.data.owner.email, email);
+  assert.deepEqual(me.data.restaurants, [], 'a new owner starts with no restaurants');
+});
+
+test('owner registration rejects mismatched passwords and duplicate emails', async () => {
+  const call = session();
+  const email = `dup-${stamp}@example.com`;
+
+  const mismatch = await call('/api/auth/owner/register', {
+    body: { name: 'Dup', email, password: 'OwnerPass123', confirmPassword: 'Different123' },
+  });
+  assert.equal(mismatch.status, 422, 'the confirmation is enforced server-side');
+
+  const first = await call('/api/auth/owner/register', {
+    body: { name: 'Dup', email, password: 'OwnerPass123', confirmPassword: 'OwnerPass123' },
+  });
+  assert.equal(first.status, 201);
+
+  const again = await session()('/api/auth/owner/register', {
+    body: { name: 'Dup', email, password: 'OwnerPass123', confirmPassword: 'OwnerPass123' },
+  });
+  assert.equal(again.status, 409, 'the same email cannot register twice');
+  assert.equal(again.data.error.code, 'email_taken');
+});
+
+test('owner login rejects bad credentials and requires a session for restaurants', async () => {
+  const call = session();
+  const email = `login-${stamp}@example.com`;
+  await call('/api/auth/owner/register', {
+    body: { name: 'Login Test', email, password: 'OwnerPass123', confirmPassword: 'OwnerPass123' },
+  });
+
+  const wrong = await session()('/api/auth/owner/login', {
+    body: { email, password: 'WrongPassword1' },
+  });
+  assert.equal(wrong.status, 401);
+
+  const anonymous = session();
+  const denied = await anonymous('/api/owner/restaurants', {
+    body: { name: 'Nope', slug: `nope-${stamp}` },
+  });
+  assert.equal(denied.status, 401, 'creating a restaurant requires an owner session');
+});
+
+test('creating a restaurant provisions an empty, owner-managed restaurant', async () => {
+  const owner = session();
+  const email = `prov-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Provision Owner', email, password, confirmPassword: password },
+  });
+
+  const slug = `provisioned-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Provisioned Kitchen', slug, city: 'Portland', timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.restaurant.slug, slug);
+  assert.equal(created.data.restaurants.length, 1);
+
+  // A slug is a URL identity, so it must not be reusable.
+  const duplicate = await owner('/api/owner/restaurants', {
+    body: { name: 'Another', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.data.error.code, 'slug_taken');
+
+  // The owner is this restaurant's first manager and can reach the console
+  // with the credentials they already have.
+  const manager = await staffSession({ email, password });
+  // /manager cannot know which restaurant to open, so it forwards to the
+  // slug-scoped console rather than guessing from the deployment.
+  const index = await manager('/manager');
+  assert.equal(index.status, 307);
+  assert.match(String(index.data), new RegExp(`/manager/${slug}`), 'it forwards to this restaurant');
+  const page = await manager(`/manager/${slug}`);
+  assert.equal(page.status, 200);
+  assert.match(String(page.data), /Provisioned Kitchen/, 'the console shows the new restaurant');
+});
+
+test('a new restaurant is isolated from the seeded one', async () => {
+  const owner = session();
+  const email = `iso-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Isolation Owner', email, password, confirmPassword: password },
+  });
+
+  const slug = `isolated-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Isolated Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // Hyphens inside a slug survive; the form must not swallow the separator
+  // while it is being typed, and the server accepts the result.
+  assert.equal(created.data.restaurant.slug, slug);
+
+  // The new manager must see their own empty menu, never Osteria's dishes.
+  const manager = await staffSession({ email, password });
+  const menu = await manager(`/api/manager/${slug}/menu`);
+  assert.equal(menu.status, 200);
+  const items = menu.data.categories.flatMap((category: { items: unknown[] }) => category.items);
+  assert.deepEqual(items, [], 'a provisioned restaurant has no menu of its own');
+  const page = await manager('/manager');
+  assert.doesNotMatch(String(page.data), /Diavola/, 'seeded dishes must not leak across restaurants');
+});
+
+test('an owner cannot manage a restaurant they do not own', async () => {
+  const owner = session();
+  const email = `cross-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Cross Owner', email, password, confirmPassword: password },
+  });
+  const slug = `cross-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Cross Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // The signed-in owner holds a platform session, not a staff session for
+  // Osteria. Reading or writing the seeded restaurant must be refused rather
+  // than authorised by "this person owns *a* restaurant".
+  const read = await owner(`/api/manager/${SEEDED_SLUG}/restaurant`);
+  assert.equal(read.status, 403);
+  assert.equal(read.data.error.code, 'forbidden');
+
+  const write = await owner(`/api/manager/${SEEDED_SLUG}/menu/categories`, {
+    body: { name: 'Smuggled' },
+  });
+  assert.equal(write.status, 403, 'writes are refused too, not just reads');
+
+  // The page redirects instead of rendering the other restaurant's console.
+  const page = await owner(`/manager/${SEEDED_SLUG}`);
+  assert.equal(page.status, 307);
+  assert.match(page.location ?? '', /\/owner$/, 'sent back to their own console');
+
+  // Their own restaurant still works, so the rule is scoping, not a blanket ban.
+  const own = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(own.status, 200);
+  assert.equal(own.data.restaurant.slug, slug);
+});
+
+test('a provisioned restaurant does not claim trading hours it was never given', async () => {
+  const owner = session();
+  const email = `hours-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Hours Owner', email, password, confirmPassword: password },
+  });
+  const slug = `hours-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Hours Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+
+  const hours = await owner(`/api/manager/${slug}/hours`);
+  assert.equal(hours.status, 200);
+  assert.equal(hours.data.hours.length, 7, 'one row per weekday');
+  // A real trading week is a business decision we cannot infer. Publishing
+  // "11:00-22:00 daily" would be a claim the owner never made, and guests
+  // would act on it. Seven closed days is the honest starting point.
+  const open = hours.data.hours.filter((row: any) => !row.is_closed);
+  assert.equal(open.length, 0, 'no day is open until the owner says so');
+  assert.ok(
+    hours.data.hours.every((row: any) => row.opens_at === null),
+    'and no opening time is invented either',
+  );
+
+  // The owner console flags it, so the state is visible rather than silent.
+  const dashboard = await owner('/owner');
+  assert.match(String(dashboard.data), /Opening hours not set/);
+
+  // Stating real hours is still a normal, single save.
+  const saved = await owner(`/api/manager/${slug}/hours`, {
+    method: 'PUT',
+    body: {
+      hours: hours.data.hours.map((row: any) => ({
+        weekday: row.weekday,
+        isClosed: row.weekday === 1,
+        opensAt: row.weekday === 1 ? null : '18:00',
+        closesAt: row.weekday === 1 ? null : '23:00',
+        note: null,
+      })),
+    },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const after = await owner(`/api/manager/${slug}/hours`);
+  assert.equal(after.data.hours.filter((row: any) => !row.is_closed).length, 6);
+  assert.doesNotMatch(String((await owner('/owner')).data), /Opening hours not set/);
+});
+
+test('a shared email asks which restaurant before signing in', async () => {
+  const owner = session();
+  const email = `shared-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Shared Owner', email, password, confirmPassword: password },
+  });
+  for (const suffix of ['one', 'two']) {
+    const created = await owner('/api/owner/restaurants', {
+      body: { name: `Shared ${suffix}`, slug: `shared-${suffix}-${stamp}`, timezone: 'America/Los_Angeles' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+  }
+
+  const ambiguous = await session()('/api/auth/staff/login', { body: { email, password } });
+  assert.equal(ambiguous.status, 409);
+  assert.equal(ambiguous.data.error.code, 'choose_restaurant');
+  assert.equal(ambiguous.data.error.restaurants.length, 2);
+
+  // A wrong password must not disclose the same list.
+  const wrong = await session()('/api/auth/staff/login', { body: { email, password: 'nope' } });
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.data.error.restaurants, undefined, 'nothing is revealed before the password is proven');
+
+  // Choosing one signs the caller into that restaurant only.
+  const chosen = await session()('/api/auth/staff/login', {
+    body: { email, password, restaurantSlug: `shared-two-${stamp}` },
+  });
+  assert.equal(chosen.status, 200, JSON.stringify(chosen.data));
+  assert.equal(chosen.data.staff.restaurantSlug, `shared-two-${stamp}`);
+});
+
+/**
+ * A staff session for one restaurant and an owner session for another can be
+ * live in the same browser at once (someone who waits tables at one place and
+ * owns another). The owner must not be locked out of their own restaurant just
+ * because an unrelated staff cookie is also present.
+ */
+test('an owner is not blocked by a staff session from another restaurant', async () => {
+  // The seeded manager is a staff member at Osteria only.
+  const staffCall = await staffSession(MANAGER);
+
+  // A separate owner, with their own restaurant and no staff row anywhere.
+  const owner = session();
+  const email = `coexist-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Coexist Owner', email, password, confirmPassword: password },
+  });
+  const slug = `coexist-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Coexist Kitchen', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // Reuse the staff jar and add the owner cookie to it, so one request carries
+  // both identities exactly as a real browser would.
+  const staffCookies = (staffCall as any).__jar as Map<string, string>;
+  const ownerCookies = (owner as any).__jar as Map<string, string>;
+  assert.ok(staffCookies && ownerCookies, 'both sessions expose their cookies');
+  const combined = new Map([...staffCookies, ...ownerCookies]);
+
+  const both = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const response = await fetch(`${BASE}${path}`, {
+      method: init.method ?? (init.body ? 'POST' : 'GET'),
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: [...combined].map(([key, value]) => `${key}=${value}`).join('; '),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      redirect: 'manual',
+    });
+    const text = await response.text();
+    let data: any = text;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      /* HTML page */
+    }
+    return { status: response.status, data };
+  };
+
+  // The staff cookie belongs to Osteria and must still work there.
+  const atSeed = await both(`${MANAGER_BASE}/restaurant`);
+  assert.equal(atSeed.status, 200, 'the staff session still works at its own restaurant');
+
+  // The owner cookie must authorise the owner's restaurant despite the staff
+  // cookie pointing elsewhere. This is the regression: the staff branch used
+  // to return early and deny before the owner was ever consulted.
+  const atOwn = await both(`/api/manager/${slug}/restaurant`);
+  assert.equal(atOwn.status, 200, JSON.stringify(atOwn.data));
+  assert.equal(atOwn.data.restaurant.slug, slug);
+
+  const page = await both(`/manager/${slug}`);
+  assert.equal(page.status, 200);
+  assert.match(String(page.data), /Coexist Kitchen/);
+
+  // Neither identity grants the other's tenant beyond what it already had.
+  const anonymous = session();
+  const stranger = await anonymous(`/api/manager/${slug}/restaurant`);
+  assert.equal(stranger.status, 401, 'no cookie at all is still refused');
+});
+
+test('a partial settings update keeps the stored timezone', async () => {
+  const owner = session();
+  const email = `tz-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'TZ Owner', email, password, confirmPassword: password },
+  });
+  const slug = `tz-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'TZ Bistro', slug, timezone: 'Europe/Rome' },
+  });
+
+  const before = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(before.data.restaurant.timezone, 'Europe/Rome');
+
+  // Edit only the phone number. `timezone` is absent from the payload, and an
+  // omitted optional field must not be treated as "reset to the default".
+  const saved = await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { name: 'TZ Bistro', phone: '+39 06 1234567' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+
+  const after = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(after.data.restaurant.timezone, 'Europe/Rome', 'timezone survives an unrelated edit');
+  assert.equal(after.data.restaurant.phone, '+39 06 1234567');
+
+  // An explicit zone still applies.
+  await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { timezone: 'America/New_York' },
+  });
+  const changed = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(changed.data.restaurant.timezone, 'America/New_York');
+});
+
+test('a partial settings update leaves every omitted field untouched', async () => {
+  const owner = session();
+  const email = `patch-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Patch Owner', email, password, confirmPassword: password },
+  });
+  const slug = `patch-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Patch Bistro', slug, timezone: 'Europe/Rome' },
+  });
+
+  // Populate every editable field.
+  const full = {
+    name: 'Patch Bistro',
+    tagline: 'Wood-fired and unhurried',
+    description: 'A small trattoria with a long table.',
+    cuisine: 'Italian',
+    priceRange: '$$',
+    phone: '+39 06 000000',
+    email: 'hello@patch.example',
+    addressLine1: 'Via Roma 1',
+    addressLine2: 'Piano 2',
+    city: 'Roma',
+    postalCode: '00100',
+    mapsUrl: 'https://maps.example/place',
+    heroImageUrl: '',
+    logoText: 'PB',
+    accentColor: '#b4553a',
+    reservationSlotMinutes: 45,
+    maxPartySize: 20,
+    minLeadMinutes: 30,
+    maxAdvanceDays: 90,
+    timezone: 'Europe/Rome',
+    acceptsOrders: true,
+    orderLeadMinutes: 15,
+  };
+  const seeded = await owner(`/api/manager/${slug}/restaurant`, { method: 'PATCH', body: full });
+  assert.equal(seeded.status, 200, JSON.stringify(seeded.data));
+  const before = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+
+  // A one-field PATCH. Every other column must come back unchanged: a partial
+  // update that writes defaults turns "change the phone number" into "erase the
+  // tagline, address, branding and reservation policy".
+  const saved = await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { phone: '+39 06 999999' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+
+  const after = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+  assert.equal(after.phone, '+39 06 999999', 'the requested field changes');
+  for (const key of Object.keys(before)) {
+    if (key === 'phone' || key === 'updated_at') continue;
+    assert.deepEqual(after[key], before[key], `${key} survives an unrelated PATCH`);
+  }
+  // The columns whose schema defaults could silently reappear.
+  assert.equal(after.reservation_slot_minutes, 45);
+  assert.equal(after.max_party_size, 20);
+  assert.equal(after.min_lead_minutes, 30);
+  assert.equal(after.max_advance_days, 90);
+  assert.equal(after.accent_color, '#b4553a');
+  assert.equal(after.order_lead_minutes, 15);
+  assert.equal(after.accepts_orders, true);
+  assert.equal(after.city, 'Roma');
+
+  // Clearing is still possible: an explicit empty string nulls the column,
+  // rather than being ignored as "absent".
+  await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { tagline: '', description: '' },
+  });
+  const cleared = (await owner(`/api/manager/${slug}/restaurant`)).data.restaurant;
+  assert.equal(cleared.tagline, null, 'an explicit blank clears the tagline');
+  assert.equal(cleared.description, null);
+  assert.equal(cleared.city, 'Roma', 'clearing two fields does not touch the others');
+
+  // Nothing at all is a 422, not a silent no-op update.
+  const empty = await owner(`/api/manager/${slug}/restaurant`, { method: 'PATCH', body: {} });
+  assert.equal(empty.status, 422);
+  assert.equal(empty.data.error.code, 'empty_update');
+});
+
+test('the cleanup script only deletes restaurants owned by test accounts', async () => {
+  // A real restaurant may legitimately sit behind a fixture-looking slug such
+  // as `hours-%`. Deleting on slug alone would destroy it, and the cascade
+  // takes its menu, tables and orders with it. The guard must require the
+  // owner to be a test account too.
+  const owner = session();
+  const realEmail = `shopkeeper-${stamp}@realbistro.example`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Real Keeper', email: realEmail, password, confirmPassword: password },
+  });
+  const realSlug = `hours-real-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Real Trattoria', slug: realSlug, timezone: 'Europe/Rome' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // A fixture-owned restaurant with the same prefix must still be selectable.
+  const testEmail = `hours-${stamp}@example.com`;
+  const fixture = session();
+  await fixture('/api/auth/owner/register', {
+    body: { name: 'Fixture Owner', email: testEmail, password, confirmPassword: password },
+  });
+  const fixtureSlug = `hours-${stamp}`;
+  await fixture('/api/owner/restaurants', {
+    body: { name: 'Fixture Bistro', slug: fixtureSlug, timezone: 'Europe/Rome' },
+  });
+
+  try {
+    const matched = await sqlRows(
+      `select r.slug from restaurants r where ${RESTAURANT_PREDICATE}`,
+      RESTAURANT_PARAMS,
+    );
+    const slugs = matched.map((row) => row.slug);
+
+    assert.ok(slugs.includes(fixtureSlug), 'a test-owned restaurant is selected for cleanup');
+    assert.ok(
+      !slugs.includes(realSlug),
+      'a real restaurant is never selected, even though its slug matches a fixture prefix',
+    );
+
+    // The seeded restaurant has no owner account, so the guard excludes it too.
+    assert.ok(!slugs.includes(SEEDED_SLUG), 'the seeded restaurant is never selected');
+  } finally {
+    // Clean up by exact id. These rows look like real data on purpose, so the
+    // pattern-based cleanup must never be able to select them — which also
+    // means a failed assertion would strand them unless this runs regardless.
+    await sqlRows('delete from restaurants where slug = $1', [realSlug]);
+    await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
+    await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
+    await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
+  }
+});
+
+test('the cleanup script only deletes inactive tables inside test restaurants', async () => {
+  // deleteTable() soft-deletes, so a suite that removes a table leaves the row
+  // behind and cleanup has to collect it. A `T1` label is not proof of
+  // ownership: a real restaurant can have an inactive T1 that no order ever
+  // referenced, and deleting it silently removes part of a real floor plan.
+  const password = 'OwnerPass123';
+  const realEmail = `shopkeeper-${stamp}@realbistro.example`;
+  const owner = session();
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Real Keeper', email: realEmail, password, confirmPassword: password },
+  });
+  const realSlug = `hours-tables-${stamp}`;
+  const real = await owner('/api/owner/restaurants', {
+    body: { name: 'Real Trattoria', slug: realSlug, timezone: 'Europe/Rome' },
+  });
+  assert.equal(real.status, 201, JSON.stringify(real.data));
+
+  // Exactly the shape the old rule matched: inactive, T-numbered, unreferenced.
+  const realTable = await owner(`/api/manager/${realSlug}/tables`, { body: { label: 'T1', seats: 4 } });
+  assert.equal(realTable.status, 201, JSON.stringify(realTable.data));
+  const realTableId = realTable.data.table?.id ?? realTable.data.id;
+  await owner(`/api/manager/${realSlug}/tables/${realTableId}`, { method: 'DELETE' });
+
+  // The same shape inside a test-owned restaurant must still be collected.
+  const testEmail = `hours-tables-${stamp}@example.com`;
+  const fixture = session();
+  await fixture('/api/auth/owner/register', {
+    body: { name: 'Fixture Owner', email: testEmail, password, confirmPassword: password },
+  });
+  const fixtureSlug = `hours-tables-fixture-${stamp}`;
+  await fixture('/api/owner/restaurants', {
+    body: { name: 'Fixture Bistro', slug: fixtureSlug, timezone: 'Europe/Rome' },
+  });
+  const fixtureTable = await fixture(`/api/manager/${fixtureSlug}/tables`, { body: { label: 'T1', seats: 4 } });
+  const fixtureTableId = fixtureTable.data.table?.id ?? fixtureTable.data.id;
+  await fixture(`/api/manager/${fixtureSlug}/tables/${fixtureTableId}`, { method: 'DELETE' });
+
+  try {
+    const matched = await sqlRows(
+      `select t.id from tables t where ${TEST_TABLE_PREDICATE}`,
+      RESTAURANT_PARAMS,
+    );
+    const ids = matched.map((row) => row.id);
+
+    assert.ok(ids.includes(fixtureTableId), 'a soft-deleted table in a test restaurant is collected');
+    assert.ok(
+      !ids.includes(realTableId),
+      'an inactive T1 on a real restaurant is never selected, even though nothing references it',
+    );
+  } finally {
+    // These rows are engineered to look real, so pattern cleanup will never
+    // collect them. Clean up by exact id here, in a finally, because a failing
+    // assertion would otherwise strand a restaurant that cleanup must ignore.
+    await sqlRows('delete from tables where id = $1', [realTableId]);
+    await sqlRows('delete from restaurants where slug = $1', [realSlug]);
+    await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
+    await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
+    await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
+  }
+});
+
+test('owner actions are attributed to the owner, not to a null or a staff row', async () => {
+  const owner = session();
+  const email = `audit-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Audit Owner', email, password, confirmPassword: password },
+  });
+  const slug = `audit-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Audit Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+
+  const category = await owner(`/api/manager/${slug}/menu/categories`, { body: { name: `Audited ${stamp}` } });
+  assert.equal(category.status, 201, JSON.stringify(category.data));
+
+  // An owner has no staff_users row, so staff_user_id stays null. The identity
+  // belongs in platform_account_id instead: filling staff_user_id with the
+  // provisioned mirror row would attribute an owner's edit to a shift worker.
+  const rows = await sqlRows(
+    `select a.action, a.staff_user_id, a.platform_account_id, p.email
+       from audit_log a
+       left join platform_accounts p on p.id = a.platform_account_id
+      where a.restaurant_id = (select id from restaurants where slug = $1)
+        and a.action = 'menu.category.created'`,
+    [slug],
+  );
+  assert.equal(rows.length, 1, 'the category creation is audited');
+  assert.equal(rows[0].staff_user_id, null, 'not attributed to a staff row');
+  assert.ok(rows[0].platform_account_id, 'attributed to a platform account');
+  assert.equal(rows[0].email, email, 'and it is the owner who acted');
 });
