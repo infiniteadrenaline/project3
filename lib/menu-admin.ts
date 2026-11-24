@@ -44,20 +44,20 @@ export const categorySchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-export async function createCategory(restaurantId: string, staffUserId: string | null, input: z.infer<typeof categorySchema>) {
+export async function createCategory(restaurantId: string, auditActor: AuditActor, input: z.infer<typeof categorySchema>) {
   const rows = await query<{ id: string }>(
     `insert into menu_categories (restaurant_id, name, description, sort_order, is_active)
      values ($1,$2,$3,$4,$5) returning id`,
     [restaurantId, input.name, input.description ?? null, input.sortOrder ?? 0, input.isActive ?? true],
   );
-  await audit(restaurantId, staffUserId, 'menu.category.created', 'menu_category', rows[0].id, { name: input.name });
+  await audit(restaurantId, auditActor, 'menu.category.created', 'menu_category', rows[0].id, { name: input.name });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.category_created', entityId: rows[0].id });
   return { id: rows[0].id };
 }
 
 export async function updateCategory(
   restaurantId: string,
-  staffUserId: string | null,
+  auditActor: AuditActor,
   categoryId: string,
   input: Partial<z.infer<typeof categorySchema>>,
 ) {
@@ -71,12 +71,12 @@ export async function updateCategory(
     [restaurantId, categoryId, input.name ?? null, input.description ?? null, input.sortOrder ?? null, input.isActive ?? null],
   );
   if (!rows[0]) throw new HttpError(404, 'Category not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'menu.category.updated', 'menu_category', categoryId, input);
+  await audit(restaurantId, auditActor, 'menu.category.updated', 'menu_category', categoryId, input);
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.category_updated', entityId: categoryId });
   return { id: categoryId };
 }
 
-export async function deleteCategory(restaurantId: string, staffUserId: string | null, categoryId: string) {
+export async function deleteCategory(restaurantId: string, auditActor: AuditActor, categoryId: string) {
   const items = await query<{ count: string }>(
     'select count(*)::text as count from menu_items where restaurant_id = $1 and category_id = $2',
     [restaurantId, categoryId],
@@ -85,11 +85,11 @@ export async function deleteCategory(restaurantId: string, staffUserId: string |
     throw new HttpError(409, 'Move or delete the dishes in this category first.', 'category_not_empty');
   }
   await query('delete from menu_categories where restaurant_id = $1 and id = $2', [restaurantId, categoryId]);
-  await audit(restaurantId, staffUserId, 'menu.category.deleted', 'menu_category', categoryId, {});
+  await audit(restaurantId, auditActor, 'menu.category.deleted', 'menu_category', categoryId, {});
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.category_deleted', entityId: categoryId });
 }
 
-export async function saveMenuItem(restaurantId: string, staffUserId: string | null, item: MenuItemInput, itemId?: string) {
+export async function saveMenuItem(restaurantId: string, auditActor: AuditActor, item: MenuItemInput, itemId?: string) {
   const categoryOk = await query('select 1 from menu_categories where restaurant_id = $1 and id = $2', [
     restaurantId,
     item.categoryId,
@@ -140,9 +140,16 @@ export async function saveMenuItem(restaurantId: string, staffUserId: string | n
     }
 
     await client.query(
-      `insert into audit_log (restaurant_id, staff_user_id, action, entity, entity_id, detail)
-       values ($1,$2,$3,'menu_item',$4,$5::jsonb)`,
-      [restaurantId, staffUserId, itemId ? 'menu.item.updated' : 'menu.item.created', id, JSON.stringify({ name: item.name })],
+      `insert into audit_log (restaurant_id, staff_user_id, platform_account_id, action, entity, entity_id, detail)
+       values ($1,$2,$3,$4,'menu_item',$5,$6::jsonb)`,
+      [
+        restaurantId,
+        auditActor.staffUserId,
+        auditActor.platformAccountId,
+        itemId ? 'menu.item.updated' : 'menu.item.created',
+        id,
+        JSON.stringify({ name: item.name }),
+      ],
     );
     await emitEvent(client, {
       restaurantId,
@@ -157,7 +164,7 @@ export async function saveMenuItem(restaurantId: string, staffUserId: string | n
 /** Quick toggles used by staff during service ("86 the risotto"). */
 export async function setItemAvailability(
   restaurantId: string,
-  staffUserId: string | null,
+  auditActor: AuditActor,
   itemId: string,
   available: boolean,
 ) {
@@ -167,34 +174,53 @@ export async function setItemAvailability(
     [restaurantId, itemId, available],
   );
   if (!rows[0]) throw new HttpError(404, 'Menu item not found.', 'not_found');
-  await audit(restaurantId, staffUserId, available ? 'menu.item.available' : 'menu.item.unavailable', 'menu_item', itemId, {
+  await audit(restaurantId, auditActor, available ? 'menu.item.available' : 'menu.item.unavailable', 'menu_item', itemId, {
     name: rows[0].name,
   });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.item_availability', entityId: itemId, payload: { available } });
   return { id: itemId, isAvailable: available };
 }
 
-export async function deleteMenuItem(restaurantId: string, staffUserId: string | null, itemId: string) {
+export async function deleteMenuItem(restaurantId: string, auditActor: AuditActor, itemId: string) {
   const rows = await query<{ id: string; name: string }>(
     'delete from menu_items where restaurant_id = $1 and id = $2 returning id, name',
     [restaurantId, itemId],
   );
   if (!rows[0]) throw new HttpError(404, 'Menu item not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'menu.item.deleted', 'menu_item', itemId, { name: rows[0].name });
+  await audit(restaurantId, auditActor, 'menu.item.deleted', 'menu_item', itemId, { name: rows[0].name });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.item_deleted', entityId: itemId });
 }
 
+/**
+ * Who to credit for an audited change.
+ *
+ * Exactly one of these is set: a staff row for shift workers, a platform
+ * account for owners acting through the manager console.
+ */
+export type AuditActor = {
+  staffUserId: string | null;
+  platformAccountId: string | null;
+};
+
 export async function audit(
   restaurantId: string,
-  staffUserId: string | null,
+  actor: AuditActor,
   action: string,
   entity: string,
   entityId: string | null,
   detail: Record<string, unknown>,
 ) {
   await query(
-    `insert into audit_log (restaurant_id, staff_user_id, action, entity, entity_id, detail)
-     values ($1,$2,$3,$4,$5,$6::jsonb)`,
-    [restaurantId, staffUserId, action, entity, entityId, JSON.stringify(detail)],
+    `insert into audit_log (restaurant_id, staff_user_id, platform_account_id, action, entity, entity_id, detail)
+     values ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [
+      restaurantId,
+      actor.staffUserId,
+      actor.platformAccountId,
+      action,
+      entity,
+      entityId,
+      JSON.stringify(detail),
+    ],
   );
 }

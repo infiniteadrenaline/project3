@@ -10,13 +10,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const { slug, id } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
   const body = categorySchema.partial().parse(await readJson(req));
-  const result = await updateCategory(actor.restaurantId, actor.staffUserId, id, body);
+  const result = await updateCategory(actor.restaurantId, actor, id, body);
   return ok(result);
 });
 
 export const DELETE = route<Ctx>(async (_req, ctx) => {
   const { slug, id } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
-  await deleteCategory(actor.restaurantId, actor.staffUserId, id);
+  await deleteCategory(actor.restaurantId, actor, id);
   return ok({ ok: true });
 });

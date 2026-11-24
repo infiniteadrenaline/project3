@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireRestaurantActorPage } from '@/lib/restaurant-access';
+import { getOpeningHours } from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,11 @@ export default async function ManagerLayout({
   const { slug } = await params;
   const { actor, restaurant } = await requireRestaurantActorPage(slug);
   const base = `/manager/${slug}`;
+
+  // A new restaurant has no trading hours until the owner states them. Say so
+  // plainly instead of leaving them to infer it from a closed public page.
+  const hours = await getOpeningHours(restaurant.id);
+  const hoursUnset = hours.every((day) => day.is_closed);
 
   return (
     <div className="min-h-dvh bg-cream-100/60">
@@ -62,7 +68,23 @@ export default async function ManagerLayout({
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-16">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-16">
+        {hoursUnset ? (
+          <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+            <p className="text-[13.5px] text-amber-900">
+              <span className="font-semibold">Opening hours are not set.</span> Your public page shows the
+              restaurant as closed and the reservation form offers no times until you add them.
+            </p>
+            <Link
+              href={`${base}/hours`}
+              className="ml-auto shrink-0 rounded-lg bg-amber-900 px-3 py-1.5 text-[12.5px] font-semibold text-amber-50 hover:bg-amber-800"
+            >
+              Set hours
+            </Link>
+          </div>
+        ) : null}
+        {children}
+      </main>
     </div>
   );
 }

@@ -18,6 +18,6 @@ export const POST = route<Ctx>(async (req, ctx) => {
   const { slug } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
   const body = staffCreateSchema.parse(await readJson(req));
-  const created = await createStaff(actor.restaurantId, actor.staffUserId, body);
+  const created = await createStaff(actor.restaurantId, actor, body);
   return ok(created, { status: 201 });
 });

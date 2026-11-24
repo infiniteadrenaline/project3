@@ -29,6 +29,9 @@ const TEST_RESTAURANT_SLUGS = [
   'hours-%',
   'shared-one-%',
   'shared-two-%',
+  'coexist-%',
+  'tz-%',
+  'audit-%',
   'test-kitchen',
 ];
 
@@ -45,6 +48,9 @@ const TEST_ACCOUNT_EMAILS = [
   'cross-%@example.com',
   'hours-%@example.com',
   'shared-%@example.com',
+  'coexist-%@example.com',
+  'tz-%@example.com',
+  'audit-%@example.com',
 ];
 
 type Target = { label: string; sql: string; params: unknown[] };

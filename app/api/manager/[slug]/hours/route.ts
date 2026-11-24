@@ -18,6 +18,6 @@ export const PUT = route<Ctx>(async (req, ctx) => {
   const { slug } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
   const body = hoursSchema.parse(await readJson(req));
-  await replaceOpeningHours(actor.restaurantId, actor.staffUserId, body.hours);
+  await replaceOpeningHours(actor.restaurantId, actor, body.hours);
   return ok({ hours: await getOpeningHours(actor.restaurantId) });
 });

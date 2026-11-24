@@ -15,17 +15,17 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   // Quick availability toggle from the menu screen.
   if (Object.keys(raw).length === 1 && 'isAvailable' in raw) {
     const { isAvailable } = z.object({ isAvailable: z.boolean() }).parse(raw);
-    return ok(await setItemAvailability(actor.restaurantId, actor.staffUserId, id, isAvailable));
+    return ok(await setItemAvailability(actor.restaurantId, actor, id, isAvailable));
   }
 
   const body = itemSchema.parse(raw);
-  const saved = await saveMenuItem(actor.restaurantId, actor.staffUserId, body, id);
+  const saved = await saveMenuItem(actor.restaurantId, actor, body, id);
   return ok(saved);
 });
 
 export const DELETE = route<Ctx>(async (_req, ctx) => {
   const { slug, id } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
-  await deleteMenuItem(actor.restaurantId, actor.staffUserId, id);
+  await deleteMenuItem(actor.restaurantId, actor, id);
   return ok({ ok: true });
 });

@@ -17,6 +17,6 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const { slug } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
   const body = settingsSchema.parse(await readJson(req));
-  await updateSettings(actor.restaurantId, actor.staffUserId, body);
+  await updateSettings(actor.restaurantId, actor, body);
   return ok({ ok: true });
 });

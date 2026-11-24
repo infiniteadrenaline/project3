@@ -4,7 +4,7 @@ import { hashPassword } from '@/lib/auth';
 import { isUniqueViolation } from '@/lib/db';
 import { HttpError } from '@/lib/auth';
 import { staffRoleSchema } from '@/lib/validation';
-import { audit } from '@/lib/menu-admin';
+import { audit, type AuditActor } from '@/lib/menu-admin';
 import { emailSchema, nameSchema, passwordSchema } from '@/lib/validation';
 import { emitEvent } from '@/lib/events';
 
@@ -25,7 +25,7 @@ export async function listStaff(restaurantId: string) {
 }
 
 /** A manager creating an account directly: the account is active immediately. */
-export async function createStaff(restaurantId: string, actorId: string | null, input: z.infer<typeof staffCreateSchema>) {
+export async function createStaff(restaurantId: string, auditActor: AuditActor, input: z.infer<typeof staffCreateSchema>) {
   const hash = await hashPassword(input.password);
   try {
     const rows = await query<{ id: string }>(
@@ -33,7 +33,7 @@ export async function createStaff(restaurantId: string, actorId: string | null, 
        values ($1,$2,$3,$4,$5,'active') returning id`,
       [restaurantId, input.email, input.name, hash, input.role],
     );
-    await audit(restaurantId, actorId, 'staff.created', 'staff_user', rows[0].id, { email: input.email, role: input.role });
+    await audit(restaurantId, auditActor, 'staff.created', 'staff_user', rows[0].id, { email: input.email, role: input.role });
     await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.created', entityId: rows[0].id });
     return { id: rows[0].id };
   } catch (error) {
@@ -44,7 +44,7 @@ export async function createStaff(restaurantId: string, actorId: string | null, 
 
 export async function updateStaff(
   restaurantId: string,
-  actorId: string | null,
+  auditActor: AuditActor,
   staffId: string,
   input: { role?: string; status?: 'pending' | 'active' | 'disabled'; name?: string; password?: string },
 ) {
@@ -55,10 +55,10 @@ export async function updateStaff(
   if (!target) throw new HttpError(404, 'Team member not found.', 'not_found');
 
   // Never let a manager strip their own access, or lock the restaurant out of management.
-  if (staffId === actorId && (input.role && input.role !== 'manager')) {
+  if (staffId === auditActor.staffUserId && (input.role && input.role !== 'manager')) {
     throw new HttpError(422, 'You cannot change your own role. Ask another manager.', 'self_demotion');
   }
-  if (staffId === actorId && input.status && input.status !== 'active') {
+  if (staffId === auditActor.staffUserId && input.status && input.status !== 'active') {
     throw new HttpError(422, 'You cannot disable your own account.', 'self_disable');
   }
   if (target.role === 'manager' && (input.role && input.role !== 'manager' || input.status === 'disabled')) {
@@ -90,7 +90,7 @@ export async function updateStaff(
     );
   }
 
-  await audit(restaurantId, actorId, input.status ? `staff.${input.status}` : 'staff.updated', 'staff_user', staffId, input);
+  await audit(restaurantId, auditActor, input.status ? `staff.${input.status}` : 'staff.updated', 'staff_user', staffId, input);
   await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.updated', entityId: staffId, payload: { status: input.status } });
   return { id: staffId };
 }

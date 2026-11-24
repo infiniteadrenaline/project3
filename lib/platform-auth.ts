@@ -137,9 +137,21 @@ export async function endOwnerSession(): Promise<void> {
 
 /** Restaurants this owner controls, newest first. */
 export async function listOwnedRestaurants(ownerAccountId: string) {
-  return query<{ id: string; slug: string; name: string; city: string | null; created_at: string }>(
-    `select id, slug, name, city, created_at
-       from restaurants where owner_account_id = $1 order by created_at desc`,
+  return query<{
+    id: string;
+    slug: string;
+    name: string;
+    city: string | null;
+    created_at: string;
+    hours_unset: boolean;
+  }>(
+    `select r.id, r.slug, r.name, r.city, r.created_at,
+            coalesce(bool_and(h.is_closed), true) as hours_unset
+       from restaurants r
+       left join opening_hours h on h.restaurant_id = r.id
+      where r.owner_account_id = $1
+      group by r.id
+      order by r.created_at desc`,
     [ownerAccountId],
   );
 }

@@ -8,6 +8,11 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { config as loadEnv } from 'dotenv';
+
+// Only the audit assertions read the database directly; dotenv does not
+// override variables already set, so an explicit DATABASE_URL still wins.
+loadEnv({ path: '.env.local' });
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 
@@ -33,10 +38,10 @@ const MANAGER_NAME = 'Giulia Ferraro';
 /** Minimal cookie jar so guest sessions survive across requests. */
 function session() {
   const jar = new Map<string, string>();
-  return async function call(
+  const call = async function call(
     path: string,
     init: { method?: string; body?: unknown } = {},
-  ): Promise<{ status: number; data: any }> {
+  ): Promise<{ status: number; data: any; location: string | null }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (jar.size) headers.cookie = [...jar].map(([key, value]) => `${key}=${value}`).join('; ');
     const response = await fetch(`${BASE}${path}`, {
@@ -57,8 +62,22 @@ function session() {
     } catch {
       /* HTML page */
     }
-    return { status: response.status, data };
+    return { status: response.status, data, location: response.headers.get('location') };
   };
+  // Exposed so a test can compose cookies from two identities into one request.
+  return Object.assign(call, { __jar: jar });
+}
+
+/** Direct read for assertions about rows the API does not expose. */
+async function sqlRows(sql: string, params: unknown[]): Promise<any[]> {
+  const { Pool } = await import('pg');
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const result = await pool.query(sql, params);
+    return result.rows;
+  } finally {
+    await pool.end();
+  }
 }
 
 async function staffSession(credentials: { email: string; password: string }) {
@@ -935,10 +954,10 @@ test('an owner cannot manage a restaurant they do not own', async () => {
   });
   assert.equal(write.status, 403, 'writes are refused too, not just reads');
 
-  // The page redirects instead of leaking the other restaurant's name.
+  // The page redirects instead of rendering the other restaurant's console.
   const page = await owner(`/manager/${SEEDED_SLUG}`);
   assert.equal(page.status, 307);
-  assert.doesNotMatch(String(page.data), /Osteria Lumina/);
+  assert.match(page.location ?? '', /\/owner$/, 'sent back to their own console');
 
   // Their own restaurant still works, so the rule is scoping, not a blanket ban.
   const own = await owner(`/api/manager/${slug}/restaurant`);
@@ -946,7 +965,7 @@ test('an owner cannot manage a restaurant they do not own', async () => {
   assert.equal(own.data.restaurant.slug, slug);
 });
 
-test('a provisioned restaurant opens on editable trading hours', async () => {
+test('a provisioned restaurant does not claim trading hours it was never given', async () => {
   const owner = session();
   const email = `hours-${stamp}@example.com`;
   const password = 'OwnerPass123';
@@ -961,13 +980,37 @@ test('a provisioned restaurant opens on editable trading hours', async () => {
   const hours = await owner(`/api/manager/${slug}/hours`);
   assert.equal(hours.status, 200);
   assert.equal(hours.data.hours.length, 7, 'one row per weekday');
-  // All-closed would render the public site as closed every day, which reads
-  // as broken rather than unconfigured.
+  // A real trading week is a business decision we cannot infer. Publishing
+  // "11:00-22:00 daily" would be a claim the owner never made, and guests
+  // would act on it. Seven closed days is the honest starting point.
   const open = hours.data.hours.filter((row: any) => !row.is_closed);
-  assert.equal(open.length, 7);
-  for (const row of open) {
-    assert.ok(row.opens_at && row.closes_at, 'an open day needs real times');
-  }
+  assert.equal(open.length, 0, 'no day is open until the owner says so');
+  assert.ok(
+    hours.data.hours.every((row: any) => row.opens_at === null),
+    'and no opening time is invented either',
+  );
+
+  // The owner console flags it, so the state is visible rather than silent.
+  const dashboard = await owner('/owner');
+  assert.match(String(dashboard.data), /Opening hours not set/);
+
+  // Stating real hours is still a normal, single save.
+  const saved = await owner(`/api/manager/${slug}/hours`, {
+    method: 'PUT',
+    body: {
+      hours: hours.data.hours.map((row: any) => ({
+        weekday: row.weekday,
+        isClosed: row.weekday === 1,
+        opensAt: row.weekday === 1 ? null : '18:00',
+        closesAt: row.weekday === 1 ? null : '23:00',
+        note: null,
+      })),
+    },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const after = await owner(`/api/manager/${slug}/hours`);
+  assert.equal(after.data.hours.filter((row: any) => !row.is_closed).length, 6);
+  assert.doesNotMatch(String((await owner('/owner')).data), /Opening hours not set/);
 });
 
 test('a shared email asks which restaurant before signing in', async () => {
@@ -1000,4 +1043,143 @@ test('a shared email asks which restaurant before signing in', async () => {
   });
   assert.equal(chosen.status, 200, JSON.stringify(chosen.data));
   assert.equal(chosen.data.staff.restaurantSlug, `shared-two-${stamp}`);
+});
+
+/**
+ * A staff session for one restaurant and an owner session for another can be
+ * live in the same browser at once (someone who waits tables at one place and
+ * owns another). The owner must not be locked out of their own restaurant just
+ * because an unrelated staff cookie is also present.
+ */
+test('an owner is not blocked by a staff session from another restaurant', async () => {
+  // The seeded manager is a staff member at Osteria only.
+  const staffCall = await staffSession(MANAGER);
+
+  // A separate owner, with their own restaurant and no staff row anywhere.
+  const owner = session();
+  const email = `coexist-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Coexist Owner', email, password, confirmPassword: password },
+  });
+  const slug = `coexist-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Coexist Kitchen', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // Reuse the staff jar and add the owner cookie to it, so one request carries
+  // both identities exactly as a real browser would.
+  const staffCookies = (staffCall as any).__jar as Map<string, string>;
+  const ownerCookies = (owner as any).__jar as Map<string, string>;
+  assert.ok(staffCookies && ownerCookies, 'both sessions expose their cookies');
+  const combined = new Map([...staffCookies, ...ownerCookies]);
+
+  const both = async (path: string, init: { method?: string; body?: unknown } = {}) => {
+    const response = await fetch(`${BASE}${path}`, {
+      method: init.method ?? (init.body ? 'POST' : 'GET'),
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: [...combined].map(([key, value]) => `${key}=${value}`).join('; '),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      redirect: 'manual',
+    });
+    const text = await response.text();
+    let data: any = text;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      /* HTML page */
+    }
+    return { status: response.status, data };
+  };
+
+  // The staff cookie belongs to Osteria and must still work there.
+  const atSeed = await both(`${MANAGER_BASE}/restaurant`);
+  assert.equal(atSeed.status, 200, 'the staff session still works at its own restaurant');
+
+  // The owner cookie must authorise the owner's restaurant despite the staff
+  // cookie pointing elsewhere. This is the regression: the staff branch used
+  // to return early and deny before the owner was ever consulted.
+  const atOwn = await both(`/api/manager/${slug}/restaurant`);
+  assert.equal(atOwn.status, 200, JSON.stringify(atOwn.data));
+  assert.equal(atOwn.data.restaurant.slug, slug);
+
+  const page = await both(`/manager/${slug}`);
+  assert.equal(page.status, 200);
+  assert.match(String(page.data), /Coexist Kitchen/);
+
+  // Neither identity grants the other's tenant beyond what it already had.
+  const anonymous = session();
+  const stranger = await anonymous(`/api/manager/${slug}/restaurant`);
+  assert.equal(stranger.status, 401, 'no cookie at all is still refused');
+});
+
+test('a partial settings update keeps the stored timezone', async () => {
+  const owner = session();
+  const email = `tz-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'TZ Owner', email, password, confirmPassword: password },
+  });
+  const slug = `tz-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'TZ Bistro', slug, timezone: 'Europe/Rome' },
+  });
+
+  const before = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(before.data.restaurant.timezone, 'Europe/Rome');
+
+  // Edit only the phone number. `timezone` is absent from the payload, and an
+  // omitted optional field must not be treated as "reset to the default".
+  const saved = await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { name: 'TZ Bistro', phone: '+39 06 1234567' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+
+  const after = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(after.data.restaurant.timezone, 'Europe/Rome', 'timezone survives an unrelated edit');
+  assert.equal(after.data.restaurant.phone, '+39 06 1234567');
+
+  // An explicit zone still applies.
+  await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { name: 'TZ Bistro', timezone: 'America/New_York' },
+  });
+  const changed = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(changed.data.restaurant.timezone, 'America/New_York');
+});
+
+test('owner actions are attributed to the owner, not to a null or a staff row', async () => {
+  const owner = session();
+  const email = `audit-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Audit Owner', email, password, confirmPassword: password },
+  });
+  const slug = `audit-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Audit Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+
+  const category = await owner(`/api/manager/${slug}/menu/categories`, { body: { name: `Audited ${stamp}` } });
+  assert.equal(category.status, 201, JSON.stringify(category.data));
+
+  // An owner has no staff_users row, so staff_user_id stays null. The identity
+  // belongs in platform_account_id instead: filling staff_user_id with the
+  // provisioned mirror row would attribute an owner's edit to a shift worker.
+  const rows = await sqlRows(
+    `select a.action, a.staff_user_id, a.platform_account_id, p.email
+       from audit_log a
+       left join platform_accounts p on p.id = a.platform_account_id
+      where a.restaurant_id = (select id from restaurants where slug = $1)
+        and a.action = 'menu.category.created'`,
+    [slug],
+  );
+  assert.equal(rows.length, 1, 'the category creation is audited');
+  assert.equal(rows[0].staff_user_id, null, 'not attributed to a staff row');
+  assert.ok(rows[0].platform_account_id, 'attributed to a platform account');
+  assert.equal(rows[0].email, email, 'and it is the owner who acted');
 });

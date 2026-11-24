@@ -64,6 +64,11 @@ export default async function OwnerHomePage() {
                       {restaurant.city ? `${restaurant.city} · ` : ''}
                       <span className="font-mono text-[12px]">/{restaurant.slug}</span>
                     </p>
+                    {restaurant.hours_unset ? (
+                      <p className="mt-2 inline-flex rounded-md bg-amber-50 px-2 py-1 text-[12px] font-medium text-amber-900 ring-1 ring-amber-200">
+                        Opening hours not set — the public page shows closed
+                      </p>
+                    ) : null}
                   </div>
                   <Link
                     href={`/manager/${restaurant.slug}`}

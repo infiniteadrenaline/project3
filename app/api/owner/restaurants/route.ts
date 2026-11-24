@@ -48,10 +48,15 @@ export const POST = route(async (req) => {
       );
       const row = inserted.rows[0];
 
-      // Midday-to-late evening every day, then the owner trims to taste.
+      // Hours are not invented. A restaurant's real trading week is a business
+      // decision we cannot infer, and guessing "11:00-22:00 daily" publishes a
+      // claim the owner never made — guests would read it as the restaurant
+      // being open. Seven closed days is the honest default: the reservation
+      // form offers no slots until the owner states their hours, and the
+      // manager UI flags the restaurant as unconfigured.
       await client.query(
         `insert into opening_hours (restaurant_id, weekday, opens_at, closes_at, is_closed)
-         select $1, day, '11:00'::time, '22:00'::time, false
+         select $1, day, null, null, true
            from generate_series(0, 6) as day`,
         [row.id],
       );

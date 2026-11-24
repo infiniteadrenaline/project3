@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { query, withTransaction } from '@/lib/db';
+import { query, queryOne, withTransaction } from '@/lib/db';
 import { HttpError } from '@/lib/auth';
-import { audit } from '@/lib/menu-admin';
+import { audit, type AuditActor } from '@/lib/menu-admin';
 import { emitEvent } from '@/lib/events';
 import { imageUrlSchema } from '@/lib/image-hosts';
 import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
@@ -35,9 +35,17 @@ export const settingsSchema = z.object({
 
 export async function updateSettings(
   restaurantId: string,
-  staffUserId: string | null,
+  auditActor: AuditActor,
   input: z.infer<typeof settingsSchema>,
 ) {
+  // `timezone` is optional in a partial update. Falling back to UTC here would
+  // silently move a real restaurant seven hours off its day, so an omitted zone
+  // keeps whatever is already stored.
+  const existing = await queryOne<{ timezone: string }>('select timezone from restaurants where id = $1', [
+    restaurantId,
+  ]);
+  const timezone = input.timezone === undefined ? existing?.timezone : safeTimeZone(input.timezone);
+
   await query(
     `update restaurants set
         name = $2, tagline = $3, description = $4, cuisine = $5, price_range = $6, phone = $7, email = $8,
@@ -68,12 +76,12 @@ export async function updateSettings(
       input.maxPartySize ?? 12,
       input.minLeadMinutes ?? 0,
       input.maxAdvanceDays ?? 60,
-      safeTimeZone(input.timezone),
+      timezone,
       input.acceptsOrders ?? true,
       input.orderLeadMinutes ?? 0,
     ],
   );
-  await audit(restaurantId, staffUserId, 'settings.updated', 'restaurant', restaurantId, { name: input.name });
+  await audit(restaurantId, auditActor, 'settings.updated', 'restaurant', restaurantId, { name: input.name });
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'settings.updated', entityId: restaurantId });
   return { ok: true };
 }
@@ -90,7 +98,7 @@ export const hoursSchema = z.object({ hours: z.array(hourSchema).length(7, 'All 
 
 export async function replaceOpeningHours(
   restaurantId: string,
-  staffUserId: string | null,
+  auditActor: AuditActor,
   hours: z.infer<typeof hoursSchema>['hours'],
 ) {
   for (const day of hours) {
@@ -119,7 +127,7 @@ export async function replaceOpeningHours(
     }
     await emitEvent(client, { restaurantId, channel: 'menu', kind: 'hours.updated' });
   });
-  await audit(restaurantId, staffUserId, 'hours.updated', 'restaurant', restaurantId, {});
+  await audit(restaurantId, auditActor, 'hours.updated', 'restaurant', restaurantId, {});
 }
 
 export const tableSchema = z.object({
@@ -129,7 +137,7 @@ export const tableSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export async function createTable(restaurantId: string, staffUserId: string | null, input: z.infer<typeof tableSchema>) {
+export async function createTable(restaurantId: string, auditActor: AuditActor, input: z.infer<typeof tableSchema>) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   try {
     const rows = await query<{ id: string }>(
@@ -137,7 +145,7 @@ export async function createTable(restaurantId: string, staffUserId: string | nu
        values ($1,$2,$3,$4,$5,$6) returning id`,
       [restaurantId, input.label, input.zone ?? null, input.seats, input.isActive, token],
     );
-    await audit(restaurantId, staffUserId, 'table.created', 'table', rows[0].id, { label: input.label });
+    await audit(restaurantId, auditActor, 'table.created', 'table', rows[0].id, { label: input.label });
     return { id: rows[0].id, qrToken: token };
   } catch {
     throw new HttpError(409, 'A table with that label already exists.', 'table_taken');
@@ -146,7 +154,7 @@ export async function createTable(restaurantId: string, staffUserId: string | nu
 
 export async function updateTable(
   restaurantId: string,
-  staffUserId: string | null,
+  auditActor: AuditActor,
   tableId: string,
   input: Partial<z.infer<typeof tableSchema>>,
 ) {
@@ -160,22 +168,22 @@ export async function updateTable(
     [restaurantId, tableId, input.label ?? null, input.zone ?? null, input.seats ?? null, input.isActive ?? null],
   );
   if (!rows[0]) throw new HttpError(404, 'Table not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'table.updated', 'table', tableId, input);
+  await audit(restaurantId, auditActor, 'table.updated', 'table', tableId, input);
   return { id: tableId };
 }
 
-export async function regenerateTableToken(restaurantId: string, staffUserId: string | null, tableId: string) {
+export async function regenerateTableToken(restaurantId: string, auditActor: AuditActor, tableId: string) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   const rows = await query<{ id: string }>(
     'update tables set qr_token = $3 where restaurant_id = $1 and id = $2 returning id',
     [restaurantId, tableId, token],
   );
   if (!rows[0]) throw new HttpError(404, 'Table not found.', 'not_found');
-  await audit(restaurantId, staffUserId, 'table.qr_regenerated', 'table', tableId, {});
+  await audit(restaurantId, auditActor, 'table.qr_regenerated', 'table', tableId, {});
   return { id: tableId, qrToken: token };
 }
 
-export async function deleteTable(restaurantId: string, staffUserId: string | null, tableId: string) {
+export async function deleteTable(restaurantId: string, auditActor: AuditActor, tableId: string) {
   await query('update tables set is_active = false where restaurant_id = $1 and id = $2', [restaurantId, tableId]);
-  await audit(restaurantId, staffUserId, 'table.deactivated', 'table', tableId, {});
+  await audit(restaurantId, auditActor, 'table.deactivated', 'table', tableId, {});
 }

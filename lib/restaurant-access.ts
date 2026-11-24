@@ -20,8 +20,10 @@ import { queryOne } from './db';
 export type RestaurantActor = {
   kind: 'staff' | 'owner';
   restaurantId: string;
-  /** staff_users row id, or null when the actor is the owner. Audit columns are nullable. */
+  /** staff_users row id, or null when the actor is the owner. */
   staffUserId: string | null;
+  /** platform_accounts row id, or null when the actor is a staff member. */
+  platformAccountId: string | null;
   name: string;
   email: string;
   role: StaffRole;
@@ -52,9 +54,12 @@ export async function ownerOwnsSlug(ownerAccountId: string, slug: string): Promi
 /**
  * Resolves the actor for a restaurant identified by slug.
  *
- * A staff session is only valid when it belongs to that same restaurant, and an
- * owner session only when they own it, so a signed-in user cannot reach another
- * tenant's console by editing the URL.
+ * Each identity is tested against the requested restaurant on its own. A staff
+ * session only counts when it belongs to that restaurant, and an owner session
+ * only when it owns that restaurant. A signed-in staff member from another
+ * tenant therefore falls through to the owner check instead of short-circuiting
+ * it: someone who is a waiter at one restaurant and the owner of another must
+ * be able to manage the one they own while still holding both cookies.
  */
 export async function resolveRestaurantActorBySlug(slug: string): Promise<{
   actor: RestaurantActor;
@@ -64,36 +69,48 @@ export async function resolveRestaurantActorBySlug(slug: string): Promise<{
   if (!restaurant) return null;
 
   const staff = await getStaffSession();
-  if (staff) {
-    if (staff.restaurantId !== restaurant.id) return null;
-    if (staff.role !== 'manager') return null;
+  const owner = await getOwnerSession();
+  const actor = actorFor(restaurant, staff, owner);
+  return actor ? { actor, restaurant } : null;
+}
+
+/**
+ * Picks whichever identity is actually entitled to this restaurant.
+ *
+ * Staff win when both apply, because a manager acting during a shift should be
+ * attributed to their staff row. Neither check consults the other, so one
+ * tenant's session can never authorise another tenant's restaurant.
+ */
+function actorFor(
+  restaurant: Restaurant,
+  staff: Awaited<ReturnType<typeof getStaffSession>>,
+  owner: Awaited<ReturnType<typeof getOwnerSession>>,
+): RestaurantActor | null {
+  if (staff && staff.restaurantId === restaurant.id && staff.role === 'manager') {
     return {
-      restaurant,
-      actor: {
-        kind: 'staff',
-        restaurantId: restaurant.id,
-        staffUserId: staff.staffUserId,
-        name: staff.name,
-        email: staff.email,
-        role: staff.role,
-      },
+      kind: 'staff',
+      restaurantId: restaurant.id,
+      staffUserId: staff.staffUserId,
+      platformAccountId: null,
+      name: staff.name,
+      email: staff.email,
+      role: staff.role,
     };
   }
 
-  const owner = await getOwnerSession();
-  if (!owner) return null;
-  if (restaurant.owner_account_id !== owner.id) return null;
-  return {
-    restaurant,
-    actor: {
+  if (owner && restaurant.owner_account_id === owner.id) {
+    return {
       kind: 'owner',
       restaurantId: restaurant.id,
       staffUserId: null,
+      platformAccountId: owner.id,
       name: owner.name,
       email: owner.email,
       role: 'manager',
-    },
-  };
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -108,42 +125,14 @@ export async function requireRestaurantActor(slug: string): Promise<{
   if (!restaurant) throw new HttpError(404, 'Restaurant not found.', 'not_found');
 
   const staff = await getStaffSession();
-  if (staff) {
-    if (staff.restaurantId !== restaurant.id) {
-      throw new HttpError(403, 'Your account does not have access to this restaurant.', 'forbidden');
-    }
-    if (staff.role !== 'manager') {
-      throw new HttpError(403, 'Your role does not have access to this action.', 'forbidden');
-    }
-    return {
-      restaurant,
-      actor: {
-        kind: 'staff',
-        restaurantId: restaurant.id,
-        staffUserId: staff.staffUserId,
-        name: staff.name,
-        email: staff.email,
-        role: staff.role,
-      },
-    };
-  }
-
   const owner = await getOwnerSession();
-  if (!owner) throw new HttpError(401, 'Sign in to manage this restaurant.', 'unauthenticated');
-  if (restaurant.owner_account_id !== owner.id) {
-    throw new HttpError(403, 'Your account does not have access to this restaurant.', 'forbidden');
-  }
-  return {
-    restaurant,
-    actor: {
-      kind: 'owner',
-      restaurantId: restaurant.id,
-      staffUserId: null,
-      name: owner.name,
-      email: owner.email,
-      role: 'manager',
-    },
-  };
+  const actor = actorFor(restaurant, staff, owner);
+  if (actor) return { actor, restaurant };
+
+  // Signed in, but not for this restaurant. Distinguish "no session at all"
+  // from "wrong tenant" so the client can react appropriately.
+  if (!staff && !owner) throw new HttpError(401, 'Sign in to manage this restaurant.', 'unauthenticated');
+  throw new HttpError(403, 'Your account does not have access to this restaurant.', 'forbidden');
 }
 
 /**
@@ -155,18 +144,16 @@ export async function requireRestaurantActorPage(slug: string): Promise<{
   actor: RestaurantActor;
   restaurant: Restaurant;
 }> {
-  const staff = await getStaffSession();
-  const owner = await getOwnerSession();
   const next = `/manager/${slug}`;
-
-  if (!staff && !owner) {
-    redirect(`/staff/login?next=${encodeURIComponent(next)}`);
-  }
-
   const resolved = await resolveRestaurantActorBySlug(slug);
   if (resolved) return resolved;
 
-  // Signed in, but not for this restaurant.
+  const staff = await getStaffSession();
+  const owner = await getOwnerSession();
+
+  if (!staff && !owner) redirect(`/staff/login?next=${encodeURIComponent(next)}`);
+
+  // Signed in, but for a different restaurant.
   if (owner) redirect('/owner');
   redirect('/staff');
 }

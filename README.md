@@ -131,16 +131,26 @@ restaurant and no staff role. Creating a restaurant at `/owner/new` is a single
 transaction that:
 
 1. inserts the `restaurants` row with the owner's `owner_account_id`,
-2. writes seven `opening_hours` rows on a conventional 11:00–22:00 week, which
-   the owner edits in Manager → Hours. Starting all-closed makes the public page
-   read "closed" every day and empties the reservation slots, which looks broken
-   rather than unconfigured; a plausible default is the better first impression,
+2. writes seven `opening_hours` rows that are all closed, with no opening times.
+   A restaurant's trading week is a business decision the application cannot
+   infer, so it does not invent one: publishing "11:00–22:00 daily" would be a
+   claim the owner never made, and guests would arrive on the strength of it.
+   Until real hours are entered, the manager console shows an "Opening hours are
+   not set" banner and the owner console badges the restaurant, so the
+   unconfigured state is visible rather than silently mirrored in a closed page,
 3. creates one `staff_users` row with role `manager`, copying the owner's
    existing password hash so the owner signs into `/manager/<slug>` with the
    same credentials they already use.
 
 Provisioning deliberately creates **no** demo data: no menu, no tables, no
 orders. A new restaurant starts empty and real. The tests assert this.
+
+A browser can hold a staff session and an owner session at the same time — the
+waiter at one restaurant who owns another. `lib/restaurant-access.ts` resolves
+each identity against the requested restaurant independently, so a staff cookie
+belonging to a different tenant falls through to the owner check rather than
+denying first. Neither identity ever authorises a restaurant it is not entitled
+to; combining the two grants the union of their own rights, not more.
 
 `staff_users.email` is unique per restaurant, not globally, so staff sign-in
 resolves the restaurant from the account instead of assuming the deployment's.
@@ -167,7 +177,7 @@ be used to enumerate restaurants from an address alone.
 | `conversations`, `messages` | Threads with owner (`customer_id` or `guest_session_token`), the answering `assigned_staff_id`, an `unread_for_staff` flag, and a preview for the inbox. |
 | `activity_events` | Append-only log with a `bigserial` cursor that powers live updates. |
 | `sessions` | Hashed opaque tokens for staff, customers, and guests. |
-| `audit_log` | Who changed what, including failed sign-in attempts for lockout. |
+| `audit_log` | Who changed what. Attribution is split across `staff_user_id` (shift staff) and `platform_account_id` (owners); a check constraint permits at most one, since an owner is not a staff member and crediting their edits to the mirrored staff row would misattribute a platform identity to a worker. |
 
 Line items store **snapshots**, not references, so a price change or a deleted
 dish never rewrites an order that already happened.
