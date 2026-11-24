@@ -44,7 +44,7 @@ export const categorySchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-export async function createCategory(restaurantId: string, staffUserId: string, input: z.infer<typeof categorySchema>) {
+export async function createCategory(restaurantId: string, staffUserId: string | null, input: z.infer<typeof categorySchema>) {
   const rows = await query<{ id: string }>(
     `insert into menu_categories (restaurant_id, name, description, sort_order, is_active)
      values ($1,$2,$3,$4,$5) returning id`,
@@ -57,7 +57,7 @@ export async function createCategory(restaurantId: string, staffUserId: string, 
 
 export async function updateCategory(
   restaurantId: string,
-  staffUserId: string,
+  staffUserId: string | null,
   categoryId: string,
   input: Partial<z.infer<typeof categorySchema>>,
 ) {
@@ -76,7 +76,7 @@ export async function updateCategory(
   return { id: categoryId };
 }
 
-export async function deleteCategory(restaurantId: string, staffUserId: string, categoryId: string) {
+export async function deleteCategory(restaurantId: string, staffUserId: string | null, categoryId: string) {
   const items = await query<{ count: string }>(
     'select count(*)::text as count from menu_items where restaurant_id = $1 and category_id = $2',
     [restaurantId, categoryId],
@@ -89,7 +89,7 @@ export async function deleteCategory(restaurantId: string, staffUserId: string, 
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.category_deleted', entityId: categoryId });
 }
 
-export async function saveMenuItem(restaurantId: string, staffUserId: string, item: MenuItemInput, itemId?: string) {
+export async function saveMenuItem(restaurantId: string, staffUserId: string | null, item: MenuItemInput, itemId?: string) {
   const categoryOk = await query('select 1 from menu_categories where restaurant_id = $1 and id = $2', [
     restaurantId,
     item.categoryId,
@@ -157,7 +157,7 @@ export async function saveMenuItem(restaurantId: string, staffUserId: string, it
 /** Quick toggles used by staff during service ("86 the risotto"). */
 export async function setItemAvailability(
   restaurantId: string,
-  staffUserId: string,
+  staffUserId: string | null,
   itemId: string,
   available: boolean,
 ) {
@@ -174,7 +174,7 @@ export async function setItemAvailability(
   return { id: itemId, isAvailable: available };
 }
 
-export async function deleteMenuItem(restaurantId: string, staffUserId: string, itemId: string) {
+export async function deleteMenuItem(restaurantId: string, staffUserId: string | null, itemId: string) {
   const rows = await query<{ id: string; name: string }>(
     'delete from menu_items where restaurant_id = $1 and id = $2 returning id, name',
     [restaurantId, itemId],

@@ -15,9 +15,15 @@ export const GET = route(async () => {
  * Creates a restaurant owned by the signed-in owner.
  *
  * Provisioning is intentionally minimal and honest: a restaurant row, seven
- * closed opening-hours rows, and a manager account for the owner. It does NOT
- * copy Osteria Lumina's demo menu, tables or staff — a new restaurant starts
- * empty and is filled in by its owner through /manager.
+ * opening-hours rows, and a manager account for the owner. It does NOT copy
+ * Osteria Lumina's demo menu, tables or staff — a new restaurant starts empty
+ * and is filled in by its owner through /manager.
+ *
+ * Trading hours start on a common restaurant default rather than closed with no
+ * times set. An all-closed week leaves the public page reporting "closed" every
+ * day and reservation slots empty, which reads as a broken site instead of an
+ * unconfigured one; a plausible default that the owner edits is the better
+ * first impression. The owner is expected to correct these in Manager → Hours.
  */
 export const POST = route(async (req) => {
   const owner = await requireOwner();
@@ -42,10 +48,11 @@ export const POST = route(async (req) => {
       );
       const row = inserted.rows[0];
 
-      // Every day starts closed; the owner opens the days they trade.
+      // Midday-to-late evening every day, then the owner trims to taste.
       await client.query(
-        `insert into opening_hours (restaurant_id, weekday, is_closed)
-         select $1, day, true from generate_series(0, 6) as day`,
+        `insert into opening_hours (restaurant_id, weekday, opens_at, closes_at, is_closed)
+         select $1, day, '11:00'::time, '22:00'::time, false
+           from generate_series(0, 6) as day`,
         [row.id],
       );
 

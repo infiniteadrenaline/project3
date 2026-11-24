@@ -31,6 +31,11 @@ export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen']);
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Enter your password.'),
+  /**
+   * Set only when the previous attempt reported `choose_restaurant`, i.e. the
+   * same email and password are valid at more than one restaurant.
+   */
+  restaurantSlug: z.string().trim().min(1).max(60).optional(),
 });
 
 export const customerSignupSchema = z.object({
@@ -67,7 +72,24 @@ export const restaurantCreateSchema = z.object({
     .max(60)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.'),
   city: z.string().trim().max(120).optional().or(z.literal('').transform(() => undefined)),
-  timezone: z.string().trim().min(1).max(64).default('UTC'),
+  /*
+   * Required on purpose. A default here is what let migration 002 silently put
+   * every existing restaurant in UTC; the zone is load-bearing for opening hours
+   * and reservations, so the caller has to state it.
+   */
+  timezone: z
+    .string()
+    .trim()
+    .min(1, 'Enter the restaurant\'s timezone.')
+    .max(64)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: zone });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'Use a timezone name like America/Los_Angeles.'),
 });
 
 export const reservationSchema = z.object({

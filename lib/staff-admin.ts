@@ -25,7 +25,7 @@ export async function listStaff(restaurantId: string) {
 }
 
 /** A manager creating an account directly: the account is active immediately. */
-export async function createStaff(restaurantId: string, actorId: string, input: z.infer<typeof staffCreateSchema>) {
+export async function createStaff(restaurantId: string, actorId: string | null, input: z.infer<typeof staffCreateSchema>) {
   const hash = await hashPassword(input.password);
   try {
     const rows = await query<{ id: string }>(
@@ -44,7 +44,7 @@ export async function createStaff(restaurantId: string, actorId: string, input: 
 
 export async function updateStaff(
   restaurantId: string,
-  actorId: string,
+  actorId: string | null,
   staffId: string,
   input: { role?: string; status?: 'pending' | 'active' | 'disabled'; name?: string; password?: string },
 ) {

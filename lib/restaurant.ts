@@ -28,6 +28,8 @@ export type Restaurant = {
   timezone: string;
   accepts_orders: boolean;
   order_lead_minutes: number;
+  /** Platform account that owns this restaurant; null for seed/demo data. */
+  owner_account_id: string | null;
 };
 
 export type OpeningHour = {

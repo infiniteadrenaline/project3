@@ -35,7 +35,7 @@ export const settingsSchema = z.object({
 
 export async function updateSettings(
   restaurantId: string,
-  staffUserId: string,
+  staffUserId: string | null,
   input: z.infer<typeof settingsSchema>,
 ) {
   await query(
@@ -90,7 +90,7 @@ export const hoursSchema = z.object({ hours: z.array(hourSchema).length(7, 'All 
 
 export async function replaceOpeningHours(
   restaurantId: string,
-  staffUserId: string,
+  staffUserId: string | null,
   hours: z.infer<typeof hoursSchema>['hours'],
 ) {
   for (const day of hours) {
@@ -129,7 +129,7 @@ export const tableSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export async function createTable(restaurantId: string, staffUserId: string, input: z.infer<typeof tableSchema>) {
+export async function createTable(restaurantId: string, staffUserId: string | null, input: z.infer<typeof tableSchema>) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   try {
     const rows = await query<{ id: string }>(
@@ -146,7 +146,7 @@ export async function createTable(restaurantId: string, staffUserId: string, inp
 
 export async function updateTable(
   restaurantId: string,
-  staffUserId: string,
+  staffUserId: string | null,
   tableId: string,
   input: Partial<z.infer<typeof tableSchema>>,
 ) {
@@ -164,7 +164,7 @@ export async function updateTable(
   return { id: tableId };
 }
 
-export async function regenerateTableToken(restaurantId: string, staffUserId: string, tableId: string) {
+export async function regenerateTableToken(restaurantId: string, staffUserId: string | null, tableId: string) {
   const token = (await import('node:crypto')).randomBytes(9).toString('base64url');
   const rows = await query<{ id: string }>(
     'update tables set qr_token = $3 where restaurant_id = $1 and id = $2 returning id',
@@ -175,7 +175,7 @@ export async function regenerateTableToken(restaurantId: string, staffUserId: st
   return { id: tableId, qrToken: token };
 }
 
-export async function deleteTable(restaurantId: string, staffUserId: string, tableId: string) {
+export async function deleteTable(restaurantId: string, staffUserId: string | null, tableId: string) {
   await query('update tables set is_active = false where restaurant_id = $1 and id = $2', [restaurantId, tableId]);
   await audit(restaurantId, staffUserId, 'table.deactivated', 'table', tableId, {});
 }

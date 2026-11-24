@@ -66,7 +66,7 @@ export default async function OwnerHomePage() {
                     </p>
                   </div>
                   <Link
-                    href="/manager"
+                    href={`/manager/${restaurant.slug}`}
                     className="rounded-lg px-3 py-2 text-[13px] font-medium text-ink-700 hover:bg-cream-200/70"
                   >
                     Manage →

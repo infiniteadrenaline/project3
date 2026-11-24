@@ -4,8 +4,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
-import { api, errorMessage } from '@/lib/client';
+import { ApiError, api, errorMessage } from '@/lib/client';
 import { staffNext } from '@/lib/redirects';
+
+type Choice = { slug: string; name: string; role: string };
 
 export function StaffLoginForm() {
   const router = useRouter();
@@ -14,27 +16,96 @@ export function StaffLoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [choices, setChoices] = useState<Choice[] | null>(null);
+
+  const signIn = async (restaurantSlug?: string) => {
+    const result = await api<{ staff?: { role?: string; restaurantSlug?: string } }>('/api/auth/staff/login', {
+      method: 'POST',
+      body: { email: email.trim(), password, ...(restaurantSlug ? { restaurantSlug } : {}) },
+    });
+    // Managers run the restaurant, so send them straight to that restaurant's
+    // console unless the redirect they arrived with is explicitly allowed.
+    const slug = result?.staff?.restaurantSlug;
+    const fallback =
+      result?.staff?.role === 'manager' && slug ? `/manager/${slug}` : '/staff';
+    router.replace(staffNext(params.get('next'), fallback));
+    router.refresh();
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setChoices(null);
     setLoading(true);
     try {
-      const result = await api<{ staff?: { role?: string } }>('/api/auth/staff/login', {
-        method: 'POST',
-        body: { email: email.trim(), password },
-      });
-      // Managers run the restaurant, so send them to the console they came for
-      // unless the redirect they arrived with is explicitly allowed.
-      const fallback = result?.staff?.role === 'manager' ? '/manager' : '/staff';
-      router.replace(staffNext(params.get('next'), fallback));
-      router.refresh();
+      await signIn();
     } catch (caught) {
-      setError(errorMessage(caught));
+      /*
+       * The same address can be a manager at several restaurants. The server
+       * reports that only after verifying the password, so offering the list
+       * here does not reveal anything to someone who does not know it.
+       */
+      if (caught instanceof ApiError && caught.code === 'choose_restaurant') {
+        const list = caught.detail?.restaurants as Choice[] | undefined;
+        setChoices(list ?? null);
+        if (!list) setError(caught.message);
+      } else {
+        setError(errorMessage(caught));
+      }
     } finally {
       setLoading(false);
     }
   };
+
+  if (choices) {
+    return (
+      <div className="space-y-3">
+        <p className="text-[13px] text-ink-600">Which restaurant are you opening?</p>
+        {choices.map((choice) => (
+          <button
+            key={choice.slug}
+            type="button"
+            disabled={loading}
+            onClick={async () => {
+              setLoading(true);
+              setError(null);
+              try {
+                await signIn(choice.slug);
+              } catch (caught) {
+                setError(errorMessage(caught));
+              } finally {
+                setLoading(false);
+              }
+            }}
+            className="flex w-full items-center justify-between rounded-xl border border-cream-300 bg-white px-4 py-3 text-left transition-colors hover:border-ink-300 disabled:opacity-60"
+          >
+            <span>
+              <span className="block text-[14px] font-medium text-ink-900">{choice.name}</span>
+              <span className="block text-[12px] text-ink-500 capitalize">{choice.role}</span>
+            </span>
+            <span aria-hidden className="text-ink-400">
+              →
+            </span>
+          </button>
+        ))}
+        {error ? (
+          <p className="rounded-xl bg-red-50 px-4 py-2.5 text-[13px] text-red-800 ring-1 ring-red-600/20" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            setChoices(null);
+            setError(null);
+          }}
+          className="w-full text-center text-[12.5px] text-ink-500 hover:text-ink-900"
+        >
+          Use a different account
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">

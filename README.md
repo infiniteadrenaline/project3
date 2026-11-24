@@ -131,19 +131,23 @@ restaurant and no staff role. Creating a restaurant at `/owner/new` is a single
 transaction that:
 
 1. inserts the `restaurants` row with the owner's `owner_account_id`,
-2. writes seven `opening_hours` rows, all closed — a new restaurant must not
-   claim to be open before anyone has set hours,
+2. writes seven `opening_hours` rows on a conventional 11:00–22:00 week, which
+   the owner edits in Manager → Hours. Starting all-closed makes the public page
+   read "closed" every day and empties the reservation slots, which looks broken
+   rather than unconfigured; a plausible default is the better first impression,
 3. creates one `staff_users` row with role `manager`, copying the owner's
-   existing password hash so the owner signs into `/manager` with the same
-   credentials they already use.
+   existing password hash so the owner signs into `/manager/<slug>` with the
+   same credentials they already use.
 
 Provisioning deliberately creates **no** demo data: no menu, no tables, no
 orders. A new restaurant starts empty and real. The tests assert this.
 
 `staff_users.email` is unique per restaurant, not globally, so staff sign-in
 resolves the restaurant from the account instead of assuming the deployment's.
-If one email exists in two restaurants the login is refused as ambiguous rather
-than silently picking one.
+When one email and password match accounts in more than one restaurant, the API
+returns `409 choose_restaurant` with the list, and the login form asks which to
+open. The list is only disclosed *after* the password is verified, so it cannot
+be used to enumerate restaurants from an address alone.
 
 ## Database schema
 
@@ -182,8 +186,16 @@ Owner: `/owner/login`, `/owner/register`, `/owner` (your restaurants),
 Staff: `/staff/login`, `/staff` (overview), `/staff/messages`,
 `/staff/orders`, `/staff/kitchen`, `/staff/reservations`.
 
-Manager: `/manager` (menu), `/manager/team`, `/manager/tables`,
-`/manager/hours`, `/manager/settings`.
+Manager: `/manager/<slug>` (menu), `/manager/<slug>/team`,
+`/manager/<slug>/tables`, `/manager/<slug>/hours`,
+`/manager/<slug>/settings`. `/manager` on its own forwards to the signed-in
+worker's restaurant, and owners reach the same console from their dashboard.
+
+Every manager page and API is scoped by restaurant slug in the URL and
+re-authorized server-side: the caller must hold an active `manager` staff row
+*or* own the restaurant through `platform_accounts.owner_account_id`. A manager
+of one restaurant gets a 403 on another restaurant's slug, which is what stops
+a single owner token from editing a restaurant it does not own.
 
 ### Why the guest site moved to `/restaurant`
 
@@ -223,12 +235,16 @@ Staff (role-checked server-side on every call):
 `POST /api/staff/orders/[id]`, `GET /api/staff/reservations`,
 `POST /api/staff/reservations/[id]`.
 
-Manager only: `GET|PATCH /api/manager/restaurant`, `GET /api/manager/hours`,
-`PATCH /api/manager/hours`, `GET|POST /api/manager/menu`,
-`POST /api/manager/menu/categories`, `PATCH|DELETE /api/manager/menu/categories/[id]`,
-`POST /api/manager/menu/items`, `PATCH|DELETE /api/manager/menu/items/[id]`,
-`GET|POST /api/manager/staff`, `PATCH /api/manager/staff/[id]`,
-`GET|POST /api/manager/tables`, `PATCH|POST|DELETE /api/manager/tables/[id]`,
+Manager or owner, scoped to `:slug` and authorized per restaurant:
+`GET|PATCH /api/manager/:slug/restaurant`, `GET /api/manager/:slug/hours`,
+`PATCH /api/manager/:slug/hours`, `GET|POST /api/manager/:slug/menu`,
+`POST /api/manager/:slug/menu/categories`,
+`PATCH|DELETE /api/manager/:slug/menu/categories/[id]`,
+`POST /api/manager/:slug/menu/items`,
+`PATCH|DELETE /api/manager/:slug/menu/items/[id]`,
+`GET|POST /api/manager/:slug/staff`, `PATCH /api/manager/:slug/staff/[id]`,
+`GET|POST /api/manager/:slug/tables`,
+`PATCH|POST|DELETE /api/manager/:slug/tables/[id]`,
 and `GET /api/qr?data=…` for printable table codes.
 
 ## Authentication and permissions
@@ -277,8 +293,12 @@ converts between that wall clock and real instants. Without it, a 19:30 booking
 would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
 in UTC. The same helper decides "today" for the homepage hours and the booking
 form, so a guest whose phone is in another zone still sees the restaurant's day.
-Managers set the zone under **Manager → Settings**; an invalid zone is rejected
-on save and falls back to UTC if one ever reaches the database.
+Managers set the zone under **Restaurant → Settings**; an invalid zone is
+rejected on save, and creating a restaurant now requires one (migration 005
+drops the old `default 'UTC'`, which silently put every new restaurant seven
+hours off). Any restaurant still on UTC is flagged in the audit log as
+`restaurant.timezone.needs_review` for a human to confirm — the correct zone
+cannot be inferred from the stored data.
 
 ## Ordering workflow
 
@@ -377,7 +397,7 @@ build-time data access. The runtime needs Postgres and four settings.
 4. Deploy, then sign in at `/staff/login` and open `/manager` to replace the
    seeded details, hours, menu, tables and staff accounts.
 
-Print table QR codes from `/manager/tables`. Each code points at `/restaurant/t/<token>`,
+Print table QR codes from `/manager/<slug>/tables`. Each code points at `/restaurant/t/<token>`,
 so a guest who scans it orders to the right table without typing a number.
 
 ### Things that bite on Vercel
@@ -415,8 +435,15 @@ account at signup, role-restricted pages redirecting rather than erroring, the
 platform landing page rendering without tenant data, the guest site keeping its
 own branding and staying inside the `/restaurant` prefix, owner registration and
 its validation, owner sign-in, restaurant provisioning (including that it is
-empty and that the owner can then reach `/manager`), slug uniqueness, and that a
-newly provisioned restaurant sees its own empty menu rather than the seeded one.
+empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
+that a newly provisioned restaurant sees its own empty menu rather than the
+seeded one.
+
+`scripts/clear-test-data.ts` tidies the rows the suite leaves behind. Match on
+the reserved `@example.com` domain, never on guest names: an earlier version
+matched names like "Alpha" and "Owner" and would have deleted a real diner's
+booking. It reports every match with a sample before deleting, and refuses to
+delete without an interactive confirmation or an explicit `--yes`.
 
 ```bash
 npm run typecheck

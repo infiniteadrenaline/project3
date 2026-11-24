@@ -68,6 +68,10 @@ async function staffSession(credentials: { email: string; password: string }) {
   return call;
 }
 
+/** Manager routes are restaurant-scoped; tests drive the seeded restaurant. */
+const SEEDED_SLUG = process.env.RESTAURANT_SLUG ?? 'osteria-lumina';
+const MANAGER_BASE = `/api/manager/${SEEDED_SLUG}`;
+
 let menuCache: { id: string; optionIds: string[] } | null = null;
 let waiterSeq = 0;
 
@@ -101,7 +105,7 @@ async function secondWaiter() {
   const manager = await staffSession(MANAGER);
   const email = `waiter2-${stamp}-${waiterSeq++}@example.com`;
   const password = 'SecondWaiter123';
-  const created = await manager('/api/manager/staff', {
+  const created = await manager(`${MANAGER_BASE}/staff`, {
     body: { name: 'Second Waiter', email, password, role: 'waiter' },
   });
   assert.equal(created.status, 201, JSON.stringify(created.data));
@@ -329,7 +333,7 @@ test('advance order: server prices it, kitchen cooks it, guest sees each step', 
 
 test('dine-in order through a table QR token is tagged with the table', async () => {
   const staff = await staffSession(MANAGER);
-  const tables = await staff('/api/manager/tables');
+  const tables = await staff(`${MANAGER_BASE}/tables`);
   const table = tables.data.tables.find((entry: any) => entry.is_active);
   assert.ok(table, 'seed data should include an active table');
 
@@ -390,28 +394,28 @@ test('employee APIs reject anonymous and wrong-role access', async () => {
   assert.equal((await anonymous('/api/staff/dashboard')).status, 401);
 
   const kitchen = await staffSession(KITCHEN);
-  assert.equal((await kitchen('/api/manager/menu')).status, 403);
-  assert.equal((await kitchen('/api/manager/staff')).status, 403);
+  assert.equal((await kitchen(`${MANAGER_BASE}/menu`)).status, 403);
+  assert.equal((await kitchen(`${MANAGER_BASE}/staff`)).status, 403);
 
   const waiter = await staffSession(WAITER);
-  assert.equal((await waiter('/api/manager/restaurant')).status, 403);
-  assert.equal((await waiter('/api/manager/tables')).status, 403);
+  assert.equal((await waiter(`${MANAGER_BASE}/restaurant`)).status, 403);
+  assert.equal((await waiter(`${MANAGER_BASE}/tables`)).status, 403);
 });
 
 test('managers can create staff, menus and tables that take effect immediately', async () => {
   const manager = await staffSession(MANAGER);
 
   const email = `newhire-${stamp}@example.com`;
-  const created = await manager('/api/manager/staff', {
+  const created = await manager(`${MANAGER_BASE}/staff`, {
     body: { name: 'New Hire', email, password: 'TempPassword123', role: 'waiter' },
   });
   assert.equal(created.status, 201, JSON.stringify(created.data));
 
   const login = session();
   assert.equal((await login('/api/auth/staff/login', { body: { email, password: 'TempPassword123' } })).status, 200);
-  assert.equal((await login('/api/manager/menu')).status, 403, 'a waiter cannot reach manager routes');
+  assert.equal((await login(`${MANAGER_BASE}/menu`)).status, 403, 'a waiter cannot reach manager routes');
 
-  const disabled = await manager(`/api/manager/staff/${created.data.staff?.id ?? created.data.id}`, {
+  const disabled = await manager(`${MANAGER_BASE}/staff/${created.data.staff?.id ?? created.data.id}`, {
     method: 'PATCH',
     body: { status: 'disabled' },
   });
@@ -420,11 +424,11 @@ test('managers can create staff, menus and tables that take effect immediately',
   const blockedLogin = await blocked('/api/auth/staff/login', { body: { email, password: 'TempPassword123' } });
   assert.equal(blockedLogin.status, 403, 'disabled accounts cannot sign in');
 
-  const category = await manager('/api/manager/menu/categories', { body: { name: `Test ${stamp}` } });
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Test ${stamp}` } });
   assert.equal(category.status, 201, JSON.stringify(category.data));
   const categoryId = category.data.category?.id ?? category.data.id;
 
-  const dish = await manager('/api/manager/menu/items', {
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
     body: { categoryId, name: `Dish ${stamp}`, priceCents: 2450, isAvailable: true },
   });
   assert.equal(dish.status, 201, JSON.stringify(dish.data));
@@ -436,7 +440,7 @@ test('managers can create staff, menus and tables that take effect immediately',
   assert.ok(visible, 'new dish is on the public menu right away');
   assert.equal(visible.price_cents, 2450);
 
-  const hidden = await manager(`/api/manager/menu/items/${dish.data.item?.id ?? dish.data.id}`, {
+  const hidden = await manager(`${MANAGER_BASE}/menu/items/${dish.data.item?.id ?? dish.data.id}`, {
     method: 'PATCH',
     body: { isAvailable: false },
   });
@@ -447,21 +451,21 @@ test('managers can create staff, menus and tables that take effect immediately',
     .find((entry: any) => entry.name === `Dish ${stamp}`);
   assert.equal(gone, undefined, 'sold-out dishes disappear from the public menu');
 
-  const table = await manager('/api/manager/tables', { body: { label: `T${stamp % 1000}`, seats: 4 } });
+  const table = await manager(`${MANAGER_BASE}/tables`, { body: { label: `T${stamp % 1000}`, seats: 4 } });
   assert.equal(table.status, 201, JSON.stringify(table.data));
   assert.ok(table.data.table?.qr_token ?? table.data.qr_token ?? table.data.qrToken, 'new tables get a QR token');
 
   // Remove what this test invented so the real menu and floor plan stay clean.
   const tableId = table.data.table?.id ?? table.data.id;
   if (tableId) {
-    const removedTable = await manager(`/api/manager/tables/${tableId}`, { method: 'DELETE' });
+    const removedTable = await manager(`${MANAGER_BASE}/tables/${tableId}`, { method: 'DELETE' });
     assert.equal(removedTable.status, 200, 'test table is deleted');
   }
   const dishId = dish.data.item?.id ?? dish.data.id;
-  const removedDish = await manager(`/api/manager/menu/items/${dishId}`, { method: 'DELETE' });
+  const removedDish = await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
   assert.equal(removedDish.status, 200, 'test dish is deleted');
   // A category only deletes once it is empty, so this also proves the dish is gone.
-  const removedCategory = await manager(`/api/manager/menu/categories/${categoryId}`, { method: 'DELETE' });
+  const removedCategory = await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
   assert.equal(removedCategory.status, 200, 'test category is deleted');
   const cleanupMenu = await session()('/api/menu');
   assert.equal(
@@ -473,11 +477,11 @@ test('managers can create staff, menus and tables that take effect immediately',
 
 test('settings changes reach the public site', async () => {
   const manager = await staffSession(MANAGER);
-  const current = await manager('/api/manager/restaurant');
+  const current = await manager(`${MANAGER_BASE}/restaurant`);
   const restaurant = current.data.restaurant;
 
   const tagline = `Tagline ${stamp}`;
-  const update = await manager('/api/manager/restaurant', {
+  const update = await manager(`${MANAGER_BASE}/restaurant`, {
     method: 'PATCH',
     body: {
       name: restaurant.name,
@@ -497,7 +501,7 @@ test('settings changes reach the public site', async () => {
   assert.equal(publicSite.data.restaurant.tagline, tagline);
 
   // Restore, so a test run does not leave the demo restaurant renamed.
-  const restore = await manager('/api/manager/restaurant', {
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, {
     method: 'PATCH',
     body: {
       name: restaurant.name,
@@ -531,7 +535,7 @@ test('unauthenticated writes are rejected', async () => {
   const anonymous = session();
   assert.equal((await anonymous('/api/orders', { body: { channel: 'takeaway' } })).status, 422);
 
-  const dish = await anonymous('/api/manager/menu/items', { body: { name: 'nope' } });
+  const dish = await anonymous(`${MANAGER_BASE}/menu/items`, { body: { name: 'nope' } });
   assert.equal(dish.status, 401);
 });
 
@@ -860,7 +864,7 @@ test('creating a restaurant provisions an empty, owner-managed restaurant', asyn
 
   // A slug is a URL identity, so it must not be reusable.
   const duplicate = await owner('/api/owner/restaurants', {
-    body: { name: 'Another', slug },
+    body: { name: 'Another', slug, timezone: 'America/Los_Angeles' },
   });
   assert.equal(duplicate.status, 409);
   assert.equal(duplicate.data.error.code, 'slug_taken');
@@ -868,7 +872,12 @@ test('creating a restaurant provisions an empty, owner-managed restaurant', asyn
   // The owner is this restaurant's first manager and can reach the console
   // with the credentials they already have.
   const manager = await staffSession({ email, password });
-  const page = await manager('/manager');
+  // /manager cannot know which restaurant to open, so it forwards to the
+  // slug-scoped console rather than guessing from the deployment.
+  const index = await manager('/manager');
+  assert.equal(index.status, 307);
+  assert.match(String(index.data), new RegExp(`/manager/${slug}`), 'it forwards to this restaurant');
+  const page = await manager(`/manager/${slug}`);
   assert.equal(page.status, 200);
   assert.match(String(page.data), /Provisioned Kitchen/, 'the console shows the new restaurant');
 });
@@ -882,7 +891,9 @@ test('a new restaurant is isolated from the seeded one', async () => {
   });
 
   const slug = `isolated-${stamp}`;
-  const created = await owner('/api/owner/restaurants', { body: { name: 'Isolated Bistro', slug } });
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Isolated Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
   assert.equal(created.status, 201, JSON.stringify(created.data));
 
   // Hyphens inside a slug survive; the form must not swallow the separator
@@ -891,10 +902,102 @@ test('a new restaurant is isolated from the seeded one', async () => {
 
   // The new manager must see their own empty menu, never Osteria's dishes.
   const manager = await staffSession({ email, password });
-  const menu = await manager('/api/manager/menu');
+  const menu = await manager(`/api/manager/${slug}/menu`);
   assert.equal(menu.status, 200);
   const items = menu.data.categories.flatMap((category: { items: unknown[] }) => category.items);
   assert.deepEqual(items, [], 'a provisioned restaurant has no menu of its own');
   const page = await manager('/manager');
   assert.doesNotMatch(String(page.data), /Diavola/, 'seeded dishes must not leak across restaurants');
+});
+
+test('an owner cannot manage a restaurant they do not own', async () => {
+  const owner = session();
+  const email = `cross-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Cross Owner', email, password, confirmPassword: password },
+  });
+  const slug = `cross-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Cross Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // The signed-in owner holds a platform session, not a staff session for
+  // Osteria. Reading or writing the seeded restaurant must be refused rather
+  // than authorised by "this person owns *a* restaurant".
+  const read = await owner(`/api/manager/${SEEDED_SLUG}/restaurant`);
+  assert.equal(read.status, 403);
+  assert.equal(read.data.error.code, 'forbidden');
+
+  const write = await owner(`/api/manager/${SEEDED_SLUG}/menu/categories`, {
+    body: { name: 'Smuggled' },
+  });
+  assert.equal(write.status, 403, 'writes are refused too, not just reads');
+
+  // The page redirects instead of leaking the other restaurant's name.
+  const page = await owner(`/manager/${SEEDED_SLUG}`);
+  assert.equal(page.status, 307);
+  assert.doesNotMatch(String(page.data), /Osteria Lumina/);
+
+  // Their own restaurant still works, so the rule is scoping, not a blanket ban.
+  const own = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(own.status, 200);
+  assert.equal(own.data.restaurant.slug, slug);
+});
+
+test('a provisioned restaurant opens on editable trading hours', async () => {
+  const owner = session();
+  const email = `hours-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Hours Owner', email, password, confirmPassword: password },
+  });
+  const slug = `hours-${stamp}`;
+  await owner('/api/owner/restaurants', {
+    body: { name: 'Hours Bistro', slug, timezone: 'America/Los_Angeles' },
+  });
+
+  const hours = await owner(`/api/manager/${slug}/hours`);
+  assert.equal(hours.status, 200);
+  assert.equal(hours.data.hours.length, 7, 'one row per weekday');
+  // All-closed would render the public site as closed every day, which reads
+  // as broken rather than unconfigured.
+  const open = hours.data.hours.filter((row: any) => !row.is_closed);
+  assert.equal(open.length, 7);
+  for (const row of open) {
+    assert.ok(row.opens_at && row.closes_at, 'an open day needs real times');
+  }
+});
+
+test('a shared email asks which restaurant before signing in', async () => {
+  const owner = session();
+  const email = `shared-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Shared Owner', email, password, confirmPassword: password },
+  });
+  for (const suffix of ['one', 'two']) {
+    const created = await owner('/api/owner/restaurants', {
+      body: { name: `Shared ${suffix}`, slug: `shared-${suffix}-${stamp}`, timezone: 'America/Los_Angeles' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+  }
+
+  const ambiguous = await session()('/api/auth/staff/login', { body: { email, password } });
+  assert.equal(ambiguous.status, 409);
+  assert.equal(ambiguous.data.error.code, 'choose_restaurant');
+  assert.equal(ambiguous.data.error.restaurants.length, 2);
+
+  // A wrong password must not disclose the same list.
+  const wrong = await session()('/api/auth/staff/login', { body: { email, password: 'nope' } });
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.data.error.restaurants, undefined, 'nothing is revealed before the password is proven');
+
+  // Choosing one signs the caller into that restaurant only.
+  const chosen = await session()('/api/auth/staff/login', {
+    body: { email, password, restaurantSlug: `shared-two-${stamp}` },
+  });
+  assert.equal(chosen.status, 200, JSON.stringify(chosen.data));
+  assert.equal(chosen.data.staff.restaurantSlug, `shared-two-${stamp}`);
 });
