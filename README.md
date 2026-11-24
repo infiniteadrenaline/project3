@@ -485,6 +485,15 @@ fixture-shaped slug *and* an owner account that is positively a test account.
 A slug alone is not proof — `cross-%` and `hours-%` are plausible names for a
 real restaurant — and deleting one cascades to its menu, tables and orders.
 
+Soft-deleted tables follow the same rule. `deleteTable()` deactivates rather
+than removes, so a test that deletes its own table leaves the row behind, and
+cleanup has to collect it. A `T1` label is not proof of ownership — a real
+restaurant can have an inactive T1 that no order ever referenced, and deleting
+it removes part of a real floor plan — so a table is eligible only when it is
+also inside a restaurant identified as test data. Tests whose rows are
+deliberately shaped like real data remove them by exact id inside a `finally`,
+so a failing assertion cannot strand something cleanup is designed to ignore.
+
 ```bash
 npx tsx scripts/clear-test-data.ts          # report what it would delete
 npx tsx scripts/clear-test-data.ts --apply  # delete it

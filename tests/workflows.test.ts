@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
-import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE } from '@/lib/test-fixtures';
+import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
 
 // Only the audit assertions read the database directly; dotenv does not
 // override variables already set, so an explicit DATABASE_URL still wins.
@@ -480,6 +480,10 @@ test('managers can create staff, menus and tables that take effect immediately',
   if (tableId) {
     const removedTable = await manager(`${MANAGER_BASE}/tables/${tableId}`, { method: 'DELETE' });
     assert.equal(removedTable.status, 200, 'test table is deleted');
+    // DELETE soft-deletes, because orders reference the row. This table sits on
+    // the seeded restaurant, which cleanup refuses to touch, so remove it here
+    // by exact id — the suite must not degrade the real floor plan.
+    await sqlRows('delete from tables where id = $1', [tableId]);
   }
   const dishId = dish.data.item?.id ?? dish.data.id;
   const removedDish = await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
@@ -1264,27 +1268,91 @@ test('the cleanup script only deletes restaurants owned by test accounts', async
     body: { name: 'Fixture Bistro', slug: fixtureSlug, timezone: 'Europe/Rome' },
   });
 
-  const matched = await sqlRows(
-    `select r.slug from restaurants r where ${RESTAURANT_PREDICATE}`,
-    RESTAURANT_PARAMS,
-  );
-  const slugs = matched.map((row) => row.slug);
+  try {
+    const matched = await sqlRows(
+      `select r.slug from restaurants r where ${RESTAURANT_PREDICATE}`,
+      RESTAURANT_PARAMS,
+    );
+    const slugs = matched.map((row) => row.slug);
 
-  assert.ok(slugs.includes(fixtureSlug), 'a test-owned restaurant is selected for cleanup');
-  assert.ok(
-    !slugs.includes(realSlug),
-    'a real restaurant is never selected, even though its slug matches a fixture prefix',
-  );
+    assert.ok(slugs.includes(fixtureSlug), 'a test-owned restaurant is selected for cleanup');
+    assert.ok(
+      !slugs.includes(realSlug),
+      'a real restaurant is never selected, even though its slug matches a fixture prefix',
+    );
 
-  // The seeded restaurant has no owner account, so the guard excludes it too.
-  assert.ok(!slugs.includes(SEEDED_SLUG), 'the seeded restaurant is never selected');
+    // The seeded restaurant has no owner account, so the guard excludes it too.
+    assert.ok(!slugs.includes(SEEDED_SLUG), 'the seeded restaurant is never selected');
+  } finally {
+    // Clean up by exact id. These rows look like real data on purpose, so the
+    // pattern-based cleanup must never be able to select them — which also
+    // means a failed assertion would strand them unless this runs regardless.
+    await sqlRows('delete from restaurants where slug = $1', [realSlug]);
+    await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
+    await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
+    await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
+  }
+});
 
-  // Clean up by exact id. These rows look like real data on purpose, so the
-  // pattern-based cleanup must never be able to select them.
-  await sqlRows('delete from restaurants where slug = $1', [realSlug]);
-  await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
-  await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
-  await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
+test('the cleanup script only deletes inactive tables inside test restaurants', async () => {
+  // deleteTable() soft-deletes, so a suite that removes a table leaves the row
+  // behind and cleanup has to collect it. A `T1` label is not proof of
+  // ownership: a real restaurant can have an inactive T1 that no order ever
+  // referenced, and deleting it silently removes part of a real floor plan.
+  const password = 'OwnerPass123';
+  const realEmail = `shopkeeper-${stamp}@realbistro.example`;
+  const owner = session();
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Real Keeper', email: realEmail, password, confirmPassword: password },
+  });
+  const realSlug = `hours-tables-${stamp}`;
+  const real = await owner('/api/owner/restaurants', {
+    body: { name: 'Real Trattoria', slug: realSlug, timezone: 'Europe/Rome' },
+  });
+  assert.equal(real.status, 201, JSON.stringify(real.data));
+
+  // Exactly the shape the old rule matched: inactive, T-numbered, unreferenced.
+  const realTable = await owner(`/api/manager/${realSlug}/tables`, { body: { label: 'T1', seats: 4 } });
+  assert.equal(realTable.status, 201, JSON.stringify(realTable.data));
+  const realTableId = realTable.data.table?.id ?? realTable.data.id;
+  await owner(`/api/manager/${realSlug}/tables/${realTableId}`, { method: 'DELETE' });
+
+  // The same shape inside a test-owned restaurant must still be collected.
+  const testEmail = `hours-tables-${stamp}@example.com`;
+  const fixture = session();
+  await fixture('/api/auth/owner/register', {
+    body: { name: 'Fixture Owner', email: testEmail, password, confirmPassword: password },
+  });
+  const fixtureSlug = `hours-tables-fixture-${stamp}`;
+  await fixture('/api/owner/restaurants', {
+    body: { name: 'Fixture Bistro', slug: fixtureSlug, timezone: 'Europe/Rome' },
+  });
+  const fixtureTable = await fixture(`/api/manager/${fixtureSlug}/tables`, { body: { label: 'T1', seats: 4 } });
+  const fixtureTableId = fixtureTable.data.table?.id ?? fixtureTable.data.id;
+  await fixture(`/api/manager/${fixtureSlug}/tables/${fixtureTableId}`, { method: 'DELETE' });
+
+  try {
+    const matched = await sqlRows(
+      `select t.id from tables t where ${TEST_TABLE_PREDICATE}`,
+      RESTAURANT_PARAMS,
+    );
+    const ids = matched.map((row) => row.id);
+
+    assert.ok(ids.includes(fixtureTableId), 'a soft-deleted table in a test restaurant is collected');
+    assert.ok(
+      !ids.includes(realTableId),
+      'an inactive T1 on a real restaurant is never selected, even though nothing references it',
+    );
+  } finally {
+    // These rows are engineered to look real, so pattern cleanup will never
+    // collect them. Clean up by exact id here, in a finally, because a failing
+    // assertion would otherwise strand a restaurant that cleanup must ignore.
+    await sqlRows('delete from tables where id = $1', [realTableId]);
+    await sqlRows('delete from restaurants where slug = $1', [realSlug]);
+    await sqlRows('delete from restaurants where slug = $1', [fixtureSlug]);
+    await sqlRows('delete from platform_accounts where email = $1', [realEmail]);
+    await sqlRows('delete from platform_accounts where email = $1', [testEmail]);
+  }
 });
 
 test('owner actions are attributed to the owner, not to a null or a staff row', async () => {

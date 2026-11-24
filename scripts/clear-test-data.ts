@@ -25,6 +25,7 @@ import {
   RESTAURANT_PREDICATE,
   TEST_ACCOUNT_EMAILS,
   TEST_RESTAURANT_SLUGS,
+  TEST_TABLE_PREDICATE,
 } from '@/lib/test-fixtures';
 
 type Target = {

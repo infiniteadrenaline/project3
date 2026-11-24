@@ -73,3 +73,22 @@ export const RESTAURANT_PREDICATE = `(r.slug like ${TEST_RESTAURANT_SLUGS.map((_
        )`;
 
 export const RESTAURANT_PARAMS = [...TEST_RESTAURANT_SLUGS, ...TEST_ACCOUNT_EMAILS];
+
+/**
+ * Deactivated tables left behind by the suite.
+ *
+ * `deleteTable()` soft-deletes, because orders reference the row, so any test
+ * that removes a table it created leaves the deactivated row behind. The label
+ * (`T4`) is only a narrowing hint, never proof: a real restaurant can have an
+ * inactive `T4` that no order has ever referenced, and deleting it would remove
+ * part of a real floor plan. So the table must also sit inside a restaurant
+ * that is already positively identified as test data.
+ */
+export const TEST_TABLE_PREDICATE = `t.is_active = false
+   and t.label ~ '^T[0-9]+$'
+   and not exists (select 1 from orders o where o.table_id = t.id)
+   and exists (
+         select 1 from restaurants r
+          where r.id = t.restaurant_id
+            and ${RESTAURANT_PREDICATE}
+       )`;
