@@ -1,5 +1,5 @@
 import { ok, route } from '@/lib/api';
-import { getCurrentRestaurant } from '@/lib/restaurant';
+import { restaurantFromRequest } from '@/lib/restaurant';
 import { queryOne } from '@/lib/db';
 
 export const runtime = 'nodejs';
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /** Resolves a scanned QR token to a table so the ordering flow can prefill it. */
 export const GET = route(async (req) => {
-  const restaurant = await getCurrentRestaurant();
+  const restaurant = await restaurantFromRequest(req);
   const token = new URL(req.url).searchParams.get('token');
   if (!token) return ok({ table: null });
   const table = await queryOne<{ id: string; label: string; zone: string | null; seats: number; is_active: boolean }>(

@@ -1,12 +1,12 @@
 import { ok, route } from '@/lib/api';
-import { getCurrentRestaurant, getOpeningHours, describeToday } from '@/lib/restaurant';
+import { restaurantFromRequest, getOpeningHours, describeToday } from '@/lib/restaurant';
 import { minutesInZone } from '@/lib/timezone';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export const GET = route(async () => {
-  const restaurant = await getCurrentRestaurant();
+export const GET = route(async (req) => {
+  const restaurant = await restaurantFromRequest(req);
   const hours = await getOpeningHours(restaurant.id);
   return ok({
     restaurant: {

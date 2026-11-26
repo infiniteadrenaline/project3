@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
-import { api, errorMessage } from '@/lib/client';
+import { api, errorMessage, guestApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
@@ -38,6 +38,7 @@ function timeSlots(open: string | null, close: string | null, slotMinutes = 30) 
 }
 
 export function ReserveClient({
+  restaurantSlug,
   restaurantName,
   maxPartySize,
   maxAdvanceDays,
@@ -45,6 +46,7 @@ export function ReserveClient({
   initialDate,
   today,
 }: {
+  restaurantSlug: string;
   restaurantName: string;
   maxPartySize: number;
   maxAdvanceDays: number;
@@ -68,10 +70,15 @@ export function ReserveClient({
   const [created, setCreated] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
 
-  const events = useActivityFeed({ scope: 'customer', channels: ['reservations'], intervalMs: 5000 });
+  const events = useActivityFeed({
+    scope: 'customer',
+    slug: restaurantSlug,
+    channels: ['reservations'],
+    intervalMs: 5000,
+  });
 
   const loadExisting = () => {
-    api<{ reservations: Reservation[] }>('/api/reservations')
+    api<{ reservations: Reservation[] }>(guestApi(restaurantSlug, '/api/reservations'))
       .then((data) => {
         const upcoming = data.reservations.filter((r) => ['pending', 'confirmed'].includes(r.status));
         setExisting(upcoming);
@@ -123,7 +130,7 @@ export function ReserveClient({
 
     setSubmitting(true);
     try {
-      const result = await api<{ reservation: Reservation }>('/api/reservations', {
+      const result = await api<{ reservation: Reservation }>(guestApi(restaurantSlug, '/api/reservations'), {
         method: 'POST',
         body: { guestName: name.trim(), guestEmail: email.trim(), guestPhone: phone.trim() || undefined, partySize, date, time, notes: notes.trim() || undefined },
       });
@@ -141,7 +148,7 @@ export function ReserveClient({
   const cancel = async (id: string) => {
     setCancelling(id);
     try {
-      await api(`/api/reservations?id=${id}`, { method: 'PATCH', body: { action: 'cancel' } });
+      await api(guestApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
       toast.push('Reservation cancelled', 'info');
       loadExisting();
     } catch (error) {

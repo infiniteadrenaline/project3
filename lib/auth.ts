@@ -214,7 +214,10 @@ export async function getGuestToken(): Promise<string | null> {
  * Resolves the acting customer identity for a write operation, minting a guest
  * session when the visitor has none so their submission stays claimable later.
  */
-export async function ensureCustomerIdentity(): Promise<{
+export async function ensureCustomerIdentity(
+  /** Tenant the submission belongs to; a fresh guest session is scoped to it. */
+  restaurantId?: string,
+): Promise<{
   customerId: string | null;
   guestToken: string | null;
   name: string | null;
@@ -228,8 +231,8 @@ export async function ensureCustomerIdentity(): Promise<{
   if (existing) return { customerId: null, guestToken: existing, name: null, email: null };
 
   const session = await readSession(GUEST_COOKIE);
-  const restaurantId = session?.restaurant_id ?? (await currentRestaurantId());
-  return { customerId: null, guestToken: await startGuestSession(restaurantId), name: null, email: null };
+  const resolved = restaurantId ?? session?.restaurant_id ?? (await currentRestaurantId());
+  return { customerId: null, guestToken: await startGuestSession(resolved), name: null, email: null };
 }
 
 async function currentRestaurantId(): Promise<string> {

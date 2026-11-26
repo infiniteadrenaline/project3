@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { storefrontBase } from '@/lib/client';
 
 /**
  * Catches render/data failures on the customer site so a guest sees a usable
@@ -8,6 +11,8 @@ import { useEffect } from 'react';
  * without exposing the underlying error.
  */
 export default function SiteError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const base = storefrontBase(usePathname());
+
   useEffect(() => {
     console.error('[site] render error', error);
   }, [error]);
@@ -27,12 +32,12 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
         >
           Try again
         </button>
-        <a
-          href="/restaurant/chat"
+        <Link
+          href={base ? `${base}/chat` : '/'}
           className="rounded-full px-5 py-3 text-sm font-semibold text-ink-700 ring-1 ring-cream-300 transition hover:bg-cream-100"
         >
           Message the restaurant
-        </a>
+        </Link>
       </div>
       {error.digest ? <p className="mt-6 text-[11px] text-ink-500">Reference: {error.digest}</p> : null}
     </div>

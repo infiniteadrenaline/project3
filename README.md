@@ -7,7 +7,7 @@ There are three audiences, each with its own front door:
 
 | Audience | Where | What they do |
 | --- | --- | --- |
-| Guests | `/restaurant` | Browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
+| Guests | `/r/<slug>` | Browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
 | Staff | `/staff` (sign in at `/staff/login`) | One operations view: an inbox, a reservation queue, an order board, and a kitchen display. |
 | Owners | `/owner` | Register, create a restaurant, and manage menus, staff, tables, hours and settings. |
 
@@ -41,7 +41,7 @@ npm test                       # workflow tests, needs a running server
 Then open:
 
 - `http://localhost:3000/` — the platform landing page
-- `http://localhost:3000/restaurant` — the guest site for the seeded restaurant
+- `http://localhost:3000/r/osteria-lumina` — the guest site for the seeded restaurant
 - `http://localhost:3000/staff/login` — the operations console
 - `http://localhost:3000/owner/register` — create an owner and a second restaurant
 
@@ -186,9 +186,12 @@ dish never rewrites an order that already happened.
 
 Platform: `/` (landing page, no tenant data).
 
-Guest site: `/restaurant`, `/restaurant/menu`, `/restaurant/order`,
-`/restaurant/chat`, `/restaurant/reserve`, `/restaurant/my`, and
-`/restaurant/t/[token]` (QR landing that pins the order to a table).
+Guest site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
+`/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, and
+`/r/<slug>/t/[token]` (QR landing that pins the order to a table).
+An unknown slug is a 404 and never falls back to another restaurant.
+`/restaurant/*` still works: it 307s to the default restaurant so printed QR
+codes and old bookmarks survive the move.
 
 Owner: `/owner/login`, `/owner/register`, `/owner` (your restaurants),
 `/owner/new` (create a restaurant).
@@ -207,7 +210,7 @@ re-authorized server-side: the caller must hold an active `manager` staff row
 of one restaurant gets a 403 on another restaurant's slug, which is what stops
 a single owner token from editing a restaurant it does not own.
 
-### Why the guest site moved to `/restaurant`
+### Why the guest site lives under a slug prefix
 
 `/` had to become the platform entry point, so the guest site moved under an
 explicit prefix. A route group cannot hold two `page.tsx` files at the same
@@ -216,15 +219,16 @@ wildcard certificates that a first deployment should not depend on. A path
 prefix works on any domain, on Vercel preview URLs, and on a phone without
 setup.
 
-The prefix is the natural place for tenant resolution later: `/restaurant`
-currently resolves the deployment's restaurant from `RESTAURANT_SLUG`, and a
-`/r/[slug]` sibling would resolve by slug without disturbing any guest link.
-Every internal link is absolute under `/restaurant`, so nothing breaks if that
-changes.
+The prefix carries the tenant: `/r/<slug>` resolves the restaurant by slug, so
+one deployment serves several restaurants and each keeps its own menu, staff,
+orders and messages. Public routes take `?slug=` and scope every query by
+`restaurant_id`; a guest session is bound to one restaurant and cannot read
+another's conversations. `/restaurant` remains as a redirect to the default
+restaurant for links that predate the move.
 
 ## API
 
-Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables`.
+Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables` — each takes `?slug=` to select the tenant and 404s an unknown slug.
 
 There is no availability endpoint. The app does not model which tables are
 free, so it cannot answer that question — staff do, in chat. A stub that
@@ -318,7 +322,7 @@ Two entry points, one order model. `channel` records which:
 
 - **`advance`** — order before arriving, with an expected `arrival_time` so the
   kitchen can time preparation. May be linked to a reservation id.
-- **`dine_in`** — order from the table; the QR token `/restaurant/t/[token]` resolves the
+- **`dine_in`** — order from the table; the QR token `/r/<slug>/t/[token]` resolves the
   table and the order is stamped with its label.
 - **`takeaway`** — collection, no table.
 
@@ -409,7 +413,7 @@ build-time data access. The runtime needs Postgres and four settings.
 4. Deploy, then sign in at `/staff/login` and open `/manager` to replace the
    seeded details, hours, menu, tables and staff accounts.
 
-Print table QR codes from `/manager/<slug>/tables`. Each code points at `/restaurant/t/<token>`,
+Print table QR codes from `/manager/<slug>/tables`. Each code points at `/r/<slug>/t/<token>`,
 so a guest who scans it orders to the right table without typing a number.
 
 ### Things that bite on Vercel
@@ -444,8 +448,9 @@ event feed's per-guest scoping, conversation claiming (including the 409 when a
 second waiter tries to take a claimed thread and the manager override), kitchen
 accounts being unable to reach threads or bookings, guest history moving onto an
 account at signup, role-restricted pages redirecting rather than erroring, the
-platform landing page rendering without tenant data, the guest site keeping its
-own branding and staying inside the `/restaurant` prefix, owner registration and
+platform landing page rendering without tenant data, each restaurant keeping its
+own branding at `/r/<slug>` with no link escaping the prefix, unknown slugs 404ing,
+old `/restaurant` links redirecting, public API tenant isolation, owner registration and
 its validation, owner sign-in, restaurant provisioning (including that it is
 empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
 that a newly provisioned restaurant sees its own empty menu rather than the

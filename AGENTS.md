@@ -21,13 +21,19 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
 
 ## Things worth knowing before editing
 
-- **The guest site lives at `/restaurant`, not `/`.** `/` is the platform
-  landing page and must render with no restaurant in the database. Anything that
-  links to a guest page needs the prefix. If you add a guest route, it goes under
-  `app/(site)/restaurant/`.
-- **Tenant resolution** is `getCurrentRestaurant()` in `lib/restaurant.ts`,
-  driven by `RESTAURANT_SLUG`. The guest site still assumes one restaurant per
-  deployment; the path prefix is where a `/r/[slug]` variant would slot in.
+- **The guest site lives at `/r/<slug>`, not `/`.** `/` is the platform
+  landing page and must render with no restaurant in the database. If you add a
+  guest route, it goes under `app/(site)/r/[slug]/`, and every internal link must
+  be built from that slug — never hardcode `/r/osteria-lumina`.
+- **Tenant resolution on the guest site** is `getSiteContext(slug)` in
+  `lib/site.ts`, which 404s an unknown slug (it calls Next's `notFound()`, not an
+  `HttpError`). Public API routes use `restaurantFromRequest(req)`, which reads
+  `?slug=` and falls back to `RESTAURANT_SLUG` for links without one.
+  Client components must go through `guestApi(slug, path)` from `lib/client.ts`
+  so the tenant travels with every request.
+- **`/restaurant/*` is a compatibility shim, not the site.** It redirects to the
+  default restaurant so printed QR codes and old bookmarks keep working; new
+  links must use `/r/<slug>`.
 - **Staff sign-in resolves the restaurant from the account**, not from the
   deployment, because `staff_users.email` is unique per restaurant. Two
   restaurants sharing an email is a 409, never a silent pick.
@@ -38,9 +44,9 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   seven closed `opening_hours` rows and one manager, nothing else.
 - **Post-login redirects go through `lib/redirects.ts`.** Never trust `?next=`
   directly; the helper enforces same-origin and a path-boundary prefix check.
-- **QR URLs include the prefix**: `${appUrl}/restaurant/t/${qr_token}`. Printed
-  codes from the manager page embed this, so changing the guest prefix means
-  changing it there too.
+- **QR URLs include the slug**: `${appUrl}/r/${slug}/t/${qr_token}`. Printed
+  codes from the manager page embed this. Old codes still resolve because
+  `app/(site)/restaurant/t/[token]/` looks the token up and forwards.
 - **Server is the source of truth.** Prices are recomputed from menu tables
   (client totals are discarded), order/reservation transitions are checked
   against an allowed-move table, and every route re-checks the role server-side.

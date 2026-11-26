@@ -10,18 +10,25 @@ export const metadata: Metadata = {
   description: 'Request a table and get confirmation from the floor team.',
 };
 
-export default async function ReservePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const params = await searchParams;
-  const { restaurant, hours, todayISO } = await getSiteContext();
+export default async function ReservePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ date?: string }>;
+}) {
+  const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const { restaurant, hours, todayISO } = await getSiteContext(slug);
 
   return (
     <ToastProvider>
       <ReserveClient
+        restaurantSlug={restaurant.slug}
         restaurantName={restaurant.name}
         maxPartySize={restaurant.reservation.maxPartySize}
         maxAdvanceDays={restaurant.reservation.maxAdvanceDays}
         hours={hours}
-        initialDate={params.date}
+        initialDate={search.date}
         today={todayISO}
       />
     </ToastProvider>

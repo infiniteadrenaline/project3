@@ -28,6 +28,7 @@ export const TEST_RESTAURANT_SLUGS = [
   'tz-%',
   'audit-%',
   'patch-%',
+  'public-%',
   'test-kitchen',
 ];
 
@@ -48,6 +49,7 @@ export const TEST_ACCOUNT_EMAILS = [
   'tz-%@example.com',
   'audit-%@example.com',
   'patch-%@example.com',
+  'pub-%@example.com',
 ];
 
 /**

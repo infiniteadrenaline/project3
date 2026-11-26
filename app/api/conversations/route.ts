@@ -1,6 +1,6 @@
 import { ensureCustomerIdentity, getCustomerSession, getGuestToken } from '@/lib/auth';
 import { ok, readJson, route } from '@/lib/api';
-import { getCurrentRestaurant } from '@/lib/restaurant';
+import { restaurantFromRequest } from '@/lib/restaurant';
 import { listConversationsForViewer, startConversation } from '@/lib/messaging';
 import { startConversationSchema } from '@/lib/validation';
 
@@ -8,8 +8,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Threads this browser started, so customers can pick up where they left off. */
-export const GET = route(async () => {
-  const restaurant = await getCurrentRestaurant();
+export const GET = route(async (req) => {
+  const restaurant = await restaurantFromRequest(req);
   const customer = await getCustomerSession();
   const guestToken = customer ? undefined : ((await getGuestToken()) ?? undefined);
 
@@ -29,9 +29,9 @@ export const GET = route(async () => {
 
 /** Starts a conversation. Creates a guest session on the fly if none exists. */
 export const POST = route(async (req) => {
-  const restaurant = await getCurrentRestaurant();
+  const restaurant = await restaurantFromRequest(req);
   const body = startConversationSchema.parse(await readJson(req));
-  const identity = await ensureCustomerIdentity();
+  const identity = await ensureCustomerIdentity(restaurant.id);
 
   const created = await startConversation({
     restaurantId: restaurant.id,

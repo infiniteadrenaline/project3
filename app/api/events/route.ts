@@ -1,6 +1,6 @@
 import { getCustomerSession, getGuestToken, getStaffSession } from '@/lib/auth';
 import { ok, route } from '@/lib/api';
-import { getCurrentRestaurant } from '@/lib/restaurant';
+import { restaurantFromRequest } from '@/lib/restaurant';
 import { eventsSince, eventsSinceForEntities, latestEventId } from '@/lib/events';
 import { listOrdersForViewer } from '@/lib/orders';
 import { listReservationsForViewer } from '@/lib/reservations';
@@ -18,7 +18,7 @@ export const GET = route(async (req) => {
   const url = new URL(req.url);
   const since = url.searchParams.get('since') ?? '0';
   const scope = url.searchParams.get('scope') === 'customer' ? 'customer' : 'staff';
-  const restaurant = await getCurrentRestaurant();
+  const restaurant = await restaurantFromRequest(req);
 
   if (scope === 'staff') {
     const staff = await getStaffSession();

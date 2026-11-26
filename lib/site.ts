@@ -1,8 +1,10 @@
-import { getCurrentRestaurant, getOpeningHours, describeToday } from '@/lib/restaurant';
+import { notFound } from 'next/navigation';
+import { getRestaurantBySlug, getOpeningHours, describeToday } from '@/lib/restaurant';
 import { minutesInZone, todayInZone } from './timezone';
 
 export type SiteRestaurant = {
   id: string;
+  slug: string;
   name: string;
   tagline: string | null;
   description: string | null;
@@ -33,13 +35,17 @@ export type SiteContext = {
   todayISO: string;
 };
 
-export async function getSiteContext(): Promise<SiteContext> {
-  const restaurant = await getCurrentRestaurant();
+export async function getSiteContext(slug: string): Promise<SiteContext> {
+  // Pages must render Next's not-found boundary rather than leaking an error
+  // object, so an unknown slug is a 404 here instead of a thrown HttpError.
+  const restaurant = await getRestaurantBySlug(slug);
+  if (!restaurant) notFound();
   const hours = await getOpeningHours(restaurant.id);
   const local = minutesInZone(restaurant.timezone);
   return {
     restaurant: {
       id: restaurant.id,
+      slug: restaurant.slug,
       name: restaurant.name,
       tagline: restaurant.tagline,
       description: restaurant.description,

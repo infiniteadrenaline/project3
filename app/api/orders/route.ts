@@ -1,6 +1,6 @@
 import { ensureCustomerIdentity, getCustomerSession, getGuestToken, HttpError } from '@/lib/auth';
 import { ok, readJson, route, rateLimit, clientIp } from '@/lib/api';
-import { getCurrentRestaurant } from '@/lib/restaurant';
+import { restaurantFromRequest } from '@/lib/restaurant';
 import { createOrder, listOrdersForViewer, getOrderByToken } from '@/lib/orders';
 import { orderSchema } from '@/lib/validation';
 import { newToken } from '@/lib/auth';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 /** Order history for this browser, plus a single order when ?token= is given. */
 export const GET = route(async (req) => {
-  const restaurant = await getCurrentRestaurant();
+  const restaurant = await restaurantFromRequest(req);
   const token = new URL(req.url).searchParams.get('token');
   if (token) {
     const order = await getOrderByToken(restaurant.id, token);
@@ -35,7 +35,7 @@ export const POST = route(async (req) => {
   // Guests on the restaurant's own wifi share one address, so the per-device
   // bucket does the real work and the IP bucket is only a flood backstop.
   rateLimit(`order:ip:${clientIp(req)}`, 120, 10 * 60_000);
-  const restaurant = await getCurrentRestaurant();
+  const restaurant = await restaurantFromRequest(req);
   if (!restaurant.accepts_orders) {
     throw new HttpError(503, 'Online ordering is paused right now. Please message us to order.', 'ordering_paused');
   }
@@ -68,7 +68,7 @@ export const POST = route(async (req) => {
     tableLabel = table.label;
   }
 
-  const identity = await ensureCustomerIdentity();
+  const identity = await ensureCustomerIdentity(restaurant.id);
   rateLimit(`order:guest:${identity.customerId ?? identity.guestToken}`, 12, 10 * 60_000);
 
   const order = await createOrder({

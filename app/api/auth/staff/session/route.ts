@@ -1,15 +1,15 @@
 import { getStaffSession, getCustomerSession, getGuestToken } from '@/lib/auth';
 import { ok, route } from '@/lib/api';
-import { getCurrentRestaurant } from '@/lib/restaurant';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = route(async () => {
-  const restaurant = await getCurrentRestaurant();
   const staff = await getStaffSession();
   if (staff) {
-    return ok({ kind: 'staff', staff: { id: staff.staffUserId, name: staff.name, email: staff.email, role: staff.role }, restaurantId: restaurant.id });
+    // The staff member's own restaurant, not the deployment default: a waiter
+    // at one restaurant must never be handed another restaurant's id.
+    return ok({ kind: 'staff', staff: { id: staff.staffUserId, name: staff.name, email: staff.email, role: staff.role }, restaurantId: staff.restaurantId });
   }
   const customer = await getCustomerSession();
   if (customer) {

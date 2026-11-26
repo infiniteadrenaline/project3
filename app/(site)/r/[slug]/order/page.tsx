@@ -12,14 +12,16 @@ export const metadata: Metadata = { title: 'Your order' };
 type Channel = 'dine_in' | 'advance' | 'takeaway';
 
 export default async function OrderPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ slug: string }>;
   searchParams: Promise<{ channel?: string }>;
 }) {
-  const params = await searchParams;
-  const { restaurant, hours } = await getSiteContext();
+  const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const { restaurant, hours } = await getSiteContext(slug);
   const channel: Channel =
-    params.channel === 'dine_in' || params.channel === 'takeaway' ? (params.channel as Channel) : 'advance';
+    search.channel === 'dine_in' || search.channel === 'takeaway' ? (search.channel as Channel) : 'advance';
 
   const tables = await query<{ id: string; label: string; zone: string | null }>(
     'select id, label, zone from tables where restaurant_id = $1 and is_active order by label',
@@ -32,6 +34,7 @@ export default async function OrderPage({
     <ToastProvider>
       <CartProvider>
         <OrderPageClient
+          restaurantSlug={restaurant.slug}
           channel={channel}
           tables={tables}
           restaurantName={restaurant.name}

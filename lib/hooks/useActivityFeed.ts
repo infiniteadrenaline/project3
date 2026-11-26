@@ -13,6 +13,8 @@ export type ActivityEvent = {
 
 type Options = {
   scope: 'staff' | 'customer';
+  /** Required for customer scope so events come from the right restaurant. */
+  slug?: string;
   /** Only react to these channels; omit to react to everything. */
   channels?: string[];
   enabled?: boolean;
@@ -23,7 +25,7 @@ type Options = {
  * Polls the activity log cursor. Serverless-friendly (no long-lived sockets),
  * and pauses while the tab is hidden so idle dashboards stay cheap.
  */
-export function useActivityFeed({ scope, channels, enabled = true, intervalMs = 4000 }: Options) {
+export function useActivityFeed({ scope, slug, channels, enabled = true, intervalMs = 4000 }: Options) {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const cursor = useRef<string>('0');
   const initialized = useRef(false);
@@ -41,6 +43,7 @@ export function useActivityFeed({ scope, channels, enabled = true, intervalMs = 
       }
       try {
         const params = new URLSearchParams({ since: cursor.current, scope });
+        if (slug) params.set('slug', slug);
         const response = await fetch(`/api/events?${params}`, { cache: 'no-store' });
         if (!response.ok) return;
         const data = (await response.json()) as { events: ActivityEvent[]; cursor: string };
@@ -66,7 +69,7 @@ export function useActivityFeed({ scope, channels, enabled = true, intervalMs = 
       cancelled = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [enabled, intervalMs, scope, channelKey]);
+  }, [enabled, intervalMs, scope, channelKey, slug]);
 
   return events;
 }

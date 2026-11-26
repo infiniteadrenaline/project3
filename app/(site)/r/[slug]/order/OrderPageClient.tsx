@@ -7,7 +7,7 @@ import { useCart } from '@/components/customer/CartProvider';
 import { useToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, SegmentedControl, Select, Textarea } from '@/components/ui/Field';
-import { api, errorMessage } from '@/lib/client';
+import { api, errorMessage, guestApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { formatMoney } from '@/lib/money';
 import { rememberTable, useRememberedTable } from '@/components/customer/table-context';
@@ -19,6 +19,7 @@ type TableOption = { id: string; label: string; zone: string | null };
 type PlacedOrder = Pick<OrderRow, 'id' | 'reference' | 'access_token' | 'status' | 'channel' | 'subtotal_cents'>;
 
 export function OrderPageClient({
+  restaurantSlug,
   channel: initialChannel,
   tableToken,
   tableLabel,
@@ -27,6 +28,7 @@ export function OrderPageClient({
   openingTime,
   closingTime,
 }: {
+  restaurantSlug: string;
   channel: Channel;
   tableToken?: string;
   tableLabel?: string;
@@ -98,7 +100,7 @@ export function OrderPageClient({
 
     setSubmitting(true);
     try {
-      const order = await api<{ order: PlacedOrder }>('/api/orders', {
+      const order = await api<{ order: PlacedOrder }>(guestApi(restaurantSlug, '/api/orders'), {
         method: 'POST',
         body: {
           channel,

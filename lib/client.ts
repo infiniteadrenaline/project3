@@ -60,3 +60,21 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'Something went wrong. Please try again.';
 }
+
+/** Extracts the storefront base (`/r/<slug>`) from a pathname, or null. */
+export function storefrontBase(pathname: string | null): string | null {
+  const match = pathname?.match(/^\/r\/([^/]+)/);
+  return match ? `/r/${match[1]}` : null;
+}
+
+/**
+ * Builds a tenant-scoped public API URL. Guest-facing endpoints serve every
+ * restaurant from one route and pick the tenant from `?slug=`.
+ */
+export function guestApi(slug: string, path: string, params?: Record<string, string | undefined>): string {
+  const search = new URLSearchParams({ slug });
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined) search.set(key, value);
+  }
+  return `${path}${path.includes('?') ? '&' : '?'}${search.toString()}`;
+}
