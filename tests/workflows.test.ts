@@ -803,14 +803,134 @@ test('platform landing page renders without any restaurant dependency', async ()
   assert.match(html, /\/owner/);
 });
 
-test('the guest site still lives at /restaurant with its own branding', async () => {
-  const response = await fetch(`${BASE}/restaurant`, { redirect: 'manual' });
+test('each restaurant has its own storefront at /r/<slug>', async () => {
+  const response = await fetch(`${BASE}/r/osteria-lumina`, { redirect: 'manual' });
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /Osteria Lumina/, 'the guest site keeps the restaurant name');
-  // Internal navigation must point inside the new prefix, not at the platform root.
-  assert.match(html, /href="\/restaurant\/menu"/);
-  assert.doesNotMatch(html, /href="\/menu"/, 'no link may escape the /restaurant prefix');
+  // Every internal link must stay inside this restaurant's prefix.
+  assert.match(html, /href="\/r\/osteria-lumina\/menu"/);
+  assert.doesNotMatch(html, /href="\/menu"/, 'no link may escape the prefix');
+  assert.doesNotMatch(html, /href="\/r\/(?!osteria-lumina)[^"]+"/, 'no link may point at another restaurant');
+});
+
+test('a guest thread is readable only by the guest who started it', async () => {
+  const guestA = session();
+  const guestB = session();
+
+  const started = await guestA(`/api/conversations?slug=${SEEDED_SLUG}`, {
+    body: { guestName: 'Ada Test', body: 'Do you have a table for two in 30 minutes?' },
+  });
+  assert.equal(started.status, 201, JSON.stringify(started.data));
+  const conversationId = started.data.conversationId;
+
+  // The author keeps access.
+  const own = await guestA(`/api/conversations?slug=${SEEDED_SLUG}`);
+  assert.equal(own.status, 200);
+  assert.ok(
+    own.data.conversations.some((conversation: { id: string }) => conversation.id === conversationId),
+    'the thread appears in the author’s list',
+  );
+  const messages = await guestA(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  assert.equal(messages.status, 200);
+
+  // Give guest B a legitimate session at this same restaurant, so the refusal
+  // below is about ownership rather than "not signed in".
+  const bThread = await guestB(`/api/conversations?slug=${SEEDED_SLUG}`, {
+    body: { guestName: 'Grace Test', body: 'Is the kitchen open late?' },
+  });
+  assert.equal(bThread.status, 201, JSON.stringify(bThread.data));
+
+  // A different guest at the same restaurant must not see it.
+  const other = await guestB(`/api/conversations?slug=${SEEDED_SLUG}`);
+  assert.equal(other.status, 200);
+  assert.ok(
+    !other.data.conversations.some((conversation: { id: string }) => conversation.id === conversationId),
+    'another guest’s thread stays out of the list',
+  );
+  const peek = await guestB(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  assert.equal(peek.status, 403, 'reading the id directly is refused too');
+
+  const inject = await guestB(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`, {
+    body: { body: 'injected' },
+  });
+  assert.equal(inject.status, 403, 'writing into it is refused as well');
+
+  // Anonymous callers get nothing at all.
+  const anonymous = await fetch(`${BASE}/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  assert.equal(anonymous.status, 401);
+
+  // The thread is untouched by the attempts.
+  const after = await guestA(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  assert.deepEqual(
+    after.data.messages.map((message: { body: string }) => message.body),
+    ['Do you have a table for two in 30 minutes?'],
+  );
+});
+
+test('the same conversation id is invisible through another restaurant', async () => {
+  const guest = session();
+  const started = await guest(`/api/conversations?slug=${SEEDED_SLUG}`, {
+    body: { guestName: 'Ada Test', body: 'Table for two?' },
+  });
+  assert.equal(started.status, 201, JSON.stringify(started.data));
+
+  // Same guest cookie, but the request claims to be a different restaurant.
+  // Tenant scoping is applied before ownership, so this is a miss, not a leak.
+  const foreign = await guest(
+    `/api/conversations/${started.data.conversationId}/messages?slug=some-other-restaurant`,
+  );
+  assert.equal(foreign.status, 404, 'the conversation does not exist in that restaurant');
+});
+
+test('a provisioned restaurant gets its own public storefront and API', async () => {
+  const owner = session();
+  const email = `pub-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Public Owner', email, password, confirmPassword: password },
+  });
+  const slug = `public-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Public Kitchen', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // The storefront is the point of the application, so a new restaurant must be
+  // reachable and show its own identity rather than the seeded one.
+  const page = await fetch(`${BASE}/r/${slug}`, { redirect: 'manual' });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Public Kitchen/);
+  assert.doesNotMatch(html, /Osteria Lumina/, 'the seeded restaurant must not leak in');
+  assert.match(html, new RegExp(`href="/r/${slug}/menu"`));
+
+  // The public API is tenant-scoped too: a new restaurant reads an empty menu,
+  // not the seeded 26 dishes.
+  const menu = await fetch(`${BASE}/api/menu?slug=${slug}`);
+  assert.equal(menu.status, 200);
+  const body = (await menu.json()) as { categories: { items: unknown[] }[] };
+  assert.deepEqual(body.categories.flatMap((category) => category.items), []);
+
+  const details = await fetch(`${BASE}/api/restaurant?slug=${slug}`);
+  assert.equal(details.status, 200);
+  assert.equal(((await details.json()) as { restaurant: { slug: string } }).restaurant.slug, slug);
+
+  // An unknown tenant is a plain 404 and never falls back to the seeded one.
+  const missing = await fetch(`${BASE}/api/menu?slug=${slug}-nope`);
+  assert.equal(missing.status, 404);
+});
+
+test('an unknown restaurant slug is a 404, not another restaurant', async () => {
+  const response = await fetch(`${BASE}/r/no-such-restaurant`, { redirect: 'manual' });
+  assert.equal(response.status, 404);
+});
+
+test('the legacy /restaurant path still reaches the default storefront', async () => {
+  // Printed table QR codes and bookmarks predate per-restaurant URLs.
+  const response = await fetch(`${BASE}/restaurant`, { redirect: 'manual' });
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get('location'), '/r/osteria-lumina');
 });
 
 test('owner registration works before any restaurant exists', async () => {

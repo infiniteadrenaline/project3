@@ -10,12 +10,13 @@ export const metadata: Metadata = {
   description: 'Ask about tables, dishes, or an existing booking. A real person replies.',
 };
 
-export default async function ChatPage() {
-  const { restaurant, now } = await getSiteContext();
+export default async function ChatPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const { restaurant, now } = await getSiteContext(slug);
 
   return (
     <ToastProvider>
-      <CustomerChat restaurantName={restaurant.name} />
+      <CustomerChat restaurantSlug={restaurant.slug} restaurantName={restaurant.name} />
       <div className="container-page max-w-2xl pb-12">
         <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
           {restaurant.phone ? (

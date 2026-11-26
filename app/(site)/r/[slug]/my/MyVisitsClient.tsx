@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage } from '@/lib/client';
+import { api, errorMessage, guestApi } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { StatusBadge, channelLabel } from '@/components/ui/StatusBadge';
 import { clsx } from '@/lib/clsx';
@@ -44,7 +44,13 @@ type Reservation = {
 
 const ORDER_STEPS = ['submitted', 'accepted', 'preparing', 'ready', 'completed'] as const;
 
-export function MyVisitsClient({ initialOrderToken }: { initialOrderToken?: string }) {
+export function MyVisitsClient({
+  restaurantSlug,
+  initialOrderToken,
+}: {
+  restaurantSlug: string;
+  initialOrderToken?: string;
+}) {
   const toast = useToast();
   const [tab, setTab] = useState<'orders' | 'reservations'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
@@ -52,16 +58,23 @@ export function MyVisitsClient({ initialOrderToken }: { initialOrderToken?: stri
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const events = useActivityFeed({ scope: 'customer', channels: ['orders', 'reservations'], intervalMs: 5000 });
+  const events = useActivityFeed({
+    scope: 'customer',
+    slug: restaurantSlug,
+    channels: ['orders', 'reservations'],
+    intervalMs: 5000,
+  });
 
   const load = useCallback(async () => {
     const [orderData, reservationData] = await Promise.all([
-      api<{ orders: Order[] }>('/api/orders'),
-      api<{ reservations: Reservation[] }>('/api/reservations'),
+      api<{ orders: Order[] }>(guestApi(restaurantSlug, '/api/orders')),
+      api<{ reservations: Reservation[] }>(guestApi(restaurantSlug, '/api/reservations')),
     ]);
     let all = orderData.orders;
     if (initialOrderToken && !all.some((order) => order.id === initialOrderToken)) {
-      const single = await api<{ order: Order }>(`/api/orders?token=${initialOrderToken}`).catch(() => null);
+      const single = await api<{ order: Order }>(
+        guestApi(restaurantSlug, '/api/orders', { token: initialOrderToken }),
+      ).catch(() => null);
       if (single) all = [single.order, ...all];
     }
     setOrders(all);
@@ -84,7 +97,7 @@ export function MyVisitsClient({ initialOrderToken }: { initialOrderToken?: stri
   const cancelReservation = async (id: string) => {
     setBusy(id);
     try {
-      await api(`/api/reservations?id=${id}`, { method: 'PATCH', body: { action: 'cancel' } });
+      await api(guestApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
       toast.push('Reservation cancelled', 'info');
       await load();
     } catch (error) {

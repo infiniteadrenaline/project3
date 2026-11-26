@@ -48,7 +48,21 @@ export async function getRestaurantById(id: string): Promise<Restaurant | null> 
   return queryOne<Restaurant>('select * from restaurants where id = $1', [id]);
 }
 
-/** The restaurant served by this deployment. */
+/**
+ * Resolves a restaurant from a public URL segment. Unknown slugs are a plain
+ * 404: one restaurant must never disclose that another one exists.
+ */
+export async function resolveRestaurant(slug: string): Promise<Restaurant> {
+  const restaurant = await getRestaurantBySlug(slug);
+  if (!restaurant) throw new HttpError(404, 'That restaurant is not here.', 'not_found');
+  return restaurant;
+}
+
+/**
+ * The restaurant served by this deployment's bare `/restaurant` entry point.
+ * Multi-tenant pages resolve by slug instead; this only backs the default
+ * redirect and the legacy paths that predate per-restaurant URLs.
+ */
 export async function getCurrentRestaurant(): Promise<Restaurant> {
   const restaurant = await getRestaurantBySlug(env.restaurantSlug);
   if (!restaurant) {
@@ -59,6 +73,19 @@ export async function getCurrentRestaurant(): Promise<Restaurant> {
     );
   }
   return restaurant;
+}
+
+/**
+ * Resolves which restaurant a public (guest-facing) request is about.
+ *
+ * The slug travels as a query parameter so the same API serves every tenant:
+ * `/api/menu?slug=trattoria-ferraro`. Omitting it keeps the old single-tenant
+ * behaviour by falling back to the deployment's default restaurant.
+ */
+export async function restaurantFromRequest(req: Request): Promise<Restaurant> {
+  const slug = new URL(req.url).searchParams.get('slug');
+  if (slug) return resolveRestaurant(slug);
+  return getCurrentRestaurant();
 }
 
 export async function getOpeningHours(restaurantId: string): Promise<OpeningHour[]> {

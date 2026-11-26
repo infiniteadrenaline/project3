@@ -12,8 +12,9 @@ export const metadata: Metadata = {
   description: 'Handmade pasta, wood-fired pizza, and small plates. View the full menu.',
 };
 
-export default async function MenuPage() {
-  const { restaurant } = await getSiteContext();
+export default async function MenuPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const { restaurant } = await getSiteContext(slug);
   const categories = await getMenu(restaurant.id);
   const itemCount = categories.reduce((sum, category) => sum + category.items.length, 0);
 
@@ -33,7 +34,7 @@ export default async function MenuPage() {
 
         <div className="container-page pb-10">
           <MenuBrowser categories={categories} acceptsOrders={restaurant.acceptsOrders} />
-          <CartBar href="/restaurant/order" />
+          <CartBar href={`/r/${restaurant.slug}/order`} />
         </div>
       </CartProvider>
     </ToastProvider>

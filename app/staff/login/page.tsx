@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getStaffSession } from '@/lib/auth';
-import { getSiteContext } from '@/lib/site';
+import { getCurrentRestaurant } from '@/lib/restaurant';
 import { StaffLoginForm } from './StaffLoginForm';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,9 @@ export default async function StaffLoginPage() {
   const staff = await getStaffSession();
   if (staff) redirect('/staff');
 
-  const { restaurant } = await getSiteContext();
+  // Sign-in is not tenant-scoped (staff from any restaurant can use it), so the
+  // panel shows the deployment's default restaurant's branding.
+  const restaurant = await getCurrentRestaurant();
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">

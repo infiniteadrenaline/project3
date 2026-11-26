@@ -1,63 +1,28 @@
-import { notFound } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { queryOne } from '@/lib/db';
-import { getSiteContext } from '@/lib/site';
-import { OrderPageClient } from '../../order/OrderPageClient';
-import { CartProvider } from '@/components/customer/CartProvider';
-import { RememberTable } from '@/components/customer/RememberTable';
-import { ToastProvider } from '@/components/ui/Toast';
+import { getCurrentRestaurant } from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * QR entry point: /t/<token> is what a printed table code points at. It is the
- * same ordering application, just pre-set to that table.
+ * Legacy table QR entry point. Codes printed before the move to `/r/<slug>`
+ * encode `/restaurant/t/<token>`, and a card on a table cannot be reprinted
+ * on demand. `qr_token` is globally unique, so the token alone identifies the
+ * restaurant; an unknown token falls back to the default storefront.
  */
-export default async function TableEntryPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function LegacyTableEntry({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const { restaurant } = await getSiteContext();
 
-  const table = await queryOne<{ id: string; label: string; zone: string | null }>(
-    'select id, label, zone from tables where restaurant_id = $1 and qr_token = $2 and is_active',
-    [restaurant.id, token],
+  const table = await queryOne<{ slug: string }>(
+    `select r.slug
+       from tables t
+       join restaurants r on r.id = t.restaurant_id
+      where t.qr_token = $1 and t.is_active`,
+    [token],
   );
 
-  if (!table) notFound();
+  if (table) redirect(`/r/${table.slug}/t/${token}`);
 
-  return (
-    <ToastProvider>
-      <CartProvider>
-        <RememberTable token={token} label={table.label} />
-        <div className="container-page max-w-2xl pt-8 pb-4">
-          <div className="rounded-2xl bg-olive-100/70 p-4 ring-1 ring-olive-500/20">
-            <p className="text-[11px] font-semibold tracking-[0.22em] text-olive-700 uppercase">You are seated at</p>
-            <p className="mt-1 font-display text-2xl font-semibold text-ink-900">
-              Table {table.label}
-              {table.zone ? <span className="ml-2 text-sm font-normal text-ink-500">{table.zone}</span> : null}
-            </p>
-            <p className="mt-1.5 text-[13px] text-ink-700">
-              Order as much as you like — the kitchen sees it immediately.
-            </p>
-          </div>
-        </div>
-        <OrderPageClient
-          channel="dine_in"
-          tableToken={token}
-          tableLabel={table.label}
-          restaurantName={restaurant.name}
-          openingTime={null}
-          closingTime={null}
-        />
-      </CartProvider>
-    </ToastProvider>
-  );
-}
-
-export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  const { restaurant } = await getSiteContext();
-  const table = await queryOne<{ label: string }>(
-    'select label from tables where restaurant_id = $1 and qr_token = $2 and is_active',
-    [restaurant.id, token],
-  );
-  return { title: table ? `Order at table ${table.label}` : 'Order' };
+  const restaurant = await getCurrentRestaurant();
+  redirect(`/r/${restaurant.slug}`);
 }

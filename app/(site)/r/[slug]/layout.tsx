@@ -6,8 +6,9 @@ import { SiteHeader } from '@/components/customer/SiteHeader';
 import { BottomNav } from '@/components/customer/BottomNav';
 
 /** The guest site carries the restaurant's own branding, not the platform's. */
-export async function generateMetadata(): Promise<Metadata> {
-  const { restaurant } = await getSiteContext();
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const { restaurant } = await getSiteContext(slug);
   return {
     // `absolute` stops the platform's title template leaking into the guest site.
     title: {
@@ -19,14 +20,22 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const { restaurant, hours, now } = await getSiteContext();
+export default async function SiteLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const { restaurant, hours, now } = await getSiteContext(slug);
   const today = new Date().getDay();
   const orderedDays = [...Array(7)].map((_, index) => (today + index) % 7);
 
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader
+        slug={restaurant.slug}
         name={restaurant.name}
         logoText={restaurant.logoText}
         isOpen={now.open}
@@ -92,7 +101,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
                 </li>
               ) : null}
               <li>
-                <Link href="/restaurant/chat" className="hover:text-terracotta-600">
+                <Link href={`/r/${restaurant.slug}/chat`} className="hover:text-terracotta-600">
                   Message the restaurant
                 </Link>
               </li>
@@ -107,7 +116,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </div>
       </footer>
 
-      <BottomNav />
+      <BottomNav slug={restaurant.slug} />
     </div>
   );
 }

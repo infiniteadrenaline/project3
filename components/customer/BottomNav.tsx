@@ -6,19 +6,19 @@ import { clsx } from '@/lib/clsx';
 
 const ITEMS = [
   {
-    href: '/restaurant',
+    path: '',
     label: 'Home',
     icon: (
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5 12 3l9 7.5M5.5 9.5V21h13V9.5" />
     ),
   },
   {
-    href: '/restaurant/menu',
+    path: '/menu',
     label: 'Menu',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h10" />,
   },
   {
-    href: '/restaurant/chat',
+    path: '/chat',
     label: 'Chat',
     icon: (
       <path
@@ -29,19 +29,20 @@ const ITEMS = [
     ),
   },
   {
-    href: '/restaurant/reserve',
+    path: '/reserve',
     label: 'Reserve',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   },
   {
-    href: '/restaurant/my',
+    path: '/my',
     label: 'My visits',
     icon: <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0" />,
   },
 ];
 
-export function BottomNav() {
+export function BottomNav({ slug }: { slug: string }) {
   const pathname = usePathname();
+  const base = `/r/${slug}`;
   return (
     <nav
       aria-label="Primary"
@@ -49,11 +50,12 @@ export function BottomNav() {
     >
       <ul className="grid grid-cols-5">
         {ITEMS.map((item) => {
-          const active = item.href === '/restaurant' ? pathname === '/restaurant' : pathname.startsWith(item.href);
+          const href = `${base}${item.path}`;
+          const active = item.path === '' ? pathname === base : pathname.startsWith(href);
           return (
-            <li key={item.href}>
+            <li key={item.path}>
               <Link
-                href={item.href}
+                href={href}
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, errorMessage } from '@/lib/client';
+import { api, errorMessage, guestApi } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
@@ -32,7 +32,13 @@ const PROMPTS = [
   'Can we add a high chair?',
 ];
 
-export function CustomerChat({ restaurantName }: { restaurantName: string }) {
+export function CustomerChat({
+  restaurantSlug,
+  restaurantName,
+}: {
+  restaurantSlug: string;
+  restaurantName: string;
+}) {
   const toast = useToast();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -47,6 +53,7 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
 
   const events = useActivityFeed({
     scope: 'customer',
+    slug: restaurantSlug,
     channels: ['messages'],
     enabled: Boolean(conversation),
     intervalMs: 3000,
@@ -54,7 +61,7 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
 
   const loadConversation = useCallback(async () => {
     const list = await api<{ conversations: Conversation[]; customer: { name: string; email: string } | null }>(
-      '/api/conversations',
+      guestApi(restaurantSlug, '/api/conversations'),
     );
     if (list.customer) {
       setName((current) => current || list.customer!.name);
@@ -63,7 +70,7 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
     const latest = list.conversations[0] ?? null;
     setConversation(latest);
     if (latest) {
-      const detail = await api<{ messages: Message[] }>(`/api/conversations/${latest.id}/messages`);
+      const detail = await api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${latest.id}/messages`));
       setMessages(detail.messages);
     } else {
       setMessages([]);
@@ -81,7 +88,7 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
     if (!events.length || !conversation) return;
     const mine = events.some((event) => event.entity_id === conversation.id);
     if (!mine) return;
-    api<{ messages: Message[] }>(`/api/conversations/${conversation.id}/messages`)
+    api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`))
       .then((data) => setMessages(data.messages))
       .catch(() => undefined);
   }, [events, conversation]);
@@ -98,7 +105,7 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
     if (!draft.trim()) return setFailure('Write your question first.');
     setSending(true);
     try {
-      await api<{ conversationId: string }>('/api/conversations', {
+      await api<{ conversationId: string }>(guestApi(restaurantSlug, '/api/conversations'), {
         method: 'POST',
         body: {
           guestName: name.trim(),
@@ -144,8 +151,8 @@ export function CustomerChat({ restaurantName }: { restaurantName: string }) {
     setMessages((current) => [...current, optimistic]);
     setSending(true);
     try {
-      await api(`/api/conversations/${conversation.id}/messages`, { method: 'POST', body: { body: text } });
-      const detail = await api<{ messages: Message[] }>(`/api/conversations/${conversation.id}/messages`);
+      await api(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`), { method: 'POST', body: { body: text } });
+      const detail = await api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`));
       setMessages(detail.messages);
     } catch (error) {
       setMessages((current) => current.filter((message) => message.id !== optimistic.id));

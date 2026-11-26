@@ -6,46 +6,47 @@ import { useState } from 'react';
 import { clsx } from '@/lib/clsx';
 
 const LINKS = [
-  { href: '/restaurant/menu', label: 'Menu' },
-  { href: '/restaurant/reserve', label: 'Reserve' },
-  { href: '/restaurant/order', label: 'Order' },
-  { href: '/restaurant/chat', label: 'Chat' },
-  { href: '/restaurant/my', label: 'My visits' },
+  { path: '/menu', label: 'Menu' },
+  { path: '/reserve', label: 'Reserve' },
+  { path: '/order', label: 'Order' },
+  { path: '/chat', label: 'Chat' },
+  { path: '/my', label: 'My visits' },
 ];
 
 export function SiteHeader({
+  slug,
   name,
   logoText,
   isOpen,
   statusLabel,
 }: {
+  slug: string;
   name: string;
   logoText: string | null;
   isOpen: boolean;
   statusLabel: string;
 }) {
   const pathname = usePathname();
+  const base = `/r/${slug}`;
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 border-b border-cream-200/80 bg-cream-50/90 backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link href="/restaurant" className="group flex items-baseline gap-2">
+        <Link href={base} className="group flex items-baseline gap-2">
           <span className="font-display text-[19px] font-semibold tracking-tight text-ink-900">
             {logoText ?? name}
-          </span>
-          <span className="hidden text-[11px] font-medium tracking-[0.18em] text-ink-500 uppercase sm:inline">
-            Osteria
           </span>
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Sections">
           {LINKS.map((link) => {
-            const active = pathname.startsWith(link.href);
+            const href = `${base}${link.path}`;
+            const active = pathname.startsWith(href);
             return (
               <Link
-                key={link.href}
-                href={link.href}
+                key={href}
+                href={href}
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -72,7 +73,7 @@ export function SiteHeader({
           </span>
 
           <Link
-            href="/restaurant/chat"
+            href={`${base}/chat`}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-terracotta-500 px-3.5 text-[13px] font-medium text-white shadow-sm transition-colors hover:bg-terracotta-600"
           >
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden>
@@ -100,8 +101,8 @@ export function SiteHeader({
           <nav className="container-page grid gap-0.5 py-2" aria-label="Sections">
             {LINKS.map((link) => (
               <Link
-                key={link.href}
-                href={link.href}
+                key={link.path}
+                href={`${base}${link.path}`}
                 onClick={() => setMenuOpen(false)}
                 className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-cream-200/70"
               >
