@@ -7,13 +7,21 @@ There are three audiences, each with its own front door:
 
 | Audience | Where | What they do |
 | --- | --- | --- |
-| Guests | `/r/<slug>` | Browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
+| Guests | `/restaurant` → `/r/<slug>` | `/restaurant` is the directory: it lists every restaurant in the database and links each to its own storefront. From there, browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
 | Staff | `/staff` (sign in at `/staff/login`) | One operations view: an inbox, a reservation queue, an order board, and a kitchen display. |
 | Owners | `/owner` | Register, create a restaurant, and manage menus, staff, tables, hours and settings. |
 
 `/` is the platform landing page. It renders on a completely empty database —
 before any restaurant exists — and is the only page that assumes nothing about
 tenant data.
+
+`/restaurant` is the customer entry point and reads the `restaurants` table, so
+nothing about it is hardcoded: create a restaurant through `/owner/new` and it
+appears there immediately. With no rows it renders an empty state pointing at
+owner registration rather than a broken page. Hours on each card are evaluated in
+that restaurant's own timezone, and the whole list is two queries — one for
+restaurants, one for their hours — so the directory does not become N+1 as
+tenants are added.
 
 ## Stack and why
 
@@ -78,7 +86,10 @@ Session cookies are `httpOnly`, `sameSite=lax`, and `secure` in production.
 
 ```
 app/
-  (site)/            customer site: home, menu, order, chat, reserve, my visits, t/[token]
+  (site)/restaurant/ customer entry point: directory of every restaurant, plus the
+                     legacy table QR catch-all that forwards to /r/<slug>
+  (site)/r/[slug]/   one storefront per restaurant: home, menu, order, chat, reserve,
+                     my visits, t/[token]
   staff/(app)/       authenticated operations: overview, messages, orders, kitchen, reservations
   staff/login/       staff sign-in
   manager/           manager-only: menu, team, tables, hours, restaurant settings

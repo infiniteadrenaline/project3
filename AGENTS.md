@@ -31,9 +31,17 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   `?slug=` and falls back to `RESTAURANT_SLUG` for links without one.
   Client components must go through `guestApi(slug, path)` from `lib/client.ts`
   so the tenant travels with every request.
-- **`/restaurant/*` is a compatibility shim, not the site.** It redirects to the
-  default restaurant so printed QR codes and old bookmarks keep working; new
-  links must use `/r/<slug>`.
+- **`/restaurant` is the customer directory**, not a storefront. It lists every
+  row in `restaurants` via `listPublicRestaurants()` in `lib/restaurant.ts` and
+  links each to `/r/<slug>`; there is no hardcoded name and no publish flag, so
+  a newly created restaurant appears immediately. Keep it to two queries
+  (restaurants, then all their hours) — a per-restaurant lookup makes the one
+  page that grows with tenants into N+1. With zero rows it must render the empty
+  state, not a crash.
+- **`/restaurant/t/[token]` is the compatibility shim**, and the only redirecting
+  route left. Printed QR codes and old bookmarks still land there; it looks the
+  token up across tenants and forwards to `/r/<slug>/t/<token>`. New links must
+  use `/r/<slug>`.
 - **Staff sign-in resolves the restaurant from the account**, not from the
   deployment, because `staff_users.email` is unique per restaurant. Two
   restaurants sharing an email is a 409, never a silent pick.

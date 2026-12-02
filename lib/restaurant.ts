@@ -134,3 +134,65 @@ export async function describeTodayFor(restaurant: Restaurant): Promise<{ open: 
   const hours = await getOpeningHours(restaurant.id);
   return describeToday(hours, minutesInZone(restaurant.timezone));
 }
+
+export type DirectoryEntry = {
+  slug: string;
+  name: string;
+  tagline: string | null;
+  cuisine: string | null;
+  city: string | null;
+  heroImageUrl: string | null;
+  accentColor: string;
+  /** Today's hours in this restaurant's own zone, not the server's. */
+  today: { open: boolean; label: string };
+};
+
+/**
+ * Every restaurant that can be visited, for the customer-facing directory.
+ *
+ * Deliberately unfiltered: there is no "published" flag, and inventing one would
+ * hide restaurants that staff have already configured and are serving guests
+ * today. Ordering is by name so the list is stable between requests.
+ *
+ * Hours are fetched for every restaurant in one query and grouped in memory.
+ * Asking per restaurant would make the directory N+1, which is the one page
+ * guaranteed to grow with the number of tenants.
+ */
+export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
+  const restaurants = await query<Restaurant>(
+    `select * from restaurants
+      order by lower(name), slug`,
+  );
+  if (restaurants.length === 0) return [];
+
+  const hours = await query<OpeningHour & { restaurant_id: string }>(
+    `select restaurant_id, weekday,
+            to_char(opens_at, 'HH24:MI') as opens_at,
+            to_char(closes_at, 'HH24:MI') as closes_at,
+            is_closed, note
+       from opening_hours
+      where restaurant_id = any($1::uuid[])`,
+    [restaurants.map((restaurant) => restaurant.id)],
+  );
+
+  const byRestaurant = new Map<string, OpeningHour[]>();
+  for (const row of hours) {
+    const list = byRestaurant.get(row.restaurant_id) ?? [];
+    list.push(row);
+    byRestaurant.set(row.restaurant_id, list);
+  }
+
+  return restaurants.map((restaurant) => ({
+    slug: restaurant.slug,
+    name: restaurant.name,
+    tagline: restaurant.tagline,
+    cuisine: restaurant.cuisine,
+    city: restaurant.city,
+    heroImageUrl: restaurant.hero_image_url,
+    accentColor: restaurant.accent_color,
+    today: describeToday(
+      byRestaurant.get(restaurant.id) ?? [],
+      minutesInZone(restaurant.timezone),
+    ),
+  }));
+}
