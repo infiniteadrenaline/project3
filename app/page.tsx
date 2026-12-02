@@ -14,8 +14,9 @@ export const metadata: Metadata = {
  * Platform entry point: three identities, three doors.
  *
  * This page must render on a completely empty database — before any restaurant
- * exists — so it deliberately reads no restaurant data. The customer site lives
- * at /restaurant and resolves its own restaurant; this page only links to it.
+ * exists — so it deliberately reads no restaurant data. `/restaurant` is the
+ * guest directory, which lists whatever restaurants the database holds; this
+ * page only links to it, so the landing page never grows a tenant dependency.
  */
 export default async function PlatformLandingPage() {
   const [owner, staff] = await Promise.all([getOwnerSession(), getStaffSession()]);
@@ -39,7 +40,7 @@ export default async function PlatformLandingPage() {
               href="/restaurant"
               className="rounded-lg bg-ink-900 px-3.5 py-2 text-cream-50 hover:bg-ink-700"
             >
-              Visit the restaurant
+              Visit a restaurant
             </Link>
           </nav>
         </div>
@@ -63,7 +64,7 @@ export default async function PlatformLandingPage() {
               href="/restaurant"
               className="inline-flex h-12 items-center rounded-xl bg-terracotta-500 px-6 text-[15px] font-medium text-white shadow-sm transition hover:bg-terracotta-600"
             >
-              Browse the restaurant
+              Browse restaurants
             </Link>
             <Link
               href={owner ? '/owner' : '/owner/register'}
@@ -91,7 +92,7 @@ export default async function PlatformLandingPage() {
                 title: 'For guests',
                 body: 'Browse the menu without an account, message the restaurant directly, request a table and order before arriving or from the table.',
                 href: '/restaurant',
-                cta: 'Open the guest site',
+                cta: 'Choose a restaurant',
               },
               {
                 title: 'For the floor',
@@ -145,7 +146,7 @@ export default async function PlatformLandingPage() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-8 text-[12.5px] text-ink-500">
           <span>Restaurant platform</span>
           <Link href="/restaurant" className="hover:text-terracotta-600">
-            Guest site
+            Restaurants
           </Link>
           <Link href="/staff/login" className="hover:text-terracotta-600">
             Staff sign in

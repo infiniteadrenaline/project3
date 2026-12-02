@@ -926,11 +926,93 @@ test('an unknown restaurant slug is a 404, not another restaurant', async () => 
   assert.equal(response.status, 404);
 });
 
-test('the legacy /restaurant path still reaches the default storefront', async () => {
-  // Printed table QR codes and bookmarks predate per-restaurant URLs.
-  const response = await fetch(`${BASE}/restaurant`, { redirect: 'manual' });
+test('the /restaurant directory lists every restaurant from the database', async () => {
+  // The directory is the customer entry point: it must reflect the restaurants
+  // table, not a hardcoded name, and every card must link to that tenant.
+  const response = await fetch(`${BASE}/restaurant`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+
+  const seeded = await fetch(`${BASE}/api/restaurant?slug=${SEEDED_SLUG}`).then((r) => r.json());
+  assert.ok(html.includes(seeded.restaurant.name), 'the seeded restaurant is listed');
+  assert.ok(html.includes(`href="/r/${SEEDED_SLUG}"`), 'and links to its own storefront');
+
+  // Every restaurant link must be a real slug page, never the legacy prefix.
+  const links = [...html.matchAll(/href="(\/r\/[^"]+)"/g)].map((match) => match[1]);
+  assert.ok(links.length > 0, 'the directory renders at least one restaurant link');
+  assert.ok(
+    links.every((href) => /^\/r\/[a-z0-9-]+(\/|$)/.test(href)),
+    `every link is a slug route, got ${links.join(', ')}`,
+  );
+});
+
+test('the legacy table QR path still forwards to the slug storefront', async () => {
+  // Codes printed before per-restaurant URLs encode /restaurant/t/<token>.
+  // Assert, never skip: a silently skipped test here would let the printed
+  // cards rot while the suite stayed green.
+  const [table] = await sqlRows(
+    `select t.qr_token from tables t
+       join restaurants r on r.id = t.restaurant_id
+      where r.slug = $1 and t.is_active and t.qr_token is not null
+      limit 1`,
+    [SEEDED_SLUG],
+  );
+  assert.ok(table?.qr_token, `the seeded restaurant ${SEEDED_SLUG} needs an active table with a QR token`);
+
+  const response = await fetch(`${BASE}/restaurant/t/${table.qr_token}`, { redirect: 'manual' });
   assert.equal(response.status, 307);
-  assert.equal(response.headers.get('location'), '/r/osteria-lumina');
+  assert.equal(response.headers.get('location'), `/r/${SEEDED_SLUG}/t/${table.qr_token}`);
+
+  // An unknown token must land on a storefront, not a 500 or the platform page.
+  const unknown = await fetch(`${BASE}/restaurant/t/not-a-real-token`, { redirect: 'manual' });
+  assert.equal(unknown.status, 307);
+  assert.match(unknown.headers.get('location') ?? '', /^\/r\/[a-z0-9-]+$/);
+});
+
+test('two restaurants created by owners both appear in the directory', async () => {
+  // End to end through the real channel: owner registration -> provisioning ->
+  // the public directory. Nothing is seeded; both restaurants are created here.
+  const created: { slug: string; name: string }[] = [];
+
+  for (const index of [1, 2]) {
+    const owner = session();
+    const email = `dir-${stamp}-${index}@example.com`;
+    const registered = await owner('/api/auth/owner/register', {
+      body: { name: `Owner ${index}`, email, password: 'OwnerPass123', confirmPassword: 'OwnerPass123' },
+    });
+    assert.equal(registered.status, 201, JSON.stringify(registered.data));
+
+    const slug = `directory-${index}-${stamp}`;
+    const name = `Directory Test ${index}`;
+    const restaurant = await owner('/api/owner/restaurants', {
+      body: { name, slug, city: 'Portland', timezone: 'America/Los_Angeles' },
+    });
+    assert.equal(restaurant.status, 201, JSON.stringify(restaurant.data));
+    created.push({ slug, name });
+  }
+
+  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
+
+  for (const restaurant of created) {
+    assert.ok(html.includes(`href="/r/${restaurant.slug}"`), `${restaurant.slug} is linked`);
+    assert.ok(html.includes(restaurant.name), `${restaurant.name} is listed by name`);
+
+    // The link actually works and serves that restaurant, not another one.
+    const storefront = await fetch(`${BASE}/r/${restaurant.slug}`);
+    assert.equal(storefront.status, 200, `${restaurant.slug} renders its own storefront`);
+    const storefrontHtml = await storefront.text();
+    assert.ok(storefrontHtml.includes(restaurant.name));
+    assert.ok(
+      !storefrontHtml.includes(`href="/r/${SEEDED_SLUG}"`),
+      `${restaurant.slug} does not link into another tenant`,
+    );
+  }
+
+  // Both are distinct tenants: the directory shows each exactly once.
+  for (const restaurant of created) {
+    const occurrences = html.split(`href="/r/${restaurant.slug}"`).length - 1;
+    assert.equal(occurrences, 1, `${restaurant.slug} appears once, not duplicated`);
+  }
 });
 
 test('owner registration works before any restaurant exists', async () => {
