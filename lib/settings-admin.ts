@@ -5,6 +5,7 @@ import { audit, type AuditActor } from '@/lib/menu-admin';
 import { emitEvent } from '@/lib/events';
 import { imageUrlSchema } from '@/lib/image-hosts';
 import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
+import { FONT_KEYS, SECTION_KEYS } from '@/lib/theme';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #c2410c.');
 
@@ -31,6 +32,31 @@ export const settingsSchema = z.object({
   timezone: z.string().trim().min(1).max(64).refine(isValidTimeZone, 'Use a valid IANA timezone, e.g. America/Los_Angeles.').optional(),
   acceptsOrders: z.boolean().optional(),
   orderLeadMinutes: z.coerce.number().int().min(0).max(1440).optional(),
+
+  // Website customization. Every enum here mirrors a CHECK constraint in
+  // migration 007 and a list in lib/theme.ts; the renderer only ever receives a
+  // value one of those three has already accepted.
+  logoUrl: imageUrlSchema.optional(),
+  taglineVisible: z.boolean().optional(),
+  primaryColor: hexColor.optional(),
+  backgroundColor: hexColor.optional(),
+  buttonColor: hexColor.optional(),
+  headingFont: z.enum(FONT_KEYS as [string, ...string[]]).optional(),
+  bodyFont: z.enum(FONT_KEYS as [string, ...string[]]).optional(),
+  homeLayout: z.enum(['classic', 'split', 'minimal']).optional(),
+  heroStyle: z.enum(['image_overlay', 'solid', 'split', 'banner']).optional(),
+  heroHeadline: z.string().trim().max(120).optional(),
+  heroSubheadline: z.string().trim().max(240).optional(),
+  menuLayout: z.enum(['list', 'grid', 'compact']).optional(),
+  menuColumns: z.coerce.number().int().min(1).max(3).optional(),
+  sections: z
+    .object(
+      Object.fromEntries(
+        SECTION_KEYS.map((key) => [key, z.boolean()]),
+      ) as Record<(typeof SECTION_KEYS)[number], z.ZodBoolean>,
+    )
+    .partial()
+    .optional(),
 });
 
 /**
@@ -45,6 +71,8 @@ const SETTINGS_COLUMNS: Array<{
   key: keyof z.infer<typeof settingsSchema>;
   column: string;
   blankToNull?: boolean;
+  /** Stored as jsonb rather than a scalar column type. */
+  json?: boolean;
 }> = [
   { key: 'name', column: 'name' },
   { key: 'tagline', blankToNull: true, column: 'tagline' },
@@ -68,6 +96,20 @@ const SETTINGS_COLUMNS: Array<{
   { key: 'timezone', column: 'timezone' },
   { key: 'acceptsOrders', column: 'accepts_orders' },
   { key: 'orderLeadMinutes', column: 'order_lead_minutes' },
+  { key: 'logoUrl', column: 'logo_url', blankToNull: true },
+  { key: 'taglineVisible', column: 'tagline_visible' },
+  { key: 'primaryColor', column: 'primary_color' },
+  { key: 'backgroundColor', column: 'background_color' },
+  { key: 'buttonColor', column: 'button_color' },
+  { key: 'headingFont', column: 'heading_font' },
+  { key: 'bodyFont', column: 'body_font' },
+  { key: 'homeLayout', column: 'home_layout' },
+  { key: 'heroStyle', column: 'hero_style' },
+  { key: 'heroHeadline', column: 'hero_headline', blankToNull: true },
+  { key: 'heroSubheadline', column: 'hero_subheadline', blankToNull: true },
+  { key: 'menuLayout', column: 'menu_layout' },
+  { key: 'menuColumns', column: 'menu_columns' },
+  { key: 'sections', column: 'sections', json: true },
 ];
 
 export async function updateSettings(
@@ -81,11 +123,11 @@ export async function updateSettings(
   const assignments: string[] = [];
   const values: unknown[] = [restaurantId];
 
-  for (const { key, column, blankToNull } of SETTINGS_COLUMNS) {
+  for (const { key, column, blankToNull, json } of SETTINGS_COLUMNS) {
     const value = input[key];
     if (value === undefined) continue;
     assignments.push(`${column} = $${values.length + 1}`);
-    values.push(blankToNull && value === '' ? null : value);
+    values.push(blankToNull && value === '' ? null : json ? JSON.stringify(value) : value);
   }
 
   if (assignments.length === 0) throw new HttpError(422, 'No changes to save.', 'empty_update');

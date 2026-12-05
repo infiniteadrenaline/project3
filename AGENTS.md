@@ -85,6 +85,20 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   rows survive cleanup.
 - **Seed password.** Manager password defaults to `Lumina!2026` unless
   `SEED_MANAGER_PASSWORD` is set; the seed prints what it actually used.
+- **Website customization goes through `lib/theme.ts`.** The stored columns in
+  `restaurants` are never read directly by a page. `resolveTheme()` normalises
+  them into `ThemeSettings` and `themeStyle()` turns that into CSS variables.
+  The manager preview calls the same functions, so it cannot drift from the
+  live site. Add a new knob there, not inline in the page.
+- **Image URLs are two kinds.** `imageUrlSchema` in `lib/image-hosts.ts` accepts
+  either a relative `/api/assets/<uuid>/<kind>` path (our own uploads) or an
+  absolute https URL on an `IMAGE_HOSTS` allowlist. The relative form matters:
+  the settings form resubmits the stored value on the next save, so rejecting it
+  makes the whole form unsavable after an upload.
+- **Uploads are validated by magic bytes, not `Content-Type`.**
+  `detectImageType()` in `lib/assets.ts` is the gate; a file's declared type is
+  client-controlled. Assets live in Postgres as `bytea` because the deploy
+  target's filesystem is read-only and does not survive a deploy.
 
 ## Migrations
 

@@ -30,6 +30,7 @@ export const TEST_RESTAURANT_SLUGS = [
   'patch-%',
   'public-%',
   'directory-%',
+  'custom-%',
   'test-kitchen',
 ];
 
@@ -52,6 +53,7 @@ export const TEST_ACCOUNT_EMAILS = [
   'patch-%@example.com',
   'pub-%@example.com',
   'dir-%@example.com',
+  'custom-%@example.com',
 ];
 
 /**

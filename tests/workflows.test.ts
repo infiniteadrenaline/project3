@@ -81,6 +81,16 @@ async function sqlRows(sql: string, params: unknown[]): Promise<any[]> {
   }
 }
 
+/**
+ * The cookie header a `session()` would send.
+ *
+ * Multipart uploads cannot go through `session()`, which always sends JSON, so
+ * a test that posts a FormData needs the jar's cookies as a plain header.
+ */
+function cookieHeader(call: { __jar: Map<string, string> }): string {
+  return [...call.__jar].map(([key, value]) => `${key}=${value}`).join('; ');
+}
+
 async function staffSession(credentials: { email: string; password: string }) {
   const call = session();
   const result = await call('/api/auth/staff/login', { body: credentials });
@@ -1588,3 +1598,198 @@ test('owner actions are attributed to the owner, not to a null or a staff row', 
   assert.ok(rows[0].platform_account_id, 'attributed to a platform account');
   assert.equal(rows[0].email, email, 'and it is the owner who acted');
 });
+
+test('website customization reaches the public site and can be restored', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const theme = {
+    primaryColor: '#1e6f5c',
+    backgroundColor: '#0f1a17',
+    buttonColor: '#e8c468',
+    headingFont: 'georgia',
+    bodyFont: 'helvetica',
+    homeLayout: 'minimal',
+    heroStyle: 'solid',
+    heroHeadline: `Wood fire ${stamp}`,
+    heroSubheadline: 'Cooked over oak, every night.',
+    menuLayout: 'compact',
+    menuColumns: 1,
+    taglineVisible: false,
+    sections: { actions: true, featured: false, about: true, hours: false, dineIn: true },
+  };
+
+  const update = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: theme });
+  assert.equal(update.status, 200, JSON.stringify(update.data));
+
+  // 1. The public API reports the theme, resolved the same way the page renders.
+  const api = await session()('/api/restaurant');
+  const resolved = api.data.restaurant.theme;
+  assert.equal(resolved.primaryColor, '#1e6f5c');
+  assert.equal(resolved.backgroundColor, '#0f1a17');
+  assert.equal(resolved.buttonColor, '#e8c468');
+  assert.equal(resolved.homeLayout, 'minimal');
+  assert.equal(resolved.heroStyle, 'solid');
+  assert.equal(resolved.heroHeadline, `Wood fire ${stamp}`);
+  assert.equal(resolved.menuLayout, 'compact');
+  assert.equal(resolved.menuColumns, 1);
+  assert.equal(resolved.taglineVisible, false);
+  assert.equal(resolved.sections.featured, false, 'a hidden section stays hidden');
+  assert.equal(resolved.sections.hours, false);
+
+  // 2. The rendered homepage carries the colours as CSS variables, so the
+  //    setting is not merely stored — the guest actually sees it.
+  const page = await fetch(`${BASE}/r/${SEEDED_SLUG}`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /--site-primary:#1e6f5c/, 'primary colour is applied to the page');
+  assert.match(html, /--site-bg:#0f1a17/, 'background colour is applied');
+  assert.match(html, /--site-scheme:dark/, 'a dark background is detected');
+  assert.ok(html.includes(`Wood fire ${stamp}`), 'the custom headline renders');
+  assert.ok(!html.includes('From the kitchen'), 'the featured section is hidden when switched off');
+  assert.ok(!html.includes('Closed today'), 'the hours section is hidden when switched off');
+
+  // 3. The menu page honours the chosen layout.
+  const menu = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu`);
+  assert.equal(menu.status, 200);
+  assert.match(await menu.text(), /--site-bg:#0f1a17/, 'the menu is themed too');
+
+  // Restore so the demo restaurant is not left repainted.
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: original.primary_color,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+      homeLayout: original.home_layout,
+      heroStyle: original.hero_style,
+      heroHeadline: original.hero_headline ?? '',
+      heroSubheadline: original.hero_subheadline ?? '',
+      menuLayout: original.menu_layout,
+      menuColumns: original.menu_columns,
+      taglineVisible: original.tagline_visible,
+      sections: original.sections,
+    },
+  });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('customization is validated on the server, not just in the form', async () => {
+  const manager = await staffSession(MANAGER);
+
+  // A colour that is really a CSS injection attempt must never be stored.
+  const badColor = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { primaryColor: 'red; background: url(//evil)' },
+  });
+  assert.equal(badColor.status, 422, 'non-hex colour is rejected');
+
+  const badLayout = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { homeLayout: 'hacked' },
+  });
+  assert.equal(badLayout.status, 422, 'unknown layout is rejected');
+
+  const badColumns = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { menuColumns: 9 },
+  });
+  assert.equal(badColumns.status, 422, 'out-of-range column count is rejected');
+
+  // And nothing was written by the rejected attempts.
+  const row = await sqlRows('select primary_color, home_layout from restaurants where slug = $1', [SEEDED_SLUG]);
+  assert.match(row[0].primary_color, /^#[0-9a-fA-F]{6}$/, 'stored colour is still a real hex value');
+  assert.ok(['classic', 'split', 'minimal'].includes(row[0].home_layout), 'stored layout is still valid');
+});
+
+test('customization cannot cross restaurants', async () => {
+  const owner = session();
+  const email = `custom-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Custom Owner', email, password, confirmPassword: password },
+  });
+  const slug = `custom-${stamp}`;
+  await owner('/api/owner/restaurants', { body: { name: 'Custom Bistro', slug, timezone: 'America/Los_Angeles' } });
+
+  // The new restaurant starts on the defaults, not on the seeded one's colours.
+  const fresh = await owner(`/api/manager/${slug}/restaurant`);
+  assert.equal(fresh.data.restaurant.primary_color, '#c2410c');
+  assert.equal(fresh.data.restaurant.home_layout, 'classic');
+
+  // Repainting this restaurant leaves the seeded one untouched.
+  const paint = await owner(`/api/manager/${slug}/restaurant`, {
+    method: 'PATCH',
+    body: { primaryColor: '#123456' },
+  });
+  assert.equal(paint.status, 200);
+
+  const seeded = await session()(`/api/restaurant`);
+  assert.notEqual(seeded.data.restaurant.theme.primaryColor, '#123456', 'one tenant cannot repaint another');
+});
+
+test('an uploaded image is served publicly and a disguised file is refused', async () => {
+  const manager = await staffSession(MANAGER);
+
+  // A real 1×1 PNG.
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const form = new FormData();
+  form.set('kind', 'logo');
+  form.set('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'logo.png');
+  const upload = await fetch(`${BASE}${MANAGER_BASE}/assets`, {
+    method: 'POST',
+    headers: { cookie: cookieHeader(manager) },
+    body: form,
+  });
+  const uploadBody = await upload.text();
+  assert.equal(upload.status, 201, uploadBody);
+  const asset = JSON.parse(uploadBody).asset;
+  assert.equal(asset.content_type, 'image/png');
+
+  // The image is on the public site, fetched by anyone.
+  const served = await fetch(`${BASE}/api/assets/${asset.restaurant_id}/logo`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/png');
+  assert.equal(served.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png, 'the bytes round-trip unchanged');
+
+  const site = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+  assert.ok(site.includes(`/api/assets/${asset.restaurant_id}/logo`), 'the logo appears in the header');
+
+  // The settings form resubmits the uploaded path on the next save. That path
+  // is relative and would fail an "absolute https URL" rule, which would make
+  // the whole form unsavable after an upload.
+  const resave = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { name: 'Osteria Lumina', logoUrl: `/api/assets/${asset.restaurant_id}/logo` },
+  });
+  assert.equal(resave.status, 200, `saving a form with an uploaded logo must work: ${JSON.stringify(resave.data)}`);
+
+  // But an arbitrary path or a plain-http URL is still refused.
+  for (const bad of ['/etc/passwd', 'http://example.com/logo.png']) {
+    const attempt = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: { logoUrl: bad } });
+    assert.equal(attempt.status, 422, `${bad} must be rejected`);
+  }
+
+  // A file that claims to be a PNG but is not is refused on its bytes.
+  const disguised = new FormData();
+  disguised.set('kind', 'logo');
+  disguised.set('file', new Blob([new TextEncoder().encode('<svg onload=alert(1)>')], { type: 'image/png' }), 'x.png');
+  const rejected = await fetch(`${BASE}${MANAGER_BASE}/assets`, {
+    method: 'POST',
+    headers: { cookie: cookieHeader(manager) },
+    body: disguised,
+  });
+  assert.equal(rejected.status, 422, 'a spoofed content type does not get past the magic-byte check');
+
+  // Clean up the uploaded row so the demo restaurant is left as found.
+  await sqlRows('delete from restaurant_assets where restaurant_id = $1', [asset.restaurant_id]);
+  await sqlRows('update restaurants set logo_url = null where id = $1', [asset.restaurant_id]);
+});
+

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -17,12 +18,14 @@ export function SiteHeader({
   slug,
   name,
   logoText,
+  logoUrl,
   isOpen,
   statusLabel,
 }: {
   slug: string;
   name: string;
   logoText: string | null;
+  logoUrl?: string | null;
   isOpen: boolean;
   statusLabel: string;
 }) {
@@ -31,12 +34,25 @@ export function SiteHeader({
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-cream-200/80 bg-cream-50/90 backdrop-blur-md">
+    <header className="site-surface sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link href={base} className="group flex items-baseline gap-2">
-          <span className="font-display text-[19px] font-semibold tracking-tight text-ink-900">
-            {logoText ?? name}
-          </span>
+        <Link href={base} className="group flex items-center gap-2.5">
+          {logoUrl ? (
+            // A real logo replaces the wordmark. Height is capped rather than
+            // fixed so a wide or square mark keeps its proportions.
+            <Image
+              src={logoUrl}
+              alt={name}
+              width={160}
+              height={48}
+              className="h-9 w-auto max-w-[11rem] object-contain"
+              unoptimized
+            />
+          ) : (
+            <span className="font-display text-[19px] font-semibold tracking-tight">
+              {logoText ?? name}
+            </span>
+          )}
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Sections">
@@ -50,7 +66,7 @@ export function SiteHeader({
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  active ? 'bg-cream-200/80 text-ink-900' : 'text-ink-700 hover:bg-cream-200/60',
+                  active ? 'site-button-soft' : 'hover:bg-black/5',
                 )}
               >
                 {link.label}
@@ -74,7 +90,7 @@ export function SiteHeader({
 
           <Link
             href={`${base}/chat`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-terracotta-500 px-3.5 text-[13px] font-medium text-white shadow-sm transition-colors hover:bg-terracotta-600"
+            className="site-button inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium shadow-sm transition-colors"
           >
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.4 8.4 0 0 1-9 8.4L4 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
@@ -87,7 +103,7 @@ export function SiteHeader({
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-label="Menu"
-            className="grid size-9 place-items-center rounded-lg text-ink-700 hover:bg-cream-200/70 md:hidden"
+            className="grid size-9 place-items-center rounded-lg hover:bg-black/5 md:hidden"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               {menuOpen ? <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /> : <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />}
@@ -97,14 +113,14 @@ export function SiteHeader({
       </div>
 
       {menuOpen ? (
-        <div className="border-t border-cream-200 bg-cream-50 md:hidden">
+        <div className="site-surface border-t md:hidden">
           <nav className="container-page grid gap-0.5 py-2" aria-label="Sections">
             {LINKS.map((link) => (
               <Link
                 key={link.path}
                 href={`${base}${link.path}`}
                 onClick={() => setMenuOpen(false)}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-cream-200/70"
+                className="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-black/5"
               >
                 {link.label}
               </Link>

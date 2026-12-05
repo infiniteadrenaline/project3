@@ -37,7 +37,27 @@ export default async function ManagerSettingsPage({ params }: { params: Promise<
           timezone: restaurant.timezone,
           acceptsOrders: restaurant.accepts_orders,
           orderLeadMinutes: restaurant.order_lead_minutes,
+          // Website customization
+          logoUrl: restaurant.logo_url ?? '',
+          taglineVisible: restaurant.tagline_visible,
+          primaryColor: restaurant.primary_color,
+          backgroundColor: restaurant.background_color,
+          buttonColor: restaurant.button_color,
+          headingFont: restaurant.heading_font,
+          bodyFont: restaurant.body_font,
+          homeLayout: restaurant.home_layout,
+          heroStyle: restaurant.hero_style,
+          heroHeadline: restaurant.hero_headline ?? '',
+          heroSubheadline: restaurant.hero_subheadline ?? '',
+          menuLayout: restaurant.menu_layout,
+          menuColumns: restaurant.menu_columns,
+          sections: restaurant.sections,
         }}
+        publicUrl={`/r/${slug}`}
+        restaurantName={restaurant.name}
+        tagline={restaurant.tagline ?? ''}
+        cuisine={restaurant.cuisine ?? ''}
+        city={restaurant.city ?? ''}
       />
     </ToastProvider>
   );

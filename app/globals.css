@@ -128,3 +128,70 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-cream-300) transparent;
 }
+
+/*
+ * Theme scope for a restaurant's public site.
+ *
+ * The guest pages use the same components as before, but inside `.site-scope`
+ * the shared surface classes resolve to the owner's variables instead of the
+ * platform palette. Doing it here rather than editing every component keeps one
+ * definition of "themed" and means the manager preview — which renders the same
+ * markup inside the same class — cannot drift from the real site.
+ *
+ * Every value has a fallback to the original design token, so a page rendered
+ * outside a theme (the platform landing page, staff screens) is untouched.
+ */
+.site-scope {
+  background-color: var(--site-bg, var(--color-cream-50));
+  color: var(--site-text, var(--color-ink-900));
+  font-family: var(--site-body-font, var(--font-sans));
+}
+
+.site-scope h1,
+.site-scope h2,
+.site-scope h3 {
+  font-family: var(--site-heading-font, var(--font-display));
+}
+
+/* Buttons: the owner's button colour, with a readable label on it. */
+.site-scope .site-button {
+  background-color: var(--site-button, var(--color-terracotta-500));
+  color: var(--site-button-text, #fff);
+}
+.site-scope .site-button:hover {
+  background-color: var(--site-button-hover, var(--color-terracotta-600));
+}
+
+/* Secondary button: tinted with the primary colour rather than the platform's. */
+.site-scope .site-button-soft {
+  background-color: var(--site-primary-soft, var(--color-terracotta-50));
+  color: var(--site-primary-strong, var(--color-terracotta-700));
+}
+
+/* Links and small accents that used the platform terracotta. */
+.site-scope .site-accent {
+  color: var(--site-primary, var(--color-terracotta-600));
+}
+
+.site-scope .site-surface {
+  background-color: var(--site-surface, #fff);
+  border-color: var(--site-border, var(--color-cream-200));
+}
+
+.site-scope .site-muted {
+  color: var(--site-muted, var(--color-ink-500));
+}
+
+.site-scope .site-border {
+  border-color: var(--site-border, var(--color-cream-200));
+}
+
+/* Focus rings follow the owner's colour so keyboard users keep a visible cue. */
+.site-scope :focus-visible {
+  outline-color: var(--site-primary, var(--color-terracotta-500));
+}
+
+.site-scope ::selection {
+  background: var(--site-primary-soft, var(--color-terracotta-100));
+  color: var(--site-text, var(--color-ink-900));
+}

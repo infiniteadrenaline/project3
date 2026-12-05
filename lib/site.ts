@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getRestaurantBySlug, getOpeningHours, describeToday } from '@/lib/restaurant';
 import { minutesInZone, todayInZone } from './timezone';
+import { resolveTheme, type ThemeSettings } from './theme';
 
 export type SiteRestaurant = {
   id: string;
@@ -22,6 +23,8 @@ export type SiteRestaurant = {
   accentColor: string;
   acceptsOrders: boolean;
   reservation: { maxPartySize: number; minLeadMinutes: number; maxAdvanceDays: number };
+  /** Everything the owner customised. Resolved once here so pages just render it. */
+  theme: ThemeSettings;
 };
 
 export type SiteHours = { weekday: number; opens_at: string | null; closes_at: string | null; is_closed: boolean; note: string | null };
@@ -67,6 +70,7 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
         minLeadMinutes: restaurant.min_lead_minutes,
         maxAdvanceDays: restaurant.max_advance_days,
       },
+      theme: resolveTheme(restaurant),
     },
     hours,
     now: describeToday(hours, local),

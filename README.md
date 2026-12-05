@@ -174,7 +174,8 @@ be used to enumerate restaurants from an address alone.
 
 | Table | Purpose |
 | --- | --- |
-| `restaurants` | Identity, contact details, branding, an IANA `timezone`, reservation and ordering settings, and the owning `owner_account_id`. |
+| `restaurants` | Identity, contact details, an IANA `timezone`, reservation and ordering settings, and the owning `owner_account_id`. Also the website customization columns (palette, fonts, homepage and menu layout, per-section toggles, `logo_url`/`hero_image_url`) described under [Website customization](#website-customization). |
+| `restaurant_assets` | Uploaded logo and hero images, stored as bytes in the row with a sniffed `content_type`. Scoped by `restaurant_id`. |
 | `platform_accounts` | Platform-level owners, with `active`/`suspended` status. Not tied to a restaurant. |
 | `platform_sessions`, `platform_login_attempts` | Owner sessions and the per-account lockout counter, kept separate from staff auth. |
 | `opening_hours` | Seven rows per restaurant, one per weekday. |
@@ -236,6 +237,74 @@ orders and messages. Public routes take `?slug=` and scope every query by
 `restaurant_id`; a guest session is bound to one restaurant and cannot read
 another's conversations. `/restaurant` remains as a redirect to the default
 restaurant for links that predate the move.
+
+## Website customization
+
+Owners and managers personalise their public site from
+`/manager/<slug>/settings`. Every control there has to reach the guest page; a
+setting that is stored but never rendered is worse than no setting, because the
+owner believes they changed something.
+
+### How it flows
+
+```
+restaurants row  ->  lib/theme.ts resolveTheme()  ->  ThemeSettings
+                                                  |-> CSS variables (themeStyle)
+                                                  |-> layout choices (layout, sections)
+```
+
+`lib/theme.ts` is the only place that interprets the stored columns. It
+normalises colours (rejecting anything that is not `#rrggbb`), resolves font
+keys to stacks, fills in defaults for blank columns, derives a light/dark
+scheme from the background's luminance, and returns a typed `ThemeSettings`.
+Both the real page and the manager preview call it, so the preview cannot drift
+from the live site.
+
+`themeStyle()` turns that into CSS custom properties (`--site-primary`,
+`--site-bg`, `--site-text`, `--site-muted`, `--site-scheme`, font stacks). The
+storefront layout applies them to a `.site-scope` container, and
+`app/globals.css` binds the shared classes to those variables. That is what
+makes a palette change repaint buttons, links, chips and cards at once instead
+of only the one heading that happens to use the accent colour.
+
+### What is configurable
+
+| Setting | Effect on the guest site |
+| --- | --- |
+| `primary_color`, `background_color`, `button_color` | The whole palette, via CSS variables. |
+| `heading_font`, `body_font` | Font stacks applied at the scope. |
+| `home_layout` | `classic`, `split` or `minimal` hero arrangement. |
+| `hero_style` | `image_overlay`, `solid`, `split` or `banner`. |
+| `hero_headline`, `hero_subheadline` | Copy for the hero, falling back to the restaurant name and tagline. |
+| `tagline_visible` | Whether the tagline shows under the name. |
+| `sections` | JSON toggles for `actions`, `featured`, `about`, `hours`, `dine_in`. A disabled section is not rendered at all. |
+| `menu_layout`, `menu_columns` | `list`, `grid` or `compact`, and one to three columns. |
+| `logo_url`, `hero_image_url` | Images uploaded through the asset endpoints. |
+
+Contrast is derived rather than configured: `resolveTheme` picks readable text
+over the chosen background and mixes muted text toward that background, so an
+owner cannot save a palette that makes the site unreadable.
+
+### Images
+
+`POST /api/manager/<slug>/assets` (multipart, fields `kind` = `logo`|`hero`,
+`file`) stores an image; `DELETE` with `?kind=` clears it. Uploads are validated
+by **magic bytes**, not the declared `Content-Type`, because a browser's type is
+attacker-controlled. The bytes are served from
+`GET /api/assets/<restaurantId>/<kind>` with `X-Content-Type-Options: nosniff`
+and a sandboxing CSP, so a file that somehow slipped through still cannot run
+script. Bytes in the database keep the deployment to a single Vercel project
+with no bucket to configure; move them to object storage if image volume grows.
+
+### Validation and tenancy
+
+The settings PATCH accepts a **partial** body: only the fields present are
+written, so an old form or a script cannot blank out a field it did not send.
+Colours must match `#rrggbb`, layouts and fonts must be known keys, and
+`menu_columns` is bounded 1–3. All of it is enforced by the Zod schema in
+`lib/settings-admin.ts` on the server; the form's own checks are a convenience,
+not the control. The update is scoped to the caller's restaurant, so one tenant
+cannot repaint another.
 
 ## API
 

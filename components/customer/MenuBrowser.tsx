@@ -9,15 +9,27 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { useCart, type CartOption } from './CartProvider';
+import type { MenuLayout } from '@/lib/theme';
+
+/** Column counts are 1..3 and map to static classes so Tailwind emits them. */
+const COLUMN_CLASS: Record<number, string> = {
+  1: 'sm:grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-3',
+};
 
 export function MenuBrowser({
   categories,
   acceptsOrders,
   initialCategory,
+  layout = 'list',
+  columns = 2,
 }: {
   categories: MenuCategory[];
   acceptsOrders: boolean;
   initialCategory?: string;
+  layout?: MenuLayout;
+  columns?: number;
 }) {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory ?? categories[0]?.id ?? 'all');
   const [search, setSearch] = useState('');
@@ -89,69 +101,24 @@ export function MenuBrowser({
         {shown.map((category) => (
           <section key={category.id} aria-labelledby={`cat-${category.id}`}>
             <div className="mb-4">
-              <h2 id={`cat-${category.id}`} className="font-display text-2xl font-semibold text-ink-900">
+              <h2 id={`cat-${category.id}`} className="text-2xl font-semibold">
                 {category.name}
               </h2>
-              {category.description ? <p className="mt-1 text-sm text-ink-500">{category.description}</p> : null}
+              {category.description ? <p className="site-muted mt-1 text-sm">{category.description}</p> : null}
             </div>
 
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <ul
+              className={
+                layout === 'grid'
+                  ? `grid gap-4 ${COLUMN_CLASS[columns] ?? COLUMN_CLASS[2]}`
+                  : layout === 'compact'
+                    ? 'grid gap-1.5'
+                    : `grid gap-3 ${COLUMN_CLASS[columns] ?? COLUMN_CLASS[2]}`
+              }
+            >
               {category.items.map((item) => (
                 <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItem(item)}
-                    className="group flex w-full gap-3.5 rounded-2xl bg-white p-3 text-left ring-1 ring-cream-200 transition hover:ring-terracotta-300 disabled:opacity-60"
-                    disabled={!item.is_available}
-                  >
-                    <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-cream-200">
-                      {item.image_url ? (
-                        <Image
-                          src={item.image_url}
-                          alt=""
-                          fill
-                          sizes="96px"
-                          className="object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="grid size-full place-items-center text-cream-300">
-                          <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-                            <path strokeLinecap="round" d="M4 18h16M6 18V9a6 6 0 0 1 12 0v9" />
-                          </svg>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-display text-[16px] leading-snug font-semibold text-ink-900">
-                          {item.name}
-                        </h3>
-                        <span className="shrink-0 text-[14px] font-semibold text-ink-700">
-                          {formatMoney(item.price_cents)}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-ink-500">{item.description}</p>
-                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
-                        {item.dietary_tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-full bg-olive-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-olive-700 uppercase"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                        {!item.is_available ? (
-                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-zinc-600 uppercase">
-                            Sold out
-                          </span>
-                        ) : null}
-                        {item.option_groups.length && item.is_available ? (
-                          <span className="text-[11.5px] font-medium text-terracotta-600">Customisable</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </button>
+                  <MenuItemCard item={item} layout={layout} onSelect={() => setSelectedItem(item)} />
                 </li>
               ))}
             </ul>
@@ -189,6 +156,124 @@ function CategoryChip({
       )}
     >
       {children}
+    </button>
+  );
+}
+
+/**
+ * One dish, in whichever of the three menu layouts the owner chose.
+ *
+ * Compact is the same information with the photo dropped and the row tightened,
+ * so a long menu stays scannable; grid promotes the photo to the dominant
+ * element. All three open the same detail sheet.
+ */
+function MenuItemCard({
+  item,
+  layout,
+  onSelect,
+}: {
+  item: MenuItem;
+  layout: MenuLayout;
+  onSelect: () => void;
+}) {
+  const tags = (
+    <>
+      {item.dietary_tags.map((tag) => (
+        <span
+          key={tag}
+          className="rounded-full bg-olive-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-olive-700 uppercase"
+        >
+          {tag}
+        </span>
+      ))}
+      {!item.is_available ? (
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-zinc-600 uppercase">
+          Sold out
+        </span>
+      ) : null}
+      {item.option_groups.length && item.is_available ? (
+        <span className="site-accent text-[11.5px] font-medium">Customisable</span>
+      ) : null}
+    </>
+  );
+
+  if (layout === 'compact') {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        disabled={!item.is_available}
+        className="flex w-full items-baseline justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-black/[0.035] disabled:opacity-60"
+      >
+        <span className="min-w-0">
+          <span className="text-[15px] font-semibold">{item.name}</span>
+          {item.description ? (
+            <span className="site-muted mt-0.5 line-clamp-1 block text-[13px]">{item.description}</span>
+          ) : null}
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags}</span>
+        </span>
+        <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+      </button>
+    );
+  }
+
+  if (layout === 'grid') {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        disabled={!item.is_available}
+        className="site-surface group flex w-full flex-col overflow-hidden rounded-2xl border text-left transition hover:shadow-[var(--shadow-lift)] disabled:opacity-60"
+      >
+        <span className="relative block aspect-[4/3] overflow-hidden bg-black/5">
+          {item.image_url ? (
+            <Image
+              src={item.image_url}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 100vw, 33vw"
+              className="object-cover transition duration-500 group-hover:scale-[1.04]"
+            />
+          ) : null}
+        </span>
+        <span className="flex flex-1 flex-col p-4">
+          <span className="flex items-start justify-between gap-2">
+            <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
+            <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+          </span>
+          <span className="site-muted mt-1 line-clamp-2 block text-[13px] leading-snug">{item.description}</span>
+          <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">{tags}</span>
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={!item.is_available}
+      className="site-surface group flex w-full gap-3.5 rounded-2xl border p-3 text-left transition hover:shadow-[var(--shadow-card)] disabled:opacity-60"
+    >
+      <span className="relative block size-24 shrink-0 overflow-hidden rounded-xl bg-black/5">
+        {item.image_url ? (
+          <Image
+            src={item.image_url}
+            alt=""
+            fill
+            sizes="96px"
+            className="object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-start justify-between gap-2">
+          <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
+          <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+        </span>
+        <span className="site-muted mt-1 line-clamp-2 block text-[13px] leading-snug">{item.description}</span>
+        <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">{tags}</span>
+      </span>
     </button>
   );
 }

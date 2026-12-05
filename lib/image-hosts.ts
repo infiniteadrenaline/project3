@@ -13,9 +13,20 @@ export function allowedImageHosts(): string[] {
     .filter(Boolean);
 }
 
+/**
+ * A path this app serves itself, i.e. an uploaded asset.
+ *
+ * These are relative on purpose: the row stores what the page should request,
+ * so the same value works on localhost, a preview URL and the live domain.
+ */
+const ownAssetPath = z
+  .string()
+  .regex(/^\/api\/assets\/[0-9a-f-]{36}\/(logo|hero)$/i, 'Enter a valid image URL.');
+
 /** Empty string clears the image; anything else must be https on an allowed host. */
 export const imageUrlSchema = z.union([
   z.literal(''),
+  ownAssetPath,
   z
     .string()
     .trim()
