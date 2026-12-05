@@ -145,12 +145,69 @@
   background-color: var(--site-bg, var(--color-cream-50));
   color: var(--site-text, var(--color-ink-900));
   font-family: var(--site-body-font, var(--font-sans));
+
+  /*
+   * Remap the design tokens themselves.
+   *
+   * Every Tailwind colour class compiles to `var(--color-*)`, so rebinding the
+   * tokens here repaints every component in the subtree at once — cards,
+   * inputs, borders, chips, dividers — instead of hunting each class by hand.
+   * The manager console renders outside `.site-scope`, so it keeps the
+   * platform palette untouched.
+   */
+  --color-cream-50: var(--site-bg);
+  --color-cream-100: var(--site-sunken);
+  --color-cream-200: var(--site-border);
+  --color-cream-300: var(--site-border);
+
+  --color-ink-900: var(--site-text);
+  --color-ink-700: var(--site-text);
+  --color-ink-500: var(--site-muted);
+
+  --color-terracotta-50: var(--site-primary-soft);
+  --color-terracotta-100: var(--site-primary-soft);
+  --color-terracotta-300: var(--site-border);
+  --color-terracotta-500: var(--site-button);
+  --color-terracotta-600: var(--site-button-hover);
+  --color-terracotta-700: var(--site-primary-strong);
 }
 
+/*
+ * `bg-white` is the raised surface on the guest pages. It is rebound by class
+ * rather than by token, because `--color-white` also drives `text-white` on
+ * buttons and photo overlays, which must stay white regardless of the theme.
+ */
+.site-scope .bg-white {
+  background-color: var(--site-surface, #fff);
+}
+
+/* Headings follow the owner's heading font, body text their body font. */
 .site-scope h1,
 .site-scope h2,
-.site-scope h3 {
+.site-scope h3,
+.site-scope .font-display {
   font-family: var(--site-heading-font, var(--font-display));
+}
+
+/*
+ * `card` and `field` are plain utilities, so they compiled to literal hex
+ * rather than the token variables and are not repainted by the remap above.
+ * Restated here so cards and inputs follow the theme too.
+ */
+.site-scope .card {
+  background: var(--site-surface);
+  color: var(--site-text);
+  border-color: var(--site-border);
+}
+
+.site-scope .field {
+  background: var(--site-surface);
+  color: var(--site-text);
+  border-color: var(--site-border);
+}
+
+.site-scope .field::placeholder {
+  color: var(--site-muted);
 }
 
 /* Buttons: the owner's button colour, with a readable label on it. */
@@ -178,6 +235,10 @@
   border-color: var(--site-border, var(--color-cream-200));
 }
 
+.site-scope .site-sunken {
+  background-color: var(--site-sunken, var(--color-cream-100));
+}
+
 .site-scope .site-muted {
   color: var(--site-muted, var(--color-ink-500));
 }
@@ -186,9 +247,183 @@
   border-color: var(--site-border, var(--color-cream-200));
 }
 
+/* Text over photography: always light, never the themed surface colour. */
+.site-scope .site-on-dark {
+  color: var(--site-on-dark, #fff);
+}
+
+/*
+ * The guest pages' primary action button. Previously each page repeated
+ * `bg-terracotta-500 text-white hover:bg-terracotta-600`; those classes now
+ * resolve to the owner's colours, but the label needs pinning because
+ * `--color-white` is the card surface here. Using one class means a change to
+ * the button treatment lands on every page at once.
+ *
+ * These live outside `.site-scope` because `Button` is shared with the manager
+ * console: outside a theme every variable falls back to the platform palette,
+ * so staff buttons are unchanged.
+ */
+.site-cta {
+  background-color: var(--site-button, var(--color-terracotta-500));
+  color: var(--site-button-text, #fff);
+}
+.site-cta:hover {
+  background-color: var(--site-button-hover, var(--color-terracotta-600));
+}
+
+/* Secondary action: the raised surface with a themed outline. */
+.site-cta-soft {
+  background-color: var(--site-surface, #fff);
+  color: var(--site-text, var(--color-ink-900));
+  box-shadow: inset 0 0 0 1px var(--site-border, var(--color-cream-300));
+}
+.site-cta-soft:hover {
+  background-color: var(--site-sunken, var(--color-cream-100));
+}
+
+/* Text inputs on the guest pages. */
+.site-input {
+  background-color: var(--site-surface, #fff);
+  color: var(--site-text, var(--color-ink-900));
+  border-color: var(--site-border, var(--color-cream-300));
+}
+.site-input::placeholder {
+  color: color-mix(in srgb, var(--site-muted, var(--color-ink-500)) 75%, transparent);
+}
+.site-input:focus {
+  border-color: var(--site-primary, var(--color-terracotta-300));
+  box-shadow: 0 0 0 3px var(--site-primary-soft, var(--color-terracotta-50));
+  outline: none;
+}
+
+/* A selected pill/tab: the inverse of the page, so it reads in either theme. */
+.site-selected {
+  background-color: var(--site-text, var(--color-ink-900));
+  color: var(--site-bg, var(--color-cream-50));
+}
+
+/*
+ * A small filled element on the button colour (chat bubble, progress dot,
+ * option swatch). Its label must use the button's contrast colour, not the
+ * card surface that `--color-white` now resolves to.
+ */
+.site-on-fill {
+  background-color: var(--site-button, var(--color-terracotta-500));
+  color: var(--site-button-text, #fff);
+}
+
+/* The sunken chip/track behind a set of tabs. */
+.site-track {
+  background-color: var(--site-sunken, var(--color-cream-200));
+}
+
+/* A translucent bar that content scrolls beneath (header, search, bottom nav). */
+.site-sticky {
+  background-color: color-mix(in srgb, var(--site-bg, var(--color-cream-50)) 95%, transparent);
+}
+
+/* A faint tinted hover for icon and text links, in place of `bg-black/5`. */
+.site-hover:hover {
+  background-color: color-mix(in srgb, var(--site-text, var(--color-ink-900)) 7%, transparent);
+}
+
+/* Fades the page colour out above a sticky bar so content scrolls under it. */
+.site-fade-top {
+  background: linear-gradient(
+    to top,
+    var(--site-bg, var(--color-cream-50)) 0%,
+    var(--site-bg, var(--color-cream-50)) 55%,
+    transparent 100%
+  );
+}
+
+/*
+ * Opacity modifiers (`bg-cream-50/95`, `text-ink-500/60`) compile to literal
+ * rgba values, so the remap cannot reach them. These are the ones the guest
+ * pages actually use; restating them keeps the sticky header and muted
+ * placeholders consistent with the theme.
+ */
+.site-scope .bg-cream-50\/95 {
+  background-color: color-mix(in srgb, var(--site-bg) 95%, transparent);
+}
+.site-scope .bg-cream-100\/70 {
+  background-color: color-mix(in srgb, var(--site-sunken) 70%, transparent);
+}
+.site-scope .bg-cream-200\/80 {
+  background-color: color-mix(in srgb, var(--site-border) 80%, transparent);
+}
+.site-scope .bg-cream-200\/70 {
+  background-color: color-mix(in srgb, var(--site-border) 70%, transparent);
+}
+.site-scope .bg-cream-300\/60 {
+  background-color: color-mix(in srgb, var(--site-border) 60%, transparent);
+}
+.site-scope .text-ink-500\/60,
+.site-scope .text-ink-500\/70 {
+  color: color-mix(in srgb, var(--site-muted) 65%, transparent);
+}
+.site-scope .text-ink-500\/80 {
+  color: color-mix(in srgb, var(--site-muted) 85%, transparent);
+}
+.site-scope .bg-ink-900\/40 {
+  background-color: color-mix(in srgb, var(--site-text) 40%, transparent);
+}
+.site-scope .ring-ink-900\/20 {
+  --tw-ring-color: color-mix(in srgb, var(--site-text) 20%, transparent);
+}
+.site-scope .decoration-cream-300 {
+  text-decoration-color: var(--site-border);
+}
+
 /* Focus rings follow the owner's colour so keyboard users keep a visible cue. */
 .site-scope :focus-visible {
   outline-color: var(--site-primary, var(--color-terracotta-500));
+}
+
+/*
+ * Status chips. The hue stays semantic (amber pending, green confirmed, red
+ * rejected) because a guest must read status at a glance; only the tint and
+ * text tone follow the theme, so the chip stays legible on a dark page. The
+ * values come from the variables `themeStyle` emits for this background.
+ */
+.site-scope .site-status {
+  background-color: var(--chip-bg, transparent);
+  color: var(--chip-text, inherit);
+  --tw-ring-color: var(--chip-ring, transparent);
+}
+.site-scope .status-submitted,
+.site-scope .status-pending {
+  --chip-bg: var(--status-submitted-bg);
+  --chip-text: var(--status-submitted-text);
+  --chip-ring: var(--status-submitted-ring);
+}
+.site-scope .status-accepted,
+.site-scope .status-seated {
+  --chip-bg: var(--status-accepted-bg);
+  --chip-text: var(--status-accepted-text);
+  --chip-ring: var(--status-accepted-ring);
+}
+.site-scope .status-preparing {
+  --chip-bg: var(--status-preparing-bg);
+  --chip-text: var(--status-preparing-text);
+  --chip-ring: var(--status-preparing-ring);
+}
+.site-scope .status-ready,
+.site-scope .status-confirmed {
+  --chip-bg: var(--status-ready-bg);
+  --chip-text: var(--status-ready-text);
+  --chip-ring: var(--status-ready-ring);
+}
+.site-scope .status-rejected {
+  --chip-bg: var(--status-rejected-bg);
+  --chip-text: var(--status-rejected-text);
+  --chip-ring: var(--status-rejected-ring);
+}
+.site-scope .status-cancelled,
+.site-scope .status-completed {
+  --chip-bg: var(--status-completed-bg);
+  --chip-text: var(--status-completed-text);
+  --chip-ring: var(--status-completed-ring);
 }
 
 .site-scope ::selection {

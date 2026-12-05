@@ -23,7 +23,7 @@ export default function NotFound() {
       <div className="mt-7 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
         <Link
           href={base ? `${base}/menu` : '/'}
-          className="rounded-full bg-ink-900 px-5 py-3 text-sm font-semibold text-cream-50 transition hover:bg-ink-700"
+          className="rounded-full site-selected px-5 py-3 text-sm font-semibold transition"
         >
           Browse the menu
         </Link>

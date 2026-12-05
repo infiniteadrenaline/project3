@@ -422,7 +422,7 @@ function ActionCard({
     <Link
       href={href}
       className={`group flex flex-col rounded-2xl p-5 shadow-[var(--shadow-lift)] transition hover:-translate-y-0.5 ${
-        primary ? 'text-white' : 'site-surface border'
+        primary ? 'text-[var(--site-bg)]' : 'site-surface border'
       }`}
       style={primary ? { background: 'var(--site-text)' } : undefined}
     >

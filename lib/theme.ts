@@ -260,6 +260,12 @@ export function themeStyle(theme: ThemeSettings): React.CSSProperties {
   const surface = theme.backgroundColor;
   const onSurface = readableOn(surface);
   const buttonText = readableOn(theme.buttonColor);
+  const dark = isDark(surface);
+  // Surfaces step away from the background: on light themes cards are white
+  // (raised), on dark themes they are a lighter shade (also raised). The two
+  // "sunken" tones go the other way, for chips and inset blocks.
+  const card = dark ? shade(surface, 0.1) : '#ffffff';
+  const sunken = dark ? shade(surface, -0.18) : tint(theme.primaryColor, 0.94);
   return {
     '--site-primary': theme.primaryColor,
     '--site-primary-soft': tint(theme.primaryColor, 0.88),
@@ -268,14 +274,83 @@ export function themeStyle(theme: ThemeSettings): React.CSSProperties {
     '--site-button-hover': shade(theme.buttonColor, -0.14),
     '--site-button-text': buttonText,
     '--site-bg': surface,
-    '--site-surface': isDark(surface) ? shade(surface, 0.1) : '#ffffff',
+    '--site-surface': card,
+    '--site-sunken': sunken,
     '--site-text': onSurface,
     // Muted text must stay readable: on a dark surface it is the light text
     // pulled part-way back toward the background, not a fixed grey.
-    '--site-muted': isDark(surface) ? mix(onSurface, surface, 0.32) : '#5f5850',
-    '--site-border': isDark(surface) ? shade(surface, 0.22) : tint(theme.primaryColor, 0.82),
+    '--site-muted': dark ? mix(onSurface, surface, 0.32) : '#5f5850',
+    '--site-border': dark ? shade(surface, 0.22) : tint(theme.primaryColor, 0.82),
     '--site-heading-font': fontStack(theme.headingFont),
     '--site-body-font': fontStack(theme.bodyFont),
-    '--site-scheme': isDark(surface) ? 'dark' : 'light',
+    '--site-scheme': dark ? 'dark' : 'light',
+    '--site-card': card,
+    '--site-card-text': onSurface,
+    // Overlays sit on photography, so they are always dark and always light text.
+    '--site-on-dark': '#ffffff',
+    ...statusVars(surface),
   } as React.CSSProperties;
+}
+
+/**
+ * Status colours, kept semantic rather than themed.
+ *
+ * A guest must be able to tell "confirmed" from "rejected" at a glance, so the
+ * hues stay amber/green/red no matter what palette the owner picked. What does
+ * change is the surface they sit on: a pale amber chip with dark text works on
+ * a cream page and disappears on a near-black one, so dark themes get the same
+ * hues at low opacity with a lighter text tone. The mapping is a function of
+ * the background, which is why it is resolved once in `themeStyle` and emitted
+ * as variables rather than recomputed inside the badge component.
+ */
+export type StatusTone = { bg: string; text: string; ring: string };
+
+export const STATUS_KEYS = [
+  'submitted',
+  'accepted',
+  'preparing',
+  'ready',
+  'completed',
+  'rejected',
+  'cancelled',
+  'pending',
+  'confirmed',
+  'seated',
+] as const;
+
+const STATUS_HUES: Record<string, { light: string; dark: string }> = {
+  submitted: { light: '#b45309', dark: '#fbbf24' },
+  pending: { light: '#b45309', dark: '#fbbf24' },
+  accepted: { light: '#1d4ed8', dark: '#93c5fd' },
+  seated: { light: '#1d4ed8', dark: '#93c5fd' },
+  preparing: { light: '#7c3aed', dark: '#c4b5fd' },
+  ready: { light: '#15803d', dark: '#6ee7b7' },
+  confirmed: { light: '#15803d', dark: '#6ee7b7' },
+  rejected: { light: '#b91c1c', dark: '#fca5a5' },
+  cancelled: { light: '#52525b', dark: '#a1a1aa' },
+  completed: { light: '#52525b', dark: '#a1a1aa' },
+};
+
+export function statusTone(status: string, background: string): StatusTone {
+  const dark = isDark(background);
+  const hues = STATUS_HUES[status] ?? STATUS_HUES.completed;
+  const hue = dark ? hues.dark : hues.light;
+  // The tint is mixed from the surface itself, so a chip never punches a hole
+  // in the card it sits on.
+  return {
+    bg: mix(hue, background, dark ? 0.84 : 0.9),
+    text: hue,
+    ring: mix(hue, background, dark ? 0.6 : 0.55),
+  };
+}
+
+function statusVars(background: string): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const status of STATUS_KEYS) {
+    const tone = statusTone(status, background);
+    vars[`--status-${status}-bg`] = tone.bg;
+    vars[`--status-${status}-text`] = tone.text;
+    vars[`--status-${status}-ring`] = tone.ring;
+  }
+  return vars;
 }

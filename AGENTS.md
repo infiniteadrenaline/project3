@@ -90,6 +90,16 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   them into `ThemeSettings` and `themeStyle()` turns that into CSS variables.
   The manager preview calls the same functions, so it cannot drift from the
   live site. Add a new knob there, not inline in the page.
+- **The guest theme covers every page from one wrapper.** The layout puts
+  `themeStyle()` on `.site-scope`, and `globals.css` rebinds the Tailwind colour
+  tokens inside it, so a component written with `bg-cream-200` repaints without
+  being touched. Two things fall outside that remap and need the explicit
+  classes: opacity modifiers (`bg-cream-50/95` compiles to literal rgba) and
+  `--color-white`, which serves both `bg-white` cards and `text-white` labels.
+  Text on a filled surface should use `site-cta`, `site-on-fill` or
+  `site-selected` rather than `text-white`, or a light button colour gets an
+  invisible label. Check both a light and a dark palette when changing a guest
+  component; the dark one is where hardcoded surfaces show up.
 - **Image URLs are two kinds.** `imageUrlSchema` in `lib/image-hosts.ts` accepts
   either a relative `/api/assets/<uuid>/<kind>` path (our own uploads) or an
   absolute https URL on an `IMAGE_HOSTS` allowlist. The relative form matters:

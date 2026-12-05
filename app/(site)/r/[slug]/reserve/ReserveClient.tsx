@@ -173,7 +173,7 @@ export function ReserveClient({
             page the moment your table is confirmed.
           </p>
 
-          <dl className="mx-auto mt-6 grid max-w-sm gap-2 rounded-xl bg-cream-50 p-4 text-left text-[13.5px] ring-1 ring-cream-200">
+          <dl className="mx-auto mt-6 grid max-w-sm gap-2 rounded-xl bg-[var(--site-sunken)] p-4 text-left text-[13.5px] ring-1 ring-[var(--site-border)]">
             <div className="flex justify-between gap-4">
               <dt className="text-ink-500">Party</dt>
               <dd className="font-medium text-ink-900">{created.party_size} guests</dd>
@@ -200,13 +200,13 @@ export function ReserveClient({
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             <Link
               href="/restaurant/menu"
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-terracotta-500 text-sm font-semibold text-white transition hover:bg-terracotta-600"
+              className="inline-flex h-11 items-center justify-center rounded-xl site-cta text-sm font-semibold transition"
             >
               Order before you arrive
             </Link>
             <Link
               href="/restaurant/chat"
-              className="inline-flex h-11 items-center justify-center rounded-xl bg-white text-sm font-semibold text-ink-900 ring-1 ring-cream-300 transition hover:bg-cream-100"
+              className="inline-flex h-11 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
             >
               Message the restaurant
             </Link>
@@ -236,7 +236,7 @@ export function ReserveClient({
             {existing.map((reservation) => (
               <li
                 key={reservation.id}
-                className="flex items-center justify-between gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-cream-200"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[var(--site-surface)] px-4 py-3 ring-1 ring-[var(--site-border)]"
               >
                 <div className="min-w-0">
                   <p className="text-[14px] font-medium text-ink-900">
@@ -259,7 +259,7 @@ export function ReserveClient({
                   type="button"
                   onClick={() => cancel(reservation.id)}
                   disabled={cancelling === reservation.id}
-                  className="shrink-0 text-[12.5px] font-medium text-ink-500 hover:text-red-700 disabled:opacity-50"
+                  className="shrink-0 text-[12.5px] font-medium text-[var(--site-muted)] hover:text-[var(--status-rejected-text)] disabled:opacity-50"
                 >
                   {cancelling === reservation.id ? 'Cancelling…' : 'Cancel'}
                 </button>
@@ -311,8 +311,8 @@ export function ReserveClient({
                   className={clsx(
                     'h-10 rounded-lg text-[13.5px] font-medium transition-colors',
                     time === slot
-                      ? 'bg-ink-900 text-cream-50'
-                      : 'bg-cream-100 text-ink-700 ring-1 ring-cream-300 hover:bg-cream-200',
+                      ? 'site-selected'
+                      : 'bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]',
                   )}
                 >
                   {slot}
@@ -320,7 +320,7 @@ export function ReserveClient({
               ))}
             </div>
           ) : (
-            <p className="mt-2 rounded-xl bg-cream-100 px-4 py-3 text-[13.5px] text-ink-700">
+            <p className="mt-2 rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] text-[var(--site-text)]">
               We are closed on that day. {day?.note ?? 'Try another date.'}
             </p>
           )}

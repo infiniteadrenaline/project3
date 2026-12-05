@@ -54,11 +54,11 @@ export function MenuBrowser({
 
   return (
     <div>
-      <div className="sticky top-16 z-30 -mx-5 mb-5 border-b border-cream-200 bg-cream-50/95 px-5 py-3 backdrop-blur-md">
+      <div className="site-sticky sticky top-16 z-30 -mx-5 mb-5 border-b border-[var(--site-border)] px-5 py-3 backdrop-blur-md">
         <div className="relative">
           <svg
             viewBox="0 0 24 24"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-500"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--site-muted)]"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -73,7 +73,7 @@ export function MenuBrowser({
             type="search"
             placeholder="Search the menu"
             aria-label="Search the menu"
-            className="h-10 w-full rounded-xl border border-cream-300 bg-white pr-3 pl-10 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+            className="site-input h-10 w-full rounded-xl border pr-3 pl-10 text-[15px]"
           />
         </div>
 
@@ -94,7 +94,7 @@ export function MenuBrowser({
       </div>
 
       {shown.length === 0 ? (
-        <p className="py-16 text-center text-sm text-ink-500">Nothing matches “{search}”. Try another word.</p>
+        <p className="py-16 text-center text-sm text-[var(--site-muted)]">Nothing matches “{search}”. Try another word.</p>
       ) : null}
 
       <div className="space-y-12">
@@ -152,7 +152,7 @@ function CategoryChip({
       aria-pressed={active}
       className={clsx(
         'h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-        active ? 'bg-ink-900 text-cream-50' : 'bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-100',
+        active ? 'site-selected' : 'bg-[var(--site-surface)] text-[var(--site-muted)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]',
       )}
     >
       {children}
@@ -328,7 +328,7 @@ function ItemSheet({
       footer={
         <div className="space-y-2">
           {missing.length ? (
-            <p className="text-center text-[12.5px] text-terracotta-700">
+            <p className="text-center text-[12.5px] text-[var(--site-primary-strong)]">
               Choose {missing[0].name.toLowerCase()} to continue.
             </p>
           ) : null}
@@ -360,20 +360,20 @@ function ItemSheet({
     >
       <div className="space-y-5">
         {item.image_url ? (
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-cream-200">
+          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[var(--site-sunken)]">
             <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 640px) 100vw, 500px" className="object-cover" />
           </div>
         ) : null}
 
-        <p className="text-[14.5px] leading-relaxed text-ink-700">{item.description}</p>
+        <p className="text-[14.5px] leading-relaxed text-[var(--site-muted)]">{item.description}</p>
 
         {groups.map((group) => {
           const picked = selected[group.id] ?? [];
           return (
             <fieldset key={group.id}>
-              <legend className="flex w-full items-baseline justify-between gap-2 text-[13px] font-semibold text-ink-900">
+              <legend className="flex w-full items-baseline justify-between gap-2 text-[13px] font-semibold text-[var(--site-text)]">
                 <span>{group.name}</span>
-                <span className="text-[12px] font-normal text-ink-500">
+                <span className="text-[12px] font-normal text-[var(--site-muted)]">
                   {group.min_select > 0 ? `Required · choose ${group.min_select}` : `Optional · up to ${group.max_select}`}
                 </span>
               </legend>
@@ -389,8 +389,8 @@ function ItemSheet({
                       className={clsx(
                         'flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-[14px] transition',
                         active
-                          ? 'border-terracotta-300 bg-terracotta-50 text-ink-900'
-                          : 'border-cream-300 bg-white text-ink-700 hover:bg-cream-100',
+                          ? 'border-[var(--site-primary)] bg-[var(--site-primary-soft)] text-[var(--site-text)]'
+                          : 'border-[var(--site-border)] bg-[var(--site-surface)] text-[var(--site-text)] hover:bg-[var(--site-sunken)]',
                       )}
                     >
                       <span className="flex items-center gap-2.5">
@@ -398,7 +398,7 @@ function ItemSheet({
                           className={clsx(
                             'grid size-4.5 place-items-center border-2 transition',
                             group.max_select === 1 ? 'rounded-full' : 'rounded-[5px]',
-                            active ? 'border-terracotta-500 bg-terracotta-500 text-white' : 'border-cream-300',
+                            active ? 'site-on-fill border-transparent' : 'border-[var(--site-border)]',
                           )}
                           aria-hidden
                         >
@@ -411,7 +411,7 @@ function ItemSheet({
                         {option.name}
                       </span>
                       {option.price_delta_cents !== 0 ? (
-                        <span className="shrink-0 text-[13px] text-ink-500">
+                        <span className="shrink-0 text-[13px] text-[var(--site-muted)]">
                           {option.price_delta_cents > 0 ? '+' : '−'}
                           {formatMoney(Math.abs(option.price_delta_cents))}
                         </span>
@@ -425,8 +425,8 @@ function ItemSheet({
         })}
 
         <div>
-          <label htmlFor="item-notes" className="block text-[13px] font-semibold text-ink-900">
-            Anything else? <span className="font-normal text-ink-500">(allergies, swaps)</span>
+          <label htmlFor="item-notes" className="block text-[13px] font-semibold text-[var(--site-text)]">
+            Anything else? <span className="font-normal text-[var(--site-muted)]">(allergies, swaps)</span>
           </label>
           <textarea
             id="item-notes"
@@ -435,29 +435,29 @@ function ItemSheet({
             rows={2}
             maxLength={500}
             placeholder="e.g. no chili on the side, please"
-            className="mt-2 w-full rounded-xl border border-cream-300 px-3.5 py-2.5 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+            className="site-input mt-2 w-full rounded-xl border px-3.5 py-2.5 text-[15px]"
           />
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-cream-100 px-4 py-3">
-          <span className="text-[13px] font-medium text-ink-700">Quantity</span>
+        <div className="flex items-center justify-between rounded-xl bg-[var(--site-sunken)] px-4 py-3">
+          <span className="text-[13px] font-medium text-[var(--site-text)]">Quantity</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               aria-label="Decrease quantity"
-              className="grid size-8 place-items-center rounded-full bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-50"
+              className="grid size-8 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
             >
               −
             </button>
-            <span className="w-8 text-center text-[15px] font-semibold text-ink-900" aria-live="polite">
+            <span className="w-8 text-center text-[15px] font-semibold text-[var(--site-text)]" aria-live="polite">
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.min(20, q + 1))}
               aria-label="Increase quantity"
-              className="grid size-8 place-items-center rounded-full bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-50"
+              className="grid size-8 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
             >
               +
             </button>
@@ -472,13 +472,13 @@ export function CartBar({ href = '/order' }: { href?: string }) {
   const { count, subtotalCents } = useCart();
   if (count === 0) return null;
   return (
-    <div className="sticky bottom-0 z-30 -mx-5 mt-8 bg-gradient-to-t from-cream-50 via-cream-50 to-transparent px-5 pt-4 pb-4">
+    <div className="site-fade-top sticky bottom-0 z-30 -mx-5 mt-8 px-5 pt-4 pb-4">
       <a
         href={href}
-        className="flex h-13 items-center justify-between gap-3 rounded-xl bg-terracotta-500 px-4 text-white shadow-[var(--shadow-lift)] transition hover:bg-terracotta-600"
+        className="flex h-13 items-center justify-between gap-3 rounded-xl site-cta px-4 shadow-[var(--shadow-lift)] transition"
       >
         <span className="inline-flex items-center gap-2 text-[14px] font-semibold">
-          <span className="grid size-6 place-items-center rounded-full bg-white/20 text-[12px]">{count}</span>
+          <span className="grid size-6 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_22%,transparent)] text-[12px]">{count}</span>
           Review order
         </span>
         <span className="text-[15px] font-semibold">{formatMoney(subtotalCents)}</span>

@@ -267,6 +267,49 @@ storefront layout applies them to a `.site-scope` container, and
 makes a palette change repaint buttons, links, chips and cards at once instead
 of only the one heading that happens to use the accent colour.
 
+### Reaching every guest page
+
+The theme is applied once, on the layout's `.site-scope` wrapper, so it covers
+`/r/<slug>`, `/menu`, `/reserve`, `/order`, `/chat` and `/my` without any page
+opting in. Two mechanisms make that work, and it is worth knowing which one a
+given class uses:
+
+1. **Token remapping.** Tailwind compiles every colour utility to
+   `var(--color-*)`, so `.site-scope` rebinds those tokens to the owner's
+   variables. `bg-cream-200` becomes `var(--site-border)`, `text-ink-900`
+   becomes `var(--site-text)`, and so on. Any component already written with
+   the platform palette is repainted with no edit.
+2. **Explicit variables.** Some things do not compile to a token and are
+   handled by name: opacity modifiers (`bg-cream-50/95` compiles to literal
+   rgba), the `card` and `field` utilities, and `--color-white`.
+
+`--color-white` is deliberately **not** remapped. It drives both `bg-white`
+(raised cards) and `text-white` (labels on the button, text over photography),
+which must move in opposite directions on a dark theme. Cards use `bg-white`
+plus the `.site-scope .bg-white` rule; text that sits on a filled surface uses
+one of the semantic classes below, so a light button colour gets a dark label.
+
+| Class | Meaning |
+| --- | --- |
+| `site-cta` / `site-cta-soft` | Primary and secondary actions. |
+| `site-selected` | The selected tab or pill — inverted against the page. |
+| `site-on-fill` | A small element on the button colour (chat bubble, swatch, progress dot). |
+| `site-surface`, `site-sunken`, `site-border`, `site-muted` | Raised card, inset block, divider, secondary text. |
+| `site-sticky`, `site-fade-top` | Translucent bars and the gradient under a sticky one. |
+| `site-input` | Text inputs and textareas. |
+| `site-hover` | The faint tint behind icon buttons. |
+| `site-status` + `status-<key>` | Status chips, coloured by hue. |
+
+Status colours stay semantic. `themeStyle()` emits `--status-<key>-bg`,
+`-text` and `-ring` for every status, mixed from the chosen background, so a
+pending order reads amber and a rejected one red on both a cream and a
+near-black page. The hue never comes from the owner's palette — a guest has to
+be able to tell "confirmed" from "cancelled" at a glance.
+
+Because these classes live outside `.site-scope`, the same `Button` component
+still renders in the staff console. Every variable has a fallback to the
+platform token, so without a theme the staff UI is byte-for-byte unchanged.
+
 ### What is configurable
 
 | Setting | Effect on the guest site |

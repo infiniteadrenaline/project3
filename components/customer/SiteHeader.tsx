@@ -66,7 +66,7 @@ export function SiteHeader({
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  active ? 'site-button-soft' : 'hover:bg-black/5',
+                  active ? 'site-button-soft' : 'site-hover',
                 )}
               >
                 {link.label}
@@ -79,9 +79,8 @@ export function SiteHeader({
           <span
             className={clsx(
               'hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ring-1 ring-inset sm:inline-flex',
-              isOpen
-                ? 'bg-emerald-50 text-emerald-800 ring-emerald-600/20'
-                : 'bg-zinc-100 text-zinc-600 ring-zinc-500/20',
+              'site-status',
+              isOpen ? 'status-ready' : 'status-completed',
             )}
           >
             <span className={clsx('size-1.5 rounded-full bg-current', isOpen && 'animate-pulse-dot')} aria-hidden />
@@ -103,7 +102,7 @@ export function SiteHeader({
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-label="Menu"
-            className="grid size-9 place-items-center rounded-lg hover:bg-black/5 md:hidden"
+            className="site-hover grid size-9 place-items-center rounded-lg md:hidden"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               {menuOpen ? <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /> : <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />}
@@ -120,7 +119,7 @@ export function SiteHeader({
                 key={link.path}
                 href={`${base}${link.path}`}
                 onClick={() => setMenuOpen(false)}
-                className="rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-black/5"
+                className="site-hover rounded-lg px-3 py-2.5 text-sm font-medium"
               >
                 {link.label}
               </Link>

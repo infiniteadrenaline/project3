@@ -127,7 +127,7 @@ export function MyVisitsClient({
         </p>
       </header>
 
-      <div className="mt-5 inline-flex rounded-xl bg-cream-200/80 p-1" role="tablist">
+      <div className="site-track mt-5 inline-flex rounded-xl p-1" role="tablist">
         {[
           { key: 'orders' as const, label: `Orders${activeOrders.length ? ` (${activeOrders.length})` : ''}` },
           { key: 'reservations' as const, label: `Reservations${upcoming.length ? ` (${upcoming.length})` : ''}` },
@@ -140,7 +140,7 @@ export function MyVisitsClient({
             onClick={() => setTab(item.key)}
             className={clsx(
               'rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors',
-              tab === item.key ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-700',
+              tab === item.key ? 'bg-[var(--site-surface)] text-[var(--site-text)] shadow-sm' : 'text-[var(--site-muted)] hover:text-[var(--site-text)]',
             )}
           >
             {item.label}
@@ -201,7 +201,7 @@ export function MyVisitsClient({
               </div>
 
               {reservation.notes ? (
-                <p className="mt-2.5 rounded-lg bg-cream-100 px-3 py-2 text-[12.5px] text-ink-700">
+                <p className="mt-2.5 rounded-lg bg-[var(--site-sunken)] px-3 py-2 text-[12.5px] text-[var(--site-text)]">
                   Your note: {reservation.notes}
                 </p>
               ) : null}
@@ -247,7 +247,7 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
 
   return (
     <article className={clsx('card overflow-hidden', muted && 'opacity-75')}>
-      <div className="flex items-start justify-between gap-3 border-b border-cream-200 px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b border-[var(--site-border)] px-4 py-3">
         <div>
           <p className="font-display text-[17px] font-semibold text-ink-900">{order.reference}</p>
           <p className="mt-0.5 text-[12.5px] text-ink-500">
@@ -264,7 +264,7 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
       </div>
 
       {!cancelled ? (
-        <div className="border-b border-cream-200 px-4 py-3.5">
+        <div className="border-b border-[var(--site-border)] px-4 py-3.5">
           <ol className="flex items-center gap-1">
             {ORDER_STEPS.slice(0, 4).map((step, index) => {
               const reached = stepIndex >= index;
@@ -274,7 +274,7 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
                   <span
                     className={clsx(
                       'grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold',
-                      reached ? 'bg-terracotta-500 text-white' : 'bg-cream-200 text-ink-500',
+                      reached ? 'site-on-fill' : 'bg-[var(--site-sunken)] text-[var(--site-muted)]',
                       current && 'ring-3 ring-terracotta-100',
                     )}
                     aria-hidden
@@ -291,7 +291,7 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
                   </span>
                   {index < 3 ? (
                     <span
-                      className={clsx('h-px flex-1', stepIndex > index ? 'bg-terracotta-300' : 'bg-cream-300')}
+                      className={clsx('h-px flex-1', stepIndex > index ? 'bg-[var(--site-primary)]' : 'bg-[var(--site-border)]')}
                       aria-hidden
                     />
                   ) : null}
@@ -322,15 +322,15 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
       </ul>
 
       {order.notes ? (
-        <p className="border-t border-cream-200 px-4 py-2.5 text-[12.5px] text-ink-700">Note: {order.notes}</p>
+        <p className="border-t border-[var(--site-border)] px-4 py-2.5 text-[12.5px] text-[var(--site-text)]">Note: {order.notes}</p>
       ) : null}
       {order.reject_reason ? (
-        <p className="border-t border-cream-200 bg-red-50 px-4 py-2.5 text-[12.5px] text-red-800">
+        <p className="border-t border-[var(--site-border)] bg-[var(--status-rejected-bg)] px-4 py-2.5 text-[12.5px] text-[var(--status-rejected-text)]">
           {order.reject_reason}
         </p>
       ) : null}
 
-      <div className="flex items-center justify-between gap-3 border-t border-cream-200 bg-cream-50 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-3 border-t border-[var(--site-border)] bg-[var(--site-sunken)] px-4 py-2.5">
         <span className="text-[12.5px] text-ink-500">Paid at the restaurant</span>
         <span className="text-[14px] font-semibold text-ink-900">{formatMoney(order.subtotal_cents)}</span>
       </div>
@@ -345,7 +345,7 @@ function EmptyState({ title, body, cta }: { title: string; body: string; cta: { 
       <p className="mx-auto mt-2 max-w-sm text-[13.5px] leading-relaxed text-ink-500">{body}</p>
       <Link
         href={cta.href}
-        className="mt-4 inline-flex h-10 items-center rounded-xl bg-terracotta-500 px-4 text-[13.5px] font-semibold text-white transition hover:bg-terracotta-600"
+        className="mt-4 inline-flex h-10 items-center rounded-xl site-cta px-4 text-[13.5px] font-semibold transition"
       >
         {cta.label}
       </Link>

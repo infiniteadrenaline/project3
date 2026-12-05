@@ -28,7 +28,7 @@ export default function SiteError({ error, reset }: { error: Error & { digest?: 
         <button
           type="button"
           onClick={reset}
-          className="rounded-full bg-ink-900 px-5 py-3 text-sm font-semibold text-cream-50 transition hover:bg-ink-700"
+          className="rounded-full site-selected px-5 py-3 text-sm font-semibold transition"
         >
           Try again
         </button>

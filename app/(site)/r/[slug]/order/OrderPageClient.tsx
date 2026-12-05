@@ -141,7 +141,7 @@ export function OrderPageClient({
   if (lines.length === 0) {
     return (
       <div className="container-page max-w-2xl py-16 text-center">
-        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-cream-200 text-ink-500">
+        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--site-sunken)] text-[var(--site-muted)]">
           <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 10h16M6 10V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M5 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
           </svg>
@@ -152,7 +152,7 @@ export function OrderPageClient({
         </p>
         <Link
           href="/restaurant/menu"
-          className="mt-6 inline-flex h-11 items-center rounded-xl bg-terracotta-500 px-5 text-sm font-semibold text-white transition hover:bg-terracotta-600"
+          className="mt-6 inline-flex h-11 items-center rounded-xl site-cta px-5 text-sm font-semibold transition"
         >
           Open the menu
         </Link>
@@ -171,8 +171,8 @@ export function OrderPageClient({
 
       <section className="mt-6 space-y-2.5">
         {lines.map((line) => (
-          <article key={line.key} className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-cream-200">
-            <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-cream-200">
+          <article key={line.key} className="flex gap-3 rounded-2xl bg-[var(--site-surface)] p-3 ring-1 ring-[var(--site-border)]">
+            <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-[var(--site-sunken)]">
               {line.imageUrl ? (
                 <Image src={line.imageUrl} alt="" fill sizes="64px" className="object-cover" />
               ) : null}
@@ -197,7 +197,7 @@ export function OrderPageClient({
                     type="button"
                     onClick={() => setQuantity(line.key, line.quantity - 1)}
                     aria-label={`Decrease ${line.name}`}
-                    className="grid size-7 place-items-center rounded-full bg-cream-100 text-ink-700 ring-1 ring-cream-300 hover:bg-cream-200"
+                    className="grid size-7 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
                   >
                     −
                   </button>
@@ -206,7 +206,7 @@ export function OrderPageClient({
                     type="button"
                     onClick={() => setQuantity(line.key, line.quantity + 1)}
                     aria-label={`Increase ${line.name}`}
-                    className="grid size-7 place-items-center rounded-full bg-cream-100 text-ink-700 ring-1 ring-cream-300 hover:bg-cream-200"
+                    className="grid size-7 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
                   >
                     +
                   </button>
@@ -226,7 +226,7 @@ export function OrderPageClient({
 
       <section className="mt-8 space-y-5">
         <div>
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">When is this for?</h2>
+          <h2 className="text-[13px] font-semibold tracking-wide text-[var(--site-text)] uppercase">When is this for?</h2>
           <SegmentedControl<Channel>
             className="mt-2 w-full"
             value={channel}
@@ -328,16 +328,16 @@ export function OrderPageClient({
         </p>
       ) : null}
 
-      <div className="mt-6 rounded-2xl bg-white p-4 ring-1 ring-cream-200">
+      <div className="mt-6 rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]">
         <div className="flex items-center justify-between text-[13px] text-ink-500">
           <span>Subtotal</span>
           <span>{formatMoney(subtotalCents)}</span>
         </div>
         <div className="mt-1.5 flex items-center justify-between text-[13px] text-ink-500">
           <span>Payment</span>
-          <span className="font-medium text-ink-700">Settled at the restaurant</span>
+          <span className="font-medium text-[var(--site-text)]">Settled at the restaurant</span>
         </div>
-        <div className="mt-3 flex items-center justify-between border-t border-cream-200 pt-3">
+        <div className="mt-3 flex items-center justify-between border-t border-[var(--site-border)] pt-3">
           <span className="text-[15px] font-semibold text-ink-900">Total</span>
           <span className="text-[17px] font-semibold text-ink-900">{formatMoney(subtotalCents)}</span>
         </div>
@@ -386,7 +386,7 @@ function OrderConfirmation({
             Awaiting the kitchen
           </span>
         </div>
-        <dl className="mt-5 space-y-2 border-t border-cream-200 pt-4 text-[13.5px]">
+        <dl className="mt-5 space-y-2 border-t border-[var(--site-border)] pt-4 text-[13.5px]">
           <div className="flex justify-between">
             <dt className="text-ink-500">Type</dt>
             <dd className="font-medium text-ink-900">
@@ -407,13 +407,13 @@ function OrderConfirmation({
       <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
         <Link
           href="/restaurant/my"
-          className="inline-flex h-12 items-center justify-center rounded-xl bg-terracotta-500 text-sm font-semibold text-white transition hover:bg-terracotta-600"
+          className="inline-flex h-12 items-center justify-center rounded-xl site-cta text-sm font-semibold transition"
         >
           Track this order
         </Link>
         <Link
           href={`/restaurant/my?order=${order.access_token}`}
-          className="inline-flex h-12 items-center justify-center rounded-xl bg-white text-sm font-semibold text-ink-900 ring-1 ring-cream-300 transition hover:bg-cream-100"
+          className="inline-flex h-12 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
         >
           Add more in a moment
         </Link>

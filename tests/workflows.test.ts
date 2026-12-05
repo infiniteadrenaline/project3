@@ -1677,6 +1677,63 @@ test('website customization reaches the public site and can be restored', async 
   assert.equal(restore.status, 200, JSON.stringify(restore.data));
 });
 
+/**
+ * The customization feature is only finished if a guest actually sees the
+ * theme. PR #6 themed the homepage and part of the menu; every other guest page
+ * still rendered the platform palette. This walks all six pages a customer can
+ * reach and asserts the owner's variables — and the dark-theme status tones
+ * derived from them — are on each one.
+ */
+test('the theme is applied to every customer page', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  // A dark palette is the harder case: it is the one that exposes components
+  // still painted with the platform's light surfaces.
+  const darkTheme = {
+    primaryColor: '#1e6f5c',
+    backgroundColor: '#0f1a17',
+    buttonColor: '#e8c468',
+    headingFont: 'georgia',
+    bodyFont: 'helvetica',
+  };
+  const painted = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: darkTheme });
+  assert.equal(painted.status, 200, JSON.stringify(painted.data));
+
+  const pages = ['', '/menu', '/reserve', '/order', '/chat', '/my'];
+  for (const page of pages) {
+    const response = await fetch(`${BASE}/r/${SEEDED_SLUG}${page}`);
+    assert.equal(response.status, 200, `${page || '/'} should render`);
+    const html = await response.text();
+    assert.match(html, /class="[^"]*site-scope/, `${page || '/'} is inside the theme scope`);
+    assert.match(html, /--site-primary:#1e6f5c/, `${page || '/'} carries the owner's primary colour`);
+    assert.match(html, /--site-bg:#0f1a17/, `${page || '/'} carries the owner's background`);
+    assert.match(html, /--site-scheme:dark/, `${page || '/'} is detected as dark`);
+    // Status chips must be recomputed for a dark surface, not left on the pale
+    // platform tints that vanish against a near-black page.
+    assert.match(html, /--status-confirmed-bg:#[0-9a-f]{6}/, `${page || '/'} emits dark-theme status tones`);
+  }
+
+  // The button colour is the owner's, and the label on it is chosen for
+  // contrast rather than left as a fixed white.
+  const chat = await (await fetch(`${BASE}/r/${SEEDED_SLUG}/chat`)).text();
+  assert.match(chat, /--site-button:#e8c468/, 'the button colour is the owner\'s');
+  assert.match(chat, /--site-button-text:#1a1a1a/, 'a light button gets a dark label');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: original.primary_color,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+    },
+  });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
 test('customization is validated on the server, not just in the form', async () => {
   const manager = await staffSession(MANAGER);
 

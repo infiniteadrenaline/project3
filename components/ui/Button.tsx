@@ -8,8 +8,11 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
+  // The label colour is a variable so a themed button keeps its contrast when
+  // the owner picks a light or dark button colour. `--site-button-text` falls
+  // back to white outside a theme, where the platform terracotta is used.
   primary:
-    'bg-terracotta-500 text-white shadow-sm hover:bg-terracotta-600 active:bg-terracotta-700 disabled:bg-terracotta-300',
+    'site-cta shadow-sm disabled:opacity-60',
   secondary:
     'bg-white text-ink-900 ring-1 ring-cream-300 shadow-sm hover:bg-cream-100 active:bg-cream-200 disabled:text-ink-500',
   ghost: 'text-ink-700 hover:bg-cream-200/70 active:bg-cream-300/60 disabled:text-ink-500/60',
