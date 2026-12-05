@@ -185,7 +185,7 @@ export function CustomerChat({
         <div className="flex flex-col">
           <div
             ref={scrollRef}
-            className="scrollbar-thin max-h-[52svh] min-h-[16rem] flex-1 space-y-3 overflow-y-auto rounded-2xl bg-white p-4 ring-1 ring-cream-200"
+            className="scrollbar-thin max-h-[52svh] min-h-[16rem] flex-1 space-y-3 overflow-y-auto rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]"
             role="log"
             aria-live="polite"
             aria-label="Conversation"
@@ -196,7 +196,7 @@ export function CustomerChat({
           </div>
 
           {conversation.status === 'closed' ? (
-            <div className="mt-3 rounded-xl bg-cream-100 px-4 py-3">
+            <div className="mt-3 rounded-xl bg-[var(--site-sunken)] px-4 py-3">
               <p className="text-[13px] text-ink-700">
                 We closed this conversation, usually because your visit is done. Start a new one any time.
               </p>
@@ -236,7 +236,7 @@ export function CustomerChat({
               maxLength={4000}
               placeholder="Write a message…"
               disabled={conversation.status === 'closed'}
-              className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+              className="site-input max-h-32 min-h-11 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-[15px]"
             />
             <Button type="submit" size="md" loading={sending} disabled={!draft.trim() || conversation.status === 'closed'}>
               Send
@@ -290,7 +290,7 @@ export function CustomerChat({
                 key={prompt}
                 type="button"
                 onClick={() => setDraft(prompt)}
-                className="rounded-full bg-cream-100 px-3 py-1.5 text-[12.5px] text-ink-700 ring-1 ring-cream-300 transition hover:bg-cream-200"
+                className="rounded-full bg-[var(--site-surface)] px-3 py-1.5 text-[12.5px] text-[var(--site-text)] ring-1 ring-[var(--site-border)] transition hover:bg-[var(--site-sunken)]"
               >
                 {prompt}
               </button>
@@ -308,7 +308,7 @@ export function CustomerChat({
               rows={4}
               maxLength={4000}
               placeholder="Hello, I would like to visit in about 30 minutes. Do you have a table for two?"
-              className="mt-1.5 w-full rounded-xl border border-cream-300 bg-white px-3.5 py-2.5 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+              className="site-input mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-[15px]"
             />
           </div>
 
@@ -333,7 +333,7 @@ function Bubble({ message }: { message: Message }) {
 
   if (isSystem) {
     return (
-      <p className="mx-auto max-w-xs rounded-lg bg-cream-100 px-3 py-1.5 text-center text-[12px] text-ink-500">
+      <p className="mx-auto max-w-xs rounded-lg bg-[var(--site-sunken)] px-3 py-1.5 text-center text-[12px] text-[var(--site-muted)]">
         {message.body}
       </p>
     );
@@ -348,8 +348,8 @@ function Bubble({ message }: { message: Message }) {
         className={clsx(
           'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap',
           isMine
-            ? 'rounded-br-md bg-terracotta-500 text-white'
-            : 'rounded-bl-md bg-cream-100 text-ink-900 ring-1 ring-cream-200',
+            ? 'rounded-br-md site-on-fill'
+            : 'rounded-bl-md bg-[var(--site-sunken)] text-[var(--site-text)] ring-1 ring-[var(--site-border)]',
         )}
       >
         {message.body}

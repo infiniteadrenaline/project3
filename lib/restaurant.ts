@@ -28,6 +28,21 @@ export type Restaurant = {
   timezone: string;
   accepts_orders: boolean;
   order_lead_minutes: number;
+  /** Website customization (migration 007). Resolved into a theme by lib/theme.ts. */
+  logo_url: string | null;
+  tagline_visible: boolean;
+  primary_color: string;
+  background_color: string;
+  button_color: string;
+  heading_font: string;
+  body_font: string;
+  home_layout: string;
+  hero_style: string;
+  hero_headline: string | null;
+  hero_subheadline: string | null;
+  menu_layout: string;
+  menu_columns: number;
+  sections: unknown;
   /** Platform account that owns this restaurant; null for seed/demo data. */
   owner_account_id: string | null;
 };

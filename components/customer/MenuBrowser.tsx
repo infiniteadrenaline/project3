@@ -9,15 +9,27 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { useCart, type CartOption } from './CartProvider';
+import type { MenuLayout } from '@/lib/theme';
+
+/** Column counts are 1..3 and map to static classes so Tailwind emits them. */
+const COLUMN_CLASS: Record<number, string> = {
+  1: 'sm:grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-3',
+};
 
 export function MenuBrowser({
   categories,
   acceptsOrders,
   initialCategory,
+  layout = 'list',
+  columns = 2,
 }: {
   categories: MenuCategory[];
   acceptsOrders: boolean;
   initialCategory?: string;
+  layout?: MenuLayout;
+  columns?: number;
 }) {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategory ?? categories[0]?.id ?? 'all');
   const [search, setSearch] = useState('');
@@ -42,11 +54,11 @@ export function MenuBrowser({
 
   return (
     <div>
-      <div className="sticky top-16 z-30 -mx-5 mb-5 border-b border-cream-200 bg-cream-50/95 px-5 py-3 backdrop-blur-md">
+      <div className="site-sticky sticky top-16 z-30 -mx-5 mb-5 border-b border-[var(--site-border)] px-5 py-3 backdrop-blur-md">
         <div className="relative">
           <svg
             viewBox="0 0 24 24"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-500"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--site-muted)]"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -61,7 +73,7 @@ export function MenuBrowser({
             type="search"
             placeholder="Search the menu"
             aria-label="Search the menu"
-            className="h-10 w-full rounded-xl border border-cream-300 bg-white pr-3 pl-10 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+            className="site-input h-10 w-full rounded-xl border pr-3 pl-10 text-[15px]"
           />
         </div>
 
@@ -82,76 +94,31 @@ export function MenuBrowser({
       </div>
 
       {shown.length === 0 ? (
-        <p className="py-16 text-center text-sm text-ink-500">Nothing matches “{search}”. Try another word.</p>
+        <p className="py-16 text-center text-sm text-[var(--site-muted)]">Nothing matches “{search}”. Try another word.</p>
       ) : null}
 
       <div className="space-y-12">
         {shown.map((category) => (
           <section key={category.id} aria-labelledby={`cat-${category.id}`}>
             <div className="mb-4">
-              <h2 id={`cat-${category.id}`} className="font-display text-2xl font-semibold text-ink-900">
+              <h2 id={`cat-${category.id}`} className="text-2xl font-semibold">
                 {category.name}
               </h2>
-              {category.description ? <p className="mt-1 text-sm text-ink-500">{category.description}</p> : null}
+              {category.description ? <p className="site-muted mt-1 text-sm">{category.description}</p> : null}
             </div>
 
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <ul
+              className={
+                layout === 'grid'
+                  ? `grid gap-4 ${COLUMN_CLASS[columns] ?? COLUMN_CLASS[2]}`
+                  : layout === 'compact'
+                    ? 'grid gap-1.5'
+                    : `grid gap-3 ${COLUMN_CLASS[columns] ?? COLUMN_CLASS[2]}`
+              }
+            >
               {category.items.map((item) => (
                 <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItem(item)}
-                    className="group flex w-full gap-3.5 rounded-2xl bg-white p-3 text-left ring-1 ring-cream-200 transition hover:ring-terracotta-300 disabled:opacity-60"
-                    disabled={!item.is_available}
-                  >
-                    <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-cream-200">
-                      {item.image_url ? (
-                        <Image
-                          src={item.image_url}
-                          alt=""
-                          fill
-                          sizes="96px"
-                          className="object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="grid size-full place-items-center text-cream-300">
-                          <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-                            <path strokeLinecap="round" d="M4 18h16M6 18V9a6 6 0 0 1 12 0v9" />
-                          </svg>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-display text-[16px] leading-snug font-semibold text-ink-900">
-                          {item.name}
-                        </h3>
-                        <span className="shrink-0 text-[14px] font-semibold text-ink-700">
-                          {formatMoney(item.price_cents)}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-ink-500">{item.description}</p>
-                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
-                        {item.dietary_tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-full bg-olive-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-olive-700 uppercase"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                        {!item.is_available ? (
-                          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-zinc-600 uppercase">
-                            Sold out
-                          </span>
-                        ) : null}
-                        {item.option_groups.length && item.is_available ? (
-                          <span className="text-[11.5px] font-medium text-terracotta-600">Customisable</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </button>
+                  <MenuItemCard item={item} layout={layout} onSelect={() => setSelectedItem(item)} />
                 </li>
               ))}
             </ul>
@@ -185,10 +152,128 @@ function CategoryChip({
       aria-pressed={active}
       className={clsx(
         'h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-        active ? 'bg-ink-900 text-cream-50' : 'bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-100',
+        active ? 'site-selected' : 'bg-[var(--site-surface)] text-[var(--site-muted)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]',
       )}
     >
       {children}
+    </button>
+  );
+}
+
+/**
+ * One dish, in whichever of the three menu layouts the owner chose.
+ *
+ * Compact is the same information with the photo dropped and the row tightened,
+ * so a long menu stays scannable; grid promotes the photo to the dominant
+ * element. All three open the same detail sheet.
+ */
+function MenuItemCard({
+  item,
+  layout,
+  onSelect,
+}: {
+  item: MenuItem;
+  layout: MenuLayout;
+  onSelect: () => void;
+}) {
+  const tags = (
+    <>
+      {item.dietary_tags.map((tag) => (
+        <span
+          key={tag}
+          className="rounded-full bg-olive-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-olive-700 uppercase"
+        >
+          {tag}
+        </span>
+      ))}
+      {!item.is_available ? (
+        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium tracking-wide text-zinc-600 uppercase">
+          Sold out
+        </span>
+      ) : null}
+      {item.option_groups.length && item.is_available ? (
+        <span className="site-accent text-[11.5px] font-medium">Customisable</span>
+      ) : null}
+    </>
+  );
+
+  if (layout === 'compact') {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        disabled={!item.is_available}
+        className="flex w-full items-baseline justify-between gap-4 rounded-lg px-3 py-2.5 text-left transition hover:bg-black/[0.035] disabled:opacity-60"
+      >
+        <span className="min-w-0">
+          <span className="text-[15px] font-semibold">{item.name}</span>
+          {item.description ? (
+            <span className="site-muted mt-0.5 line-clamp-1 block text-[13px]">{item.description}</span>
+          ) : null}
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags}</span>
+        </span>
+        <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+      </button>
+    );
+  }
+
+  if (layout === 'grid') {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        disabled={!item.is_available}
+        className="site-surface group flex w-full flex-col overflow-hidden rounded-2xl border text-left transition hover:shadow-[var(--shadow-lift)] disabled:opacity-60"
+      >
+        <span className="relative block aspect-[4/3] overflow-hidden bg-black/5">
+          {item.image_url ? (
+            <Image
+              src={item.image_url}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 100vw, 33vw"
+              className="object-cover transition duration-500 group-hover:scale-[1.04]"
+            />
+          ) : null}
+        </span>
+        <span className="flex flex-1 flex-col p-4">
+          <span className="flex items-start justify-between gap-2">
+            <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
+            <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+          </span>
+          <span className="site-muted mt-1 line-clamp-2 block text-[13px] leading-snug">{item.description}</span>
+          <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">{tags}</span>
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={!item.is_available}
+      className="site-surface group flex w-full gap-3.5 rounded-2xl border p-3 text-left transition hover:shadow-[var(--shadow-card)] disabled:opacity-60"
+    >
+      <span className="relative block size-24 shrink-0 overflow-hidden rounded-xl bg-black/5">
+        {item.image_url ? (
+          <Image
+            src={item.image_url}
+            alt=""
+            fill
+            sizes="96px"
+            className="object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-start justify-between gap-2">
+          <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
+          <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+        </span>
+        <span className="site-muted mt-1 line-clamp-2 block text-[13px] leading-snug">{item.description}</span>
+        <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">{tags}</span>
+      </span>
     </button>
   );
 }
@@ -243,7 +328,7 @@ function ItemSheet({
       footer={
         <div className="space-y-2">
           {missing.length ? (
-            <p className="text-center text-[12.5px] text-terracotta-700">
+            <p className="text-center text-[12.5px] text-[var(--site-primary-strong)]">
               Choose {missing[0].name.toLowerCase()} to continue.
             </p>
           ) : null}
@@ -275,20 +360,20 @@ function ItemSheet({
     >
       <div className="space-y-5">
         {item.image_url ? (
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-cream-200">
+          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[var(--site-sunken)]">
             <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 640px) 100vw, 500px" className="object-cover" />
           </div>
         ) : null}
 
-        <p className="text-[14.5px] leading-relaxed text-ink-700">{item.description}</p>
+        <p className="text-[14.5px] leading-relaxed text-[var(--site-muted)]">{item.description}</p>
 
         {groups.map((group) => {
           const picked = selected[group.id] ?? [];
           return (
             <fieldset key={group.id}>
-              <legend className="flex w-full items-baseline justify-between gap-2 text-[13px] font-semibold text-ink-900">
+              <legend className="flex w-full items-baseline justify-between gap-2 text-[13px] font-semibold text-[var(--site-text)]">
                 <span>{group.name}</span>
-                <span className="text-[12px] font-normal text-ink-500">
+                <span className="text-[12px] font-normal text-[var(--site-muted)]">
                   {group.min_select > 0 ? `Required · choose ${group.min_select}` : `Optional · up to ${group.max_select}`}
                 </span>
               </legend>
@@ -304,8 +389,8 @@ function ItemSheet({
                       className={clsx(
                         'flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-[14px] transition',
                         active
-                          ? 'border-terracotta-300 bg-terracotta-50 text-ink-900'
-                          : 'border-cream-300 bg-white text-ink-700 hover:bg-cream-100',
+                          ? 'border-[var(--site-primary)] bg-[var(--site-primary-soft)] text-[var(--site-text)]'
+                          : 'border-[var(--site-border)] bg-[var(--site-surface)] text-[var(--site-text)] hover:bg-[var(--site-sunken)]',
                       )}
                     >
                       <span className="flex items-center gap-2.5">
@@ -313,7 +398,7 @@ function ItemSheet({
                           className={clsx(
                             'grid size-4.5 place-items-center border-2 transition',
                             group.max_select === 1 ? 'rounded-full' : 'rounded-[5px]',
-                            active ? 'border-terracotta-500 bg-terracotta-500 text-white' : 'border-cream-300',
+                            active ? 'site-on-fill border-transparent' : 'border-[var(--site-border)]',
                           )}
                           aria-hidden
                         >
@@ -326,7 +411,7 @@ function ItemSheet({
                         {option.name}
                       </span>
                       {option.price_delta_cents !== 0 ? (
-                        <span className="shrink-0 text-[13px] text-ink-500">
+                        <span className="shrink-0 text-[13px] text-[var(--site-muted)]">
                           {option.price_delta_cents > 0 ? '+' : '−'}
                           {formatMoney(Math.abs(option.price_delta_cents))}
                         </span>
@@ -340,8 +425,8 @@ function ItemSheet({
         })}
 
         <div>
-          <label htmlFor="item-notes" className="block text-[13px] font-semibold text-ink-900">
-            Anything else? <span className="font-normal text-ink-500">(allergies, swaps)</span>
+          <label htmlFor="item-notes" className="block text-[13px] font-semibold text-[var(--site-text)]">
+            Anything else? <span className="font-normal text-[var(--site-muted)]">(allergies, swaps)</span>
           </label>
           <textarea
             id="item-notes"
@@ -350,29 +435,29 @@ function ItemSheet({
             rows={2}
             maxLength={500}
             placeholder="e.g. no chili on the side, please"
-            className="mt-2 w-full rounded-xl border border-cream-300 px-3.5 py-2.5 text-[15px] placeholder:text-ink-500/60 focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
+            className="site-input mt-2 w-full rounded-xl border px-3.5 py-2.5 text-[15px]"
           />
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-cream-100 px-4 py-3">
-          <span className="text-[13px] font-medium text-ink-700">Quantity</span>
+        <div className="flex items-center justify-between rounded-xl bg-[var(--site-sunken)] px-4 py-3">
+          <span className="text-[13px] font-medium text-[var(--site-text)]">Quantity</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               aria-label="Decrease quantity"
-              className="grid size-8 place-items-center rounded-full bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-50"
+              className="grid size-8 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
             >
               −
             </button>
-            <span className="w-8 text-center text-[15px] font-semibold text-ink-900" aria-live="polite">
+            <span className="w-8 text-center text-[15px] font-semibold text-[var(--site-text)]" aria-live="polite">
               {quantity}
             </span>
             <button
               type="button"
               onClick={() => setQuantity((q) => Math.min(20, q + 1))}
               aria-label="Increase quantity"
-              className="grid size-8 place-items-center rounded-full bg-white text-ink-700 ring-1 ring-cream-300 hover:bg-cream-50"
+              className="grid size-8 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
             >
               +
             </button>
@@ -387,13 +472,13 @@ export function CartBar({ href = '/order' }: { href?: string }) {
   const { count, subtotalCents } = useCart();
   if (count === 0) return null;
   return (
-    <div className="sticky bottom-0 z-30 -mx-5 mt-8 bg-gradient-to-t from-cream-50 via-cream-50 to-transparent px-5 pt-4 pb-4">
+    <div className="site-fade-top sticky bottom-0 z-30 -mx-5 mt-8 px-5 pt-4 pb-4">
       <a
         href={href}
-        className="flex h-13 items-center justify-between gap-3 rounded-xl bg-terracotta-500 px-4 text-white shadow-[var(--shadow-lift)] transition hover:bg-terracotta-600"
+        className="flex h-13 items-center justify-between gap-3 rounded-xl site-cta px-4 shadow-[var(--shadow-lift)] transition"
       >
         <span className="inline-flex items-center gap-2 text-[14px] font-semibold">
-          <span className="grid size-6 place-items-center rounded-full bg-white/20 text-[12px]">{count}</span>
+          <span className="grid size-6 place-items-center rounded-full bg-[color-mix(in_srgb,currentColor_22%,transparent)] text-[12px]">{count}</span>
           Review order
         </span>
         <span className="text-[15px] font-semibold">{formatMoney(subtotalCents)}</span>

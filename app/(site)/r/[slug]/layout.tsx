@@ -4,6 +4,7 @@ import { getSiteContext, formatTime } from '@/lib/site';
 import { WEEKDAYS } from '@/lib/restaurant';
 import { SiteHeader } from '@/components/customer/SiteHeader';
 import { BottomNav } from '@/components/customer/BottomNav';
+import { themeStyle } from '@/lib/theme';
 
 /** The guest site carries the restaurant's own branding, not the platform's. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -33,11 +34,15 @@ export default async function SiteLayout({
   const orderedDays = [...Array(7)].map((_, index) => (today + index) % 7);
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    // The theme lands on this wrapper, so every page and component below it
+    // inherits the owner's colours and fonts. `site-scope` switches the shared
+    // Tailwind classes onto those variables (see globals.css).
+    <div className="site-scope flex min-h-dvh flex-col" style={themeStyle(restaurant.theme)}>
       <SiteHeader
         slug={restaurant.slug}
         name={restaurant.name}
         logoText={restaurant.logoText}
+        logoUrl={restaurant.theme.logoUrl}
         isOpen={now.open}
         statusLabel={now.label}
       />

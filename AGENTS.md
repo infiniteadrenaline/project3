@@ -85,6 +85,30 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   rows survive cleanup.
 - **Seed password.** Manager password defaults to `Lumina!2026` unless
   `SEED_MANAGER_PASSWORD` is set; the seed prints what it actually used.
+- **Website customization goes through `lib/theme.ts`.** The stored columns in
+  `restaurants` are never read directly by a page. `resolveTheme()` normalises
+  them into `ThemeSettings` and `themeStyle()` turns that into CSS variables.
+  The manager preview calls the same functions, so it cannot drift from the
+  live site. Add a new knob there, not inline in the page.
+- **The guest theme covers every page from one wrapper.** The layout puts
+  `themeStyle()` on `.site-scope`, and `globals.css` rebinds the Tailwind colour
+  tokens inside it, so a component written with `bg-cream-200` repaints without
+  being touched. Two things fall outside that remap and need the explicit
+  classes: opacity modifiers (`bg-cream-50/95` compiles to literal rgba) and
+  `--color-white`, which serves both `bg-white` cards and `text-white` labels.
+  Text on a filled surface should use `site-cta`, `site-on-fill` or
+  `site-selected` rather than `text-white`, or a light button colour gets an
+  invisible label. Check both a light and a dark palette when changing a guest
+  component; the dark one is where hardcoded surfaces show up.
+- **Image URLs are two kinds.** `imageUrlSchema` in `lib/image-hosts.ts` accepts
+  either a relative `/api/assets/<uuid>/<kind>` path (our own uploads) or an
+  absolute https URL on an `IMAGE_HOSTS` allowlist. The relative form matters:
+  the settings form resubmits the stored value on the next save, so rejecting it
+  makes the whole form unsavable after an upload.
+- **Uploads are validated by magic bytes, not `Content-Type`.**
+  `detectImageType()` in `lib/assets.ts` is the gate; a file's declared type is
+  client-controlled. Assets live in Postgres as `bytea` because the deploy
+  target's filesystem is read-only and does not survive a deploy.
 
 ## Migrations
 

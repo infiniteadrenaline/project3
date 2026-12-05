@@ -12,6 +12,13 @@ export type Status =
   | 'confirmed'
   | 'seated';
 
+/**
+ * Inside a themed storefront the badge reads its colours from the variables
+ * `themeStyle` emits for this background, so the hue stays semantic (amber for
+ * pending, red for rejected) while the tint stays legible on a dark page. That
+ * rule lives in globals.css under `.site-scope`; outside a theme the static
+ * classes below are what render, which is why the manager console is unchanged.
+ */
 const STATUS_STYLES: Record<string, string> = {
   submitted: 'bg-amber-50 text-amber-800 ring-amber-600/20',
   accepted: 'bg-blue-50 text-blue-800 ring-blue-600/20',
@@ -55,6 +62,8 @@ export function StatusBadge({
     <span
       className={clsx(
         'inline-flex items-center gap-1.5 rounded-full font-medium ring-1 ring-inset whitespace-nowrap',
+        'site-status',
+        `status-${status in STATUS_STYLES ? status : 'completed'}`,
         size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
         STATUS_STYLES[status] ?? 'bg-zinc-100 text-zinc-700 ring-zinc-500/20',
         className,

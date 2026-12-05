@@ -1,6 +1,7 @@
 import { ok, route } from '@/lib/api';
 import { restaurantFromRequest, getOpeningHours, describeToday } from '@/lib/restaurant';
 import { minutesInZone } from '@/lib/timezone';
+import { resolveTheme } from '@/lib/theme';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,9 @@ export const GET = route(async (req) => {
       heroImageUrl: restaurant.hero_image_url,
       logoText: restaurant.logo_text,
       accentColor: restaurant.accent_color,
+      // Resolved exactly as the storefront resolves it, so an API consumer and
+      // the guest page never disagree about what the site looks like.
+      theme: resolveTheme(restaurant),
       acceptsOrders: restaurant.accepts_orders,
       reservation: {
         maxPartySize: restaurant.max_party_size,
