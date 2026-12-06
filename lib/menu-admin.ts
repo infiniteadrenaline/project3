@@ -21,7 +21,14 @@ export const itemSchema = z
   .object({
     categoryId: z.string().uuid('Choose a category.'),
     name: z.string().trim().min(1, 'Give the dish a name.').max(120),
-    description: z.string().trim().max(800).optional(),
+    /** One-line summary for the menu row. */
+    description: z.string().trim().max(300).optional(),
+    /** Long-form copy for the dish page. */
+    longDescription: z.string().trim().max(4000).optional(),
+    ingredients: z.string().trim().max(2000).optional(),
+    allergens: z.string().trim().max(1000).optional(),
+    dietaryInfo: z.string().trim().max(1000).optional(),
+    preparationNotes: z.string().trim().max(2000).optional(),
     priceCents: z.coerce.number().int().min(0, 'Price cannot be negative.').max(1_000_000),
     imageUrl: imageUrlSchema.optional(),
     isAvailable: z.boolean().default(true),
@@ -98,26 +105,61 @@ export async function saveMenuItem(restaurantId: string, auditActor: AuditActor,
 
   return withTransaction(async (client) => {
     let id = itemId;
-    const imageUrl = item.imageUrl ? item.imageUrl : null;
+    const details = [
+      item.longDescription ?? null,
+      item.ingredients ?? null,
+      item.allergens ?? null,
+      item.dietaryInfo ?? null,
+      item.preparationNotes ?? null,
+    ];
+
+    /**
+     * `image_url` is derived, never taken on trust when it names a gallery photo.
+     *
+     * The gallery sync owns that column whenever the dish has photos, so the
+     * submitted value is only honoured for a pasted external URL. A
+     * `/api/dish-images/…` value is accepted only if it still names a photo on
+     * *this* dish; anything else — a stale id from a deleted photo, or another
+     * restaurant's photo — is dropped rather than written back. Without this a
+     * client holding an old form could resurrect a deleted photo's URL, or
+     * point the dish at a photo that no longer exists.
+     */
+    let imageUrl: string | null = null;
+    const submitted = item.imageUrl ?? '';
+    if (submitted && !submitted.startsWith('/api/dish-images/')) {
+      imageUrl = submitted;
+    }
+    if (id) {
+      const gallery = await client.query<{ id: string }>(
+        'select id from menu_item_images where restaurant_id = $1 and menu_item_id = $2 and is_primary limit 1',
+        [restaurantId, id],
+      );
+      if (gallery.rows[0]) {
+        imageUrl = `/api/dish-images/${gallery.rows[0].id}`;
+      }
+    }
 
     if (id) {
       const updated = await client.query(
-        `update menu_items set category_id = $2, name = $3, description = $4, price_cents = $5, image_url = $6,
-                is_available = $7, is_featured = $8, dietary_tags = $9, sort_order = $10, updated_at = now()
-          where restaurant_id = $1 and id = $11 returning id`,
-        [restaurantId, item.categoryId, item.name, item.description ?? null, item.priceCents, imageUrl,
-         item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder, id],
+        `update menu_items set category_id = $2, name = $3, description = $4, long_description = $5,
+                ingredients = $6, allergens = $7, dietary_info = $8, preparation_notes = $9,
+                price_cents = $10, image_url = $11, is_available = $12, is_featured = $13,
+                dietary_tags = $14, sort_order = $15, updated_at = now()
+          where restaurant_id = $1 and id = $16 returning id`,
+        [restaurantId, item.categoryId, item.name, item.description ?? null, ...details,
+         item.priceCents, imageUrl, item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder, id],
       );
       if (!updated.rows[0]) throw new HttpError(404, 'Menu item not found.', 'not_found');
       // Replacement is safe because order lines keep immutable price/option snapshots.
       await client.query('delete from menu_option_groups where restaurant_id = $1 and menu_item_id = $2', [restaurantId, id]);
     } else {
       const inserted = await client.query<{ id: string }>(
-        `insert into menu_items (restaurant_id, category_id, name, description, price_cents, image_url,
+        `insert into menu_items (restaurant_id, category_id, name, description, long_description, ingredients,
+                                 allergens, dietary_info, preparation_notes, price_cents, image_url,
                                  is_available, is_featured, dietary_tags, sort_order)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-        [restaurantId, item.categoryId, item.name, item.description ?? null, item.priceCents, imageUrl,
-         item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder],
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+        [restaurantId, item.categoryId, item.name, item.description ?? null, ...details,
+         item.priceCents, imageUrl, item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder],
       );
       id = inserted.rows[0].id;
     }
@@ -223,4 +265,78 @@ export async function audit(
       JSON.stringify(detail),
     ],
   );
+}
+
+/**
+ * Applies a whole new order for categories or dishes.
+ *
+ * The client sends the ids it holds in the order it wants; positions are
+ * rewritten from the array index. Sending the full list rather than a
+ * "move item 3 up one" delta means a dropped request cannot leave the menu
+ * half-reordered, and two managers dragging at once converge on whichever
+ * save landed last instead of interleaving.
+ */
+export async function reorderMenu(
+  restaurantId: string,
+  auditActor: AuditActor,
+  kind: 'category' | 'item',
+  ids: string[],
+) {
+  if (!ids.length) return { ok: true };
+
+  const table = kind === 'category' ? 'menu_categories' : 'menu_items';
+  const owned = await query<{ id: string }>(
+    `select id from ${table} where restaurant_id = $1 and id = any($2::uuid[])`,
+    [restaurantId, ids],
+  );
+  if (owned.length !== ids.length) {
+    throw new HttpError(422, 'One of those entries is not on this menu.', 'invalid_reference');
+  }
+
+  await withTransaction(async (client) => {
+    for (const [position, id] of ids.entries()) {
+      await client.query(`update ${table} set sort_order = $2 where restaurant_id = $1 and id = $3`, [
+        restaurantId,
+        position,
+        id,
+      ]);
+    }
+  });
+
+  await audit(restaurantId, auditActor, `menu.${kind}.reordered`, `menu_${kind}`, null, { ids });
+  await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.reordered', entityId: null });
+  return { ok: true };
+}
+
+/** Moves a dish to another category, appending it to the end of that category. */
+export async function moveMenuItem(
+  restaurantId: string,
+  auditActor: AuditActor,
+  itemId: string,
+  categoryId: string,
+) {
+  const category = await query<{ id: string }>(
+    'select id from menu_categories where restaurant_id = $1 and id = $2',
+    [restaurantId, categoryId],
+  );
+  if (!category[0]) throw new HttpError(422, 'That category does not exist.', 'category_invalid');
+
+  const next = await query<{ next: number }>(
+    'select coalesce(max(sort_order), -1) + 1 as next from menu_items where restaurant_id = $1 and category_id = $2',
+    [restaurantId, categoryId],
+  );
+
+  const rows = await query<{ id: string; name: string }>(
+    `update menu_items set category_id = $3, sort_order = $4, updated_at = now()
+      where restaurant_id = $1 and id = $2 returning id, name`,
+    [restaurantId, itemId, categoryId, Number(next[0]?.next ?? 0)],
+  );
+  if (!rows[0]) throw new HttpError(404, 'Menu item not found.', 'not_found');
+
+  await audit(restaurantId, auditActor, 'menu.item.moved', 'menu_item', itemId, {
+    name: rows[0].name,
+    categoryId,
+  });
+  await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.item_updated', entityId: itemId });
+  return { id: itemId, categoryId };
 }

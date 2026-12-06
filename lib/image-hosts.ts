@@ -23,10 +23,16 @@ const ownAssetPath = z
   .string()
   .regex(/^\/api\/assets\/[0-9a-f-]{36}\/(logo|hero)$/i, 'Enter a valid image URL.');
 
+/** A photo uploaded to a dish gallery. */
+const dishImagePath = z
+  .string()
+  .regex(/^\/api\/dish-images\/[0-9a-f-]{36}$/i, 'Enter a valid image URL.');
+
 /** Empty string clears the image; anything else must be https on an allowed host. */
 export const imageUrlSchema = z.union([
   z.literal(''),
   ownAssetPath,
+  dishImagePath,
   z
     .string()
     .trim()

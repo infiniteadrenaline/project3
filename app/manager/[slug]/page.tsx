@@ -10,7 +10,7 @@ export const metadata = { title: 'Menu' };
 export default async function ManagerMenuPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { restaurant } = await requireRestaurantActorPage(slug);
-  const categories = await getMenu(restaurant.id, { includeUnavailable: true });
+  const categories = await getMenu(restaurant.id, { includeUnavailable: true, includeStaffFields: true });
 
   return (
     <ToastProvider>

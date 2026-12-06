@@ -109,6 +109,30 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   `detectImageType()` in `lib/assets.ts` is the gate; a file's declared type is
   client-controlled. Assets live in Postgres as `bytea` because the deploy
   target's filesystem is read-only and does not survive a deploy.
+- **Never set `Content-Type` by hand when the body is a `FormData`.** The
+  browser must add the multipart boundary itself. `lib/client.ts` omits the
+  header for `FormData` and reads `response.text()` before parsing, so an HTML
+  error page surfaces as a real status instead of a raw `SyntaxError`.
+- **`getMenu` filters staff-only columns.** `preparation_notes` is kitchen-only
+  and is blanked unless the caller passes `includeStaffFields`. Only the manager
+  page and `/api/manager/:slug/menu` opt in. The guest menu page serialises dish
+  records into the client payload, so this filter — not the rendering — is what
+  keeps kitchen notes private.
+- **Dish photos are a table, `image_url` is a mirror.** A dish has up to eight
+  rows in `menu_item_images`; exactly one is `is_primary`, and
+  `menu_items.image_url` mirrors it so list views and the cart keep reading one
+  column. Every write path re-syncs the mirror inside its own transaction.
+- **`image_url` is derived, so never trust it from a client.** A non-empty
+  gallery always has exactly one primary: `primaryId: null` in `PATCH
+  …/images` keeps the current star rather than clearing it. `saveMenuItem`
+  accepts a submitted value only if it is an external URL, or a
+  `/api/dish-images/…` path that still names a photo on that dish — otherwise a
+  stale form resurrects a deleted photo's URL. Mirror the same rule in the
+  editor: when the gallery empties, clear the URL field in local state.
+- **Do not read after a write inside the same transaction with the pool.**
+  `query()` grabs a different connection, so it sees pre-commit state and
+  silently returns stale rows. Return a marker from the transaction and list
+  after it commits — `arrangeDishImages` does this.
 
 ## Migrations
 

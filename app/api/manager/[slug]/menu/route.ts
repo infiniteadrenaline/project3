@@ -11,6 +11,6 @@ type Ctx = { params: Promise<{ slug: string }> };
 export const GET = route<Ctx>(async (_req, ctx) => {
   const { slug } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);
-  const categories = await getMenu(actor.restaurantId, { includeUnavailable: true });
+  const categories = await getMenu(actor.restaurantId, { includeUnavailable: true, includeStaffFields: true });
   return ok({ categories });
 });

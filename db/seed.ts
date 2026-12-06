@@ -29,6 +29,11 @@ type SeedItem = {
   featured?: boolean;
   unavailable?: boolean;
   groups?: SeedGroup[];
+  /** Long-form copy for the dish page; falls back to `description`. */
+  story?: string;
+  ingredients?: string;
+  allergens?: string;
+  dietary?: string;
 };
 type SeedCategory = { name: string; description: string; items: SeedItem[] };
 
@@ -40,6 +45,11 @@ const MENU: SeedCategory[] = [
       {
         name: 'Burrata & Peach',
         description: 'Creamy Puglian burrata, grilled peaches, basil oil, aged balsamic, toasted sourdough.',
+        story:
+          'Our most-ordered antipasto. The burrata is flown in twice a week from a small caseificio outside Bari and torn to order, so the centre is still warm and loose when it reaches the table. Grilled white peaches and a few drops of twelve-year balsamic do the rest.',
+        ingredients: 'Puglian burrata, white peach, basil oil, aged balsamic, sourdough, sea salt',
+        allergens: 'Milk, gluten',
+        dietary: 'Vegetarian. Can be served without sourdough for a gluten-free version.',
         price: 1600,
         image: img('photo-1546069901-ba9599a7e63c'),
         tags: ['vegetarian'],
@@ -48,6 +58,11 @@ const MENU: SeedCategory[] = [
       {
         name: 'Focaccia della Casa',
         description: 'Rosemary focaccia baked each morning, Ligurian olive oil, flaked sea salt.',
+        story:
+          'Made from the same slow-fermented dough as our pizza, left to prove overnight and baked in the wood oven before service. It is the thing regulars ask for before they have sat down.',
+        ingredients: 'Stoneground flour, rosemary, Ligurian olive oil, sea salt, yeast',
+        allergens: 'Gluten',
+        dietary: 'Vegan.',
         price: 800,
         image: img('photo-1572449043416-55f4685c9bb7'),
         tags: ['vegan'],
@@ -362,10 +377,17 @@ async function main() {
     await client.query('begin');
 
     const existing = await client.query<{ id: string }>('select id from restaurants where slug = $1', [slug]);
-    if (existing.rows[0]) {
+    const force = process.argv.includes('--force');
+    if (existing.rows[0] && !force) {
       console.log(`Restaurant "${slug}" already exists — seed skipped. Use --force to rebuild.`);
       await client.query('rollback');
-            return;
+      return;
+    }
+    // Deleting the restaurant cascades to its menu, staff, orders and messages,
+    // which is the point of --force: a clean demo dataset.
+    if (existing.rows[0]) {
+      await client.query('delete from restaurants where id = $1', [existing.rows[0].id]);
+      console.log(`Rebuilding "${slug}" from scratch.`);
     }
 
     const restaurant = await client.query<{ id: string }>(
@@ -441,14 +463,19 @@ async function main() {
       let itemOrder = 0;
       for (const item of category.items) {
         const inserted = await client.query<{ id: string }>(
-          `insert into menu_items (restaurant_id, category_id, name, description, price_cents, image_url,
+          `insert into menu_items (restaurant_id, category_id, name, description, long_description,
+                                   ingredients, allergens, dietary_info, price_cents, image_url,
                                    is_available, is_featured, dietary_tags, sort_order)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
           [
             restaurantId,
             categoryId,
             item.name,
             item.description,
+            item.story ?? null,
+            item.ingredients ?? null,
+            item.allergens ?? null,
+            item.dietary ?? null,
             item.price,
             item.image ?? null,
             !item.unavailable,

@@ -181,7 +181,8 @@ be used to enumerate restaurants from an address alone.
 | `opening_hours` | Seven rows per restaurant, one per weekday. |
 | `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`) and status. |
 | `customers` | Optional guest accounts. |
-| `menu_categories`, `menu_items` | The menu, with price, image, availability, dietary tags. |
+| `menu_categories`, `menu_items` | The menu, with price, image, availability, dietary tags, plus the guest-facing `long_description`, `ingredients`, `allergens` and `dietary_info`, and the staff-only `preparation_notes`. |
+| `menu_item_images` | Dish photo gallery: up to eight photos per dish, ordered by `sort_order` with exactly one `is_primary` mirrored onto `menu_items.image_url`. |
 | `menu_option_groups`, `menu_options` | Customisation (size, extras) with min/max selects and price deltas. |
 | `tables` | Physical tables, each with a unique `qr_token`. |
 | `reservations` | Booking with status, party size, notes, staff decision trail. |
@@ -237,6 +238,43 @@ orders and messages. Public routes take `?slug=` and scope every query by
 `restaurant_id`; a guest session is bound to one restaurant and cannot read
 another's conversations. `/restaurant` remains as a redirect to the default
 restaurant for links that predate the move.
+
+## Dishes and the menu editor
+
+A dish carries more than a name and a price. Alongside the short `description`
+shown in menu lists, a dish can hold a `long_description` for the detail sheet,
+`ingredients`, `allergens` and `dietary_info`, and a gallery of up to eight
+photos. `preparation_notes` is the exception: it is kitchen-only, so
+`getMenu` blanks it unless the caller passes `includeStaffFields`, and the
+manager page is the only place that does. The guest menu page serialises dish
+records into the client payload, so a field left in would be readable by anyone
+who opened dev tools — the filter is the security boundary, not the rendering.
+
+Photos live in `menu_item_images`, not on the dish row, because a dish needs
+several. A non-empty gallery always has exactly one `is_primary` row, and
+`menu_items.image_url` is kept as a mirror of it so that list views, the
+homepage and the ordering cart keep working from a single column.
+`addDishImage`, `arrangeDishImages` and `deleteDishImage` each re-sync that
+mirror inside their transaction; when the primary photo is deleted the next
+photo is promoted, and deleting the last photo clears the mirror to null. The
+star cannot be cleared on a gallery that still has photos: `primaryId: null`
+keeps the current primary rather than leaving the gallery unstarred, so there
+is no "has photos but no primary" state to reason about. An eighth-photo limit
+is enforced by a database trigger as well as in application code, so a direct
+write cannot exceed it.
+
+`image_url` is derived, not trusted. `saveMenuItem` honours a submitted value
+only when it is an external URL; a `/api/dish-images/…` value is accepted only
+if it still names a photo on that dish, so a stale form cannot write a deleted
+photo's URL back into the row. The editor mirrors this: removing the last photo
+clears the URL field in local state too, so the round trip is consistent from
+both ends.
+
+The editor at `/manager/<slug>` lists categories and dishes with explicit
+move buttons rather than drag and drop: drag is unreliable on the tablets this
+console runs on, and both lists are short enough that a button is faster.
+Reordering rewrites the whole `sort_order` sequence for the affected list in
+one transaction, and moving a dish between categories renumbers both sides.
 
 ## Website customization
 
@@ -351,7 +389,7 @@ cannot repaint another.
 
 ## API
 
-Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables` — each takes `?slug=` to select the tenant and 404s an unknown slug.
+Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables` — each takes `?slug=` to select the tenant and 404s an unknown slug. Dish photos are served from `GET /api/dish-images/:id`.
 
 There is no availability endpoint. The app does not model which tables are
 free, so it cannot answer that question — staff do, in chat. A stub that
@@ -381,6 +419,11 @@ empty body is a `422`), `GET /api/manager/:slug/hours`,
 `PATCH|DELETE /api/manager/:slug/menu/categories/[id]`,
 `POST /api/manager/:slug/menu/items`,
 `PATCH|DELETE /api/manager/:slug/menu/items/[id]`,
+`POST /api/manager/:slug/menu/items/[id]/move` (change category),
+`GET|POST|PATCH /api/manager/:slug/menu/items/[id]/images` (list, upload,
+reorder and promote),
+`DELETE /api/manager/:slug/menu/items/[id]/images/[imageId]`,
+`POST /api/manager/:slug/menu/reorder` (rewrite category or dish order),
 `GET|POST /api/manager/:slug/staff`, `PATCH /api/manager/:slug/staff/[id]`,
 `GET|POST /api/manager/:slug/tables`,
 `PATCH|POST|DELETE /api/manager/:slug/tables/[id]`,
