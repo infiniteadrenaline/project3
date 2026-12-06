@@ -527,7 +527,23 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
               slug={slug}
               itemId={editing.id}
               images={editing.images}
-              onChange={(images) => setEditing({ ...editing, images })}
+              onChange={(images) => {
+                // `imageUrl` mirrors the gallery's primary photo. A gallery URL
+                // must never outlive the photo it names, or the next save would
+                // write a deleted photo's URL back into `menu_items.image_url`.
+                // A pasted external URL is left alone: the gallery is empty in
+                // that case, so there is nothing to mirror.
+                const primary = images.find((image) => image.is_primary);
+                setEditing({
+                  ...editing,
+                  images,
+                  imageUrl: primary
+                    ? primary.url
+                    : editing.imageUrl.startsWith('/api/dish-images/')
+                      ? ''
+                      : editing.imageUrl,
+                });
+              }}
               disabled={saving}
             />
 

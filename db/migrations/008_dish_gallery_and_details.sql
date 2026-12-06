@@ -19,7 +19,6 @@
 -- because both are set in the same transaction.
 
 alter table menu_items
-  add column if not exists short_description text,
   add column if not exists long_description text,
   add column if not exists ingredients text,
   add column if not exists allergens text,
@@ -29,7 +28,6 @@ alter table menu_items
 -- Descriptions are prose shown on a detail page; the bound keeps one runaway
 -- paste from bloating every menu response.
 alter table menu_items
-  add constraint menu_items_short_description_len check (short_description is null or length(short_description) <= 300),
   add constraint menu_items_long_description_len check (long_description is null or length(long_description) <= 4000),
   add constraint menu_items_ingredients_len check (ingredients is null or length(ingredients) <= 2000),
   add constraint menu_items_allergens_len check (allergens is null or length(allergens) <= 1000),

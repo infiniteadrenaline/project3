@@ -122,6 +122,13 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   rows in `menu_item_images`; exactly one is `is_primary`, and
   `menu_items.image_url` mirrors it so list views and the cart keep reading one
   column. Every write path re-syncs the mirror inside its own transaction.
+- **`image_url` is derived, so never trust it from a client.** A non-empty
+  gallery always has exactly one primary: `primaryId: null` in `PATCH
+  …/images` keeps the current star rather than clearing it. `saveMenuItem`
+  accepts a submitted value only if it is an external URL, or a
+  `/api/dish-images/…` path that still names a photo on that dish — otherwise a
+  stale form resurrects a deleted photo's URL. Mirror the same rule in the
+  editor: when the gallery empties, clear the URL field in local state.
 - **Do not read after a write inside the same transaction with the pool.**
   `query()` grabs a different connection, so it sees pre-commit state and
   silently returns stale rows. Return a marker from the transaction and list

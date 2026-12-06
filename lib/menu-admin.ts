@@ -114,18 +114,29 @@ export async function saveMenuItem(restaurantId: string, auditActor: AuditActor,
     ];
 
     /**
-     * A dish with an uploaded gallery keeps its primary photo as `image_url`,
-     * which the gallery sync owns. Writing the submitted value here would let a
-     * stale form blank a photo the owner just uploaded, so the gallery wins when
-     * it has one and the field is only honoured for pasted URLs.
+     * `image_url` is derived, never taken on trust when it names a gallery photo.
+     *
+     * The gallery sync owns that column whenever the dish has photos, so the
+     * submitted value is only honoured for a pasted external URL. A
+     * `/api/dish-images/…` value is accepted only if it still names a photo on
+     * *this* dish; anything else — a stale id from a deleted photo, or another
+     * restaurant's photo — is dropped rather than written back. Without this a
+     * client holding an old form could resurrect a deleted photo's URL, or
+     * point the dish at a photo that no longer exists.
      */
-    let imageUrl = item.imageUrl ? item.imageUrl : null;
+    let imageUrl: string | null = null;
+    const submitted = item.imageUrl ?? '';
+    if (submitted && !submitted.startsWith('/api/dish-images/')) {
+      imageUrl = submitted;
+    }
     if (id) {
       const gallery = await client.query<{ id: string }>(
         'select id from menu_item_images where restaurant_id = $1 and menu_item_id = $2 and is_primary limit 1',
         [restaurantId, id],
       );
-      if (gallery.rows[0]) imageUrl = `/api/dish-images/${gallery.rows[0].id}`;
+      if (gallery.rows[0]) {
+        imageUrl = `/api/dish-images/${gallery.rows[0].id}`;
+      }
     }
 
     if (id) {

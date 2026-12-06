@@ -45,7 +45,13 @@ export const POST = route<Ctx>(async (req, ctx) => {
   return ok({ image, images: await listDishImages(actor.restaurantId, id) }, { status: 201 });
 });
 
-/** Reorders the gallery and/or promotes a photo to primary. */
+/**
+ * Reorders the gallery and/or promotes a photo to primary.
+ *
+ * `primaryId: null` keeps the current star rather than clearing it: a gallery
+ * with photos must always have exactly one primary, so there is no valid
+ * "unstarred but non-empty" state to request.
+ */
 export const PATCH = route<Ctx>(async (req, ctx) => {
   const { slug, id } = await ctx.params;
   const { actor } = await requireRestaurantActor(slug);

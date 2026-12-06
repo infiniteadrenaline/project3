@@ -1974,7 +1974,139 @@ test('a dish gallery uploads, orders, promotes and cleans up after itself', asyn
   });
   assert.equal(rejected.status, 422, 'a spoofed content type does not get past the magic-byte check');
 
+  // Deleting the last photo clears the mirrored `image_url` rather than leaving
+  // a URL that no longer resolves.
+  const cleared = await manager(`${MANAGER_BASE}/menu/items/${dishId}/images/${a}`, { method: 'DELETE' });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.data.images.length, 0, 'the gallery is empty');
+  const afterEmpty = await manager(`${MANAGER_BASE}/menu`);
+  const emptyRow = afterEmpty.data.categories.flatMap((entry: any) => entry.items)
+    .find((entry: any) => entry.id === dishId);
+  assert.equal(emptyRow.image_url, null, 'an empty gallery leaves no image URL behind');
+
   await manager(`${MANAGER_BASE}/menu/items/${otherId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
+});
+
+test('a non-empty gallery always keeps exactly one primary photo', async () => {
+  const manager = await staffSession(MANAGER);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Primary ${stamp}` } });
+  const categoryId = category.data.category?.id ?? category.data.id;
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId, name: `Primary dish ${stamp}`, priceCents: 800 },
+  });
+  const dishId = dish.data.item?.id ?? dish.data.id;
+
+  const upload = async () => {
+    const form = new FormData();
+    form.set('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'dish.png');
+    const response = await fetch(`${BASE}${MANAGER_BASE}/menu/items/${dishId}/images`, {
+      method: 'POST',
+      headers: { cookie: cookieHeader(manager) },
+      body: form,
+    });
+    return { status: response.status, data: JSON.parse(await response.text()) };
+  };
+
+  await upload();
+  const second = await upload();
+  const [a, b] = second.data.images.map((image: any) => image.id);
+  assert.equal(second.data.images.filter((image: any) => image.is_primary).length, 1);
+
+  // `primaryId: null` must not leave the gallery unstarred. It is not a request
+  // to clear the star; there is no valid unstarred-but-non-empty state.
+  const nulled = await manager(`${MANAGER_BASE}/menu/items/${dishId}/images`, {
+    method: 'PATCH',
+    body: { order: [a, b], primaryId: null },
+  });
+  assert.equal(nulled.status, 200, JSON.stringify(nulled.data));
+  const stars = nulled.data.images.filter((image: any) => image.is_primary);
+  assert.equal(stars.length, 1, 'exactly one photo stays primary');
+  assert.equal(stars[0].id, a, 'the existing star is kept rather than cleared');
+
+  // A reorder that omits primaryId keeps the star too.
+  const reorderOnly = await manager(`${MANAGER_BASE}/menu/items/${dishId}/images`, {
+    method: 'PATCH',
+    body: { order: [b, a] },
+  });
+  assert.equal(reorderOnly.status, 200);
+  assert.equal(reorderOnly.data.images.filter((image: any) => image.is_primary).length, 1);
+  assert.equal(reorderOnly.data.images.find((image: any) => image.is_primary).id, a);
+
+  // The mirrored column still points at the primary, not at the first in order.
+  const menu = await manager(`${MANAGER_BASE}/menu`);
+  const row = menu.data.categories.flatMap((entry: any) => entry.items).find((entry: any) => entry.id === dishId);
+  assert.equal(row.image_url, `/api/dish-images/${a}`, 'image_url tracks the primary, not the first photo');
+
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
+});
+
+test('saving a dish cannot resurrect a deleted gallery photo URL', async () => {
+  const manager = await staffSession(MANAGER);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Stale ${stamp}` } });
+  const categoryId = category.data.category?.id ?? category.data.id;
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId, name: `Stale dish ${stamp}`, priceCents: 600 },
+  });
+  const dishId = dish.data.item?.id ?? dish.data.id;
+
+  const form = new FormData();
+  form.set('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'dish.png');
+  const uploaded = await fetch(`${BASE}${MANAGER_BASE}/menu/items/${dishId}/images`, {
+    method: 'POST',
+    headers: { cookie: cookieHeader(manager) },
+    body: form,
+  });
+  const imageId = JSON.parse(await uploaded.text()).images[0].id;
+
+  // Delete the only photo, then replay a save carrying its now-dead URL, the
+  // way a stale browser tab or a race with another manager would.
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}/images/${imageId}`, { method: 'DELETE' });
+
+  const stale = await manager(`${MANAGER_BASE}/menu/items/${dishId}`, {
+    method: 'PATCH',
+    body: {
+      categoryId,
+      name: `Stale dish ${stamp}`,
+      priceCents: 600,
+      imageUrl: `/api/dish-images/${imageId}`,
+    },
+  });
+  assert.equal(stale.status, 200, JSON.stringify(stale.data));
+
+  const menu = await manager(`${MANAGER_BASE}/menu`);
+  const row = menu.data.categories.flatMap((entry: any) => entry.items).find((entry: any) => entry.id === dishId);
+  assert.equal(row.image_url, null, 'the deleted photo URL was not written back');
+  assert.equal(row.images.length, 0, 'and no gallery photo was recreated');
+
+  // A pasted external URL is still honoured, so the field is not simply dead.
+  const pasted = await manager(`${MANAGER_BASE}/menu/items/${dishId}`, {
+    method: 'PATCH',
+    body: {
+      categoryId,
+      name: `Stale dish ${stamp}`,
+      priceCents: 600,
+      imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+    },
+  });
+  assert.equal(pasted.status, 200, JSON.stringify(pasted.data));
+  const pastedMenu = await manager(`${MANAGER_BASE}/menu`);
+  const pastedRow = pastedMenu.data.categories.flatMap((entry: any) => entry.items)
+    .find((entry: any) => entry.id === dishId);
+  assert.match(String(pastedRow.image_url), /^https:\/\/images\.unsplash\.com\//);
+
   await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
   await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
 });
@@ -2019,12 +2151,56 @@ test('menu order and category membership can be rearranged, and nothing crosses 
   const positions = categories.map((entry: any) => entry.id).filter((id: string) => testIds.includes(id));
   assert.deepEqual(positions, [...testIds].reverse(), 'the new order is stored');
 
-  // An id from another restaurant cannot be reordered into this menu.
+  // An id from another restaurant cannot be reordered into this menu. The
+  // second restaurant is real, and its ids are real: a random UUID would only
+  // prove that unknown ids are rejected, not that another tenant's rows are
+  // unreachable. This asserts the actual isolation boundary.
+  const outsider = session();
+  const outsiderEmail = `reorder-${stamp}@example.com`;
+  const outsiderPassword = 'OwnerPass123';
+  await outsider('/api/auth/owner/register', {
+    body: { name: 'Reorder Owner', email: outsiderEmail, password: outsiderPassword, confirmPassword: outsiderPassword },
+  });
+  const outsiderSlug = `reorder-${stamp}`;
+  await outsider('/api/owner/restaurants', {
+    body: { name: 'Reorder Bistro', slug: outsiderSlug, timezone: 'America/Los_Angeles' },
+  });
+  const outsiderCategory = await outsider(`/api/manager/${outsiderSlug}/menu/categories`, {
+    body: { name: `Foreign ${stamp}` },
+  });
+  const foreignCategoryId = outsiderCategory.data.category?.id ?? outsiderCategory.data.id;
+  assert.ok(foreignCategoryId, 'the second restaurant really has a category');
+
   const foreign = await manager(`${MANAGER_BASE}/menu/reorder`, {
     method: 'POST',
-    body: { kind: 'category', ids: ['00000000-0000-4000-8000-000000000000'] },
+    body: { kind: 'category', ids: [foreignCategoryId] },
   });
-  assert.equal(foreign.status, 422, 'an unknown id is rejected rather than silently ignored');
+  assert.equal(foreign.status, 422, "another restaurant's category id is rejected");
+
+  // The rejection left the foreign category alone rather than renumbering it.
+  const outsiderMenu = await outsider(`/api/manager/${outsiderSlug}/menu`);
+  assert.ok(
+    outsiderMenu.data.categories.some((entry: any) => entry.id === foreignCategoryId),
+    'the foreign category still exists after the refused write',
+  );
+
+  // The same holds for moving a dish into a category owned by someone else.
+  // The category is scoped by restaurant, so a foreign id is indistinguishable
+  // from a missing one: 422, never a partial move.
+  const crossedMove = await manager(`${MANAGER_BASE}/menu/items/${dishId}/move`, {
+    method: 'POST',
+    body: { categoryId: foreignCategoryId },
+  });
+  assert.equal(crossedMove.status, 422, "a dish cannot be moved into another restaurant's category");
+  assert.equal(crossedMove.data.error.code, 'category_invalid');
+
+  // And the dish stayed where it was.
+  menu = await manager(`${MANAGER_BASE}/menu`);
+  const stillHome = menu.data.categories.find((entry: any) => entry.id === secondId);
+  assert.ok(
+    stillHome.items.some((entry: any) => entry.id === dishId),
+    'the refused move left the dish in its own restaurant',
+  );
 
   await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
   await manager(`${MANAGER_BASE}/menu/categories/${firstId}`, { method: 'DELETE' });

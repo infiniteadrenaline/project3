@@ -329,6 +329,29 @@ export async function arrangeDishImages(
       }
     }
 
+    // A gallery with photos in it always has exactly one primary, whichever
+    // path got us here. `primaryId: null` means "keep the current star", not
+    // "leave the gallery unstarred": an unstarred gallery would show no photo
+    // on the menu row and would have no defined image to mirror into
+    // `image_url`. Promoting the first photo after ordering keeps the choice
+    // deterministic and matches what the customer sees.
+    const starred = await client.query<{ id: string }>(
+      `select id from menu_item_images
+        where restaurant_id = $1 and menu_item_id = $2 and is_primary limit 1`,
+      [restaurantId, itemId],
+    );
+    if (!starred.rows[0]) {
+      const fallback = await client.query<{ id: string }>(
+        `select id from menu_item_images
+          where restaurant_id = $1 and menu_item_id = $2
+          order by sort_order, created_at limit 1`,
+        [restaurantId, itemId],
+      );
+      if (fallback.rows[0]) {
+        await client.query('update menu_item_images set is_primary = true where id = $1', [fallback.rows[0].id]);
+      }
+    }
+
     await syncPrimaryImage(client, restaurantId, itemId);
     await client.query(
       `insert into audit_log (restaurant_id, staff_user_id, platform_account_id, action, entity, entity_id, detail)

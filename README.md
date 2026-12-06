@@ -251,13 +251,24 @@ records into the client payload, so a field left in would be readable by anyone
 who opened dev tools — the filter is the security boundary, not the rendering.
 
 Photos live in `menu_item_images`, not on the dish row, because a dish needs
-several. Exactly one row per dish is `is_primary`, and `menu_items.image_url`
-is kept as a mirror of it so that list views, the homepage and the ordering
-cart keep working from a single column. `addDishImage`, `arrangeDishImages`
-and `removeDishImage` each re-sync that mirror inside their transaction; when
-the primary photo is deleted the next photo is promoted rather than leaving
-the dish with none. An eighth-photo limit is enforced by a database trigger as
-well as in application code, so a direct write cannot exceed it.
+several. A non-empty gallery always has exactly one `is_primary` row, and
+`menu_items.image_url` is kept as a mirror of it so that list views, the
+homepage and the ordering cart keep working from a single column.
+`addDishImage`, `arrangeDishImages` and `deleteDishImage` each re-sync that
+mirror inside their transaction; when the primary photo is deleted the next
+photo is promoted, and deleting the last photo clears the mirror to null. The
+star cannot be cleared on a gallery that still has photos: `primaryId: null`
+keeps the current primary rather than leaving the gallery unstarred, so there
+is no "has photos but no primary" state to reason about. An eighth-photo limit
+is enforced by a database trigger as well as in application code, so a direct
+write cannot exceed it.
+
+`image_url` is derived, not trusted. `saveMenuItem` honours a submitted value
+only when it is an external URL; a `/api/dish-images/…` value is accepted only
+if it still names a photo on that dish, so a stale form cannot write a deleted
+photo's URL back into the row. The editor mirrors this: removing the last photo
+clears the URL field in local state too, so the round trip is consistent from
+both ends.
 
 The editor at `/manager/<slug>` lists categories and dishes with explicit
 move buttons rather than drag and drop: drag is unreliable on the tablets this
