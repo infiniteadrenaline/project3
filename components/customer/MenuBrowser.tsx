@@ -292,8 +292,17 @@ function ItemSheet({
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
   const [selected, setSelected] = useState<Record<string, string[]>>({});
+  const [photo, setPhoto] = useState(0);
 
   if (!item) return null;
+
+  // Uploaded photos first; a dish that only has a pasted URL still shows one.
+  const photos = item.images.length
+    ? item.images.map((image) => image.url)
+    : item.image_url
+      ? [item.image_url]
+      : [];
+  const activePhoto = photos[Math.min(photo, photos.length - 1)];
 
   const groups = item.option_groups;
   const chosenOptions: CartOption[] = groups.flatMap((group) =>
@@ -359,13 +368,70 @@ function ItemSheet({
       }
     >
       <div className="space-y-5">
-        {item.image_url ? (
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[var(--site-sunken)]">
-            <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 640px) 100vw, 500px" className="object-cover" />
+        {activePhoto ? (
+          <div className="space-y-2">
+            <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[var(--site-sunken)]">
+              <Image
+                src={activePhoto}
+                alt={item.name}
+                fill
+                sizes="(max-width: 640px) 100vw, 500px"
+                className="object-cover"
+              />
+            </div>
+            {photos.length > 1 ? (
+              <ul className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {photos.map((url, index) => (
+                  <li key={url}>
+                    <button
+                      type="button"
+                      onClick={() => setPhoto(index)}
+                      aria-label={`Show photo ${index + 1}`}
+                      aria-pressed={index === Math.min(photo, photos.length - 1)}
+                      className={clsx(
+                        'relative block size-16 shrink-0 overflow-hidden rounded-lg ring-2 transition',
+                        index === Math.min(photo, photos.length - 1)
+                          ? 'ring-[var(--site-primary)]'
+                          : 'ring-transparent opacity-70 hover:opacity-100',
+                      )}
+                    >
+                      <Image src={url} alt="" fill sizes="64px" className="object-cover" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : null}
 
-        <p className="text-[14.5px] leading-relaxed text-[var(--site-muted)]">{item.description}</p>
+        {item.long_description || item.description ? (
+          <p className="text-[14.5px] leading-relaxed text-[var(--site-muted)]">
+            {item.long_description ?? item.description}
+          </p>
+        ) : null}
+
+        {item.ingredients || item.allergens || item.dietary_info ? (
+          <dl className="space-y-2.5 rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px]">
+            {item.ingredients ? (
+              <div>
+                <dt className="font-semibold text-[var(--site-text)]">Ingredients</dt>
+                <dd className="mt-0.5 leading-relaxed text-[var(--site-muted)]">{item.ingredients}</dd>
+              </div>
+            ) : null}
+            {item.allergens ? (
+              <div>
+                <dt className="font-semibold text-[var(--site-text)]">Allergens</dt>
+                <dd className="mt-0.5 leading-relaxed text-[var(--site-muted)]">{item.allergens}</dd>
+              </div>
+            ) : null}
+            {item.dietary_info ? (
+              <div>
+                <dt className="font-semibold text-[var(--site-text)]">Dietary</dt>
+                <dd className="mt-0.5 leading-relaxed text-[var(--site-muted)]">{item.dietary_info}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
 
         {groups.map((group) => {
           const picked = selected[group.id] ?? [];

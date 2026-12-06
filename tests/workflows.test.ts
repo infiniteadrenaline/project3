@@ -1850,3 +1850,183 @@ test('an uploaded image is served publicly and a disguised file is refused', asy
   await sqlRows('update restaurants set logo_url = null where id = $1', [asset.restaurant_id]);
 });
 
+
+/**
+ * The guest menu page serialises dish fields into the client payload, so the
+ * kitchen-only column must be absent from the public API, not merely unrendered.
+ */
+test('kitchen notes stay out of the guest menu payload', async () => {
+  const manager = await staffSession(MANAGER);
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Notes ${stamp}` } });
+  assert.equal(category.status, 201, JSON.stringify(category.data));
+  const categoryId = category.data.category?.id ?? category.data.id;
+
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: {
+      categoryId,
+      name: `Notes dish ${stamp}`,
+      priceCents: 1200,
+      preparationNotes: 'Do not plate until the guest sits down.',
+      allergens: 'Gluten',
+    },
+  });
+  assert.equal(dish.status, 201, JSON.stringify(dish.data));
+  const dishId = dish.data.item?.id ?? dish.data.id;
+
+  const guest = await session()('/api/menu');
+  const guestDish = guest.data.categories.flatMap((entry: any) => entry.items).find((entry: any) => entry.id === dishId);
+  assert.ok(guestDish, 'the dish is on the guest menu');
+  assert.equal(guestDish.preparation_notes, null, 'kitchen notes never reach a guest');
+  assert.equal(guestDish.allergens, 'Gluten', 'guest-facing fields still come through');
+
+  const staff = await manager(`${MANAGER_BASE}/menu`);
+  const staffDish = staff.data.categories.flatMap((entry: any) => entry.items).find((entry: any) => entry.id === dishId);
+  assert.equal(staffDish.preparation_notes, 'Do not plate until the guest sits down.', 'staff still see the note');
+
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
+});
+
+test('a dish gallery uploads, orders, promotes and cleans up after itself', async () => {
+  const manager = await staffSession(MANAGER);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  const category = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Gallery ${stamp}` } });
+  const categoryId = category.data.category?.id ?? category.data.id;
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId, name: `Gallery dish ${stamp}`, priceCents: 900 },
+  });
+  assert.equal(dish.status, 201, JSON.stringify(dish.data));
+  const dishId = dish.data.item?.id ?? dish.data.id;
+
+  const upload = async () => {
+    const form = new FormData();
+    form.set('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'dish.png');
+    const response = await fetch(`${BASE}${MANAGER_BASE}/menu/items/${dishId}/images`, {
+      method: 'POST',
+      headers: { cookie: cookieHeader(manager) },
+      body: form,
+    });
+    return { status: response.status, data: JSON.parse(await response.text()) };
+  };
+
+  const first = await upload();
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(first.data.images.length, 1);
+  assert.equal(first.data.images[0].is_primary, true, 'the first photo becomes the primary one');
+
+  const second = await upload();
+  assert.equal(second.status, 201);
+  assert.equal(second.data.images.length, 2);
+  assert.equal(second.data.images[1].is_primary, false, 'only the first photo is primary');
+
+  const [a, b] = second.data.images.map((image: any) => image.id);
+
+  // The bytes are public, because dish photos are on the public menu.
+  const served = await fetch(`${BASE}/api/dish-images/${a}`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await served.arrayBuffer()), png, 'the bytes round-trip unchanged');
+
+  // Promote the second photo and put it first in one call.
+  const arranged = await manager(`${MANAGER_BASE}/menu/items/${dishId}/images`, {
+    method: 'PATCH',
+    body: { order: [b, a], primaryId: b },
+  });
+  assert.equal(arranged.status, 200, JSON.stringify(arranged.data));
+  assert.deepEqual(
+    arranged.data.images.map((image: any) => image.id),
+    [b, a],
+    'the response reflects the new order, not the pre-save one',
+  );
+  assert.equal(arranged.data.images[0].is_primary, true);
+
+  // `image_url` is the mirrored primary, so the menu row shows the right photo.
+  const menu = await manager(`${MANAGER_BASE}/menu`);
+  const row = menu.data.categories.flatMap((entry: any) => entry.items).find((entry: any) => entry.id === dishId);
+  assert.equal(row.image_url, `/api/dish-images/${b}`, 'the primary photo is mirrored onto the dish');
+
+  // Deleting the primary promotes the survivor rather than leaving none.
+  const removed = await manager(`${MANAGER_BASE}/menu/items/${dishId}/images/${b}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.data.images.length, 1);
+  assert.equal(removed.data.images[0].id, a);
+  assert.equal(removed.data.images[0].is_primary, true, 'the remaining photo is promoted');
+
+  // A photo cannot be attached through a different dish's id.
+  const otherDish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId, name: `Other dish ${stamp}`, priceCents: 500 },
+  });
+  const otherId = otherDish.data.item?.id ?? otherDish.data.id;
+  const crossed = await manager(`${MANAGER_BASE}/menu/items/${otherId}/images/${a}`, { method: 'DELETE' });
+  assert.equal(crossed.status, 404, 'a photo is only addressable through its own dish');
+
+  // A file that is not an image is refused on its bytes, not its label.
+  const disguised = new FormData();
+  disguised.set('file', new Blob([new TextEncoder().encode('<svg onload=alert(1)>')], { type: 'image/png' }), 'x.png');
+  const rejected = await fetch(`${BASE}${MANAGER_BASE}/menu/items/${dishId}/images`, {
+    method: 'POST',
+    headers: { cookie: cookieHeader(manager) },
+    body: disguised,
+  });
+  assert.equal(rejected.status, 422, 'a spoofed content type does not get past the magic-byte check');
+
+  await manager(`${MANAGER_BASE}/menu/items/${otherId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${categoryId}`, { method: 'DELETE' });
+});
+
+test('menu order and category membership can be rearranged, and nothing crosses restaurants', async () => {
+  const manager = await staffSession(MANAGER);
+
+  const one = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Order A ${stamp}` } });
+  const two = await manager(`${MANAGER_BASE}/menu/categories`, { body: { name: `Order B ${stamp}` } });
+  const firstId = one.data.category?.id ?? one.data.id;
+  const secondId = two.data.category?.id ?? two.data.id;
+
+  const dish = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId: firstId, name: `Moving dish ${stamp}`, priceCents: 700 },
+  });
+  const dishId = dish.data.item?.id ?? dish.data.id;
+
+  // Move the dish into the second category.
+  const moved = await manager(`${MANAGER_BASE}/menu/items/${dishId}/move`, {
+    method: 'POST',
+    body: { categoryId: secondId },
+  });
+  assert.equal(moved.status, 200, JSON.stringify(moved.data));
+
+  let menu = await manager(`${MANAGER_BASE}/menu`);
+  let categories = menu.data.categories;
+  const inSecond = categories.find((entry: any) => entry.id === secondId);
+  assert.ok(inSecond.items.some((entry: any) => entry.id === dishId), 'the dish moved category');
+
+  // Reorder the two test categories, keeping every other category untouched.
+  const testIds = categories
+    .filter((entry: any) => entry.id === firstId || entry.id === secondId)
+    .map((entry: any) => entry.id);
+  const reordered = await manager(`${MANAGER_BASE}/menu/reorder`, {
+    method: 'POST',
+    body: { kind: 'category', ids: [...testIds].reverse() },
+  });
+  assert.equal(reordered.status, 200, JSON.stringify(reordered.data));
+
+  menu = await manager(`${MANAGER_BASE}/menu`);
+  categories = menu.data.categories;
+  const positions = categories.map((entry: any) => entry.id).filter((id: string) => testIds.includes(id));
+  assert.deepEqual(positions, [...testIds].reverse(), 'the new order is stored');
+
+  // An id from another restaurant cannot be reordered into this menu.
+  const foreign = await manager(`${MANAGER_BASE}/menu/reorder`, {
+    method: 'POST',
+    body: { kind: 'category', ids: ['00000000-0000-4000-8000-000000000000'] },
+  });
+  assert.equal(foreign.status, 422, 'an unknown id is rejected rather than silently ignored');
+
+  await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${firstId}`, { method: 'DELETE' });
+  await manager(`${MANAGER_BASE}/menu/categories/${secondId}`, { method: 'DELETE' });
+});

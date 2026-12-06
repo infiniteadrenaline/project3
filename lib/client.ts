@@ -22,21 +22,50 @@ export class ApiError extends Error {
 
 type Options = Omit<RequestInit, 'body'> & { body?: unknown };
 
+/**
+ * Requests are JSON unless the caller supplies a body that carries its own
+ * encoding.
+ *
+ * `FormData` sets its own `Content-Type`, including the multipart boundary; a
+ * browser will not add the boundary if we set the header ourselves, so an
+ * explicit `application/json` here makes every upload fail. The same applies to
+ * blobs, URL-encoded forms and raw strings, so those are passed through rather
+ * than serialised.
+ */
+function encodeBody(body: unknown): { body: BodyInit | undefined; contentType?: string } {
+  if (body === undefined) return { body: undefined };
+  if (body instanceof FormData) return { body };
+  if (body instanceof Blob) return { body };
+  if (body instanceof URLSearchParams) return { body };
+  if (typeof body === 'string') return { body };
+  return { body: JSON.stringify(body), contentType: 'application/json' };
+}
+
 /** Thin fetch wrapper that surfaces server validation messages to the UI. */
 export async function api<T = unknown>(path: string, options: Options = {}): Promise<T> {
   const { body, headers, ...rest } = options;
+  const encoded = encodeBody(body);
   const response = await fetch(path, {
     ...rest,
     headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(encoded.contentType ? { 'Content-Type': encoded.contentType } : {}),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: encoded.body,
     credentials: 'same-origin',
   });
 
+  // A proxy or platform error page can return HTML, which would otherwise throw
+  // a SyntaxError and hide the real status from the caller.
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as unknown;
+    } catch {
+      data = null;
+    }
+  }
 
   if (!response.ok) {
     const { message, code, issues, ...detail } =

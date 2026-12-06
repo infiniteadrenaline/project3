@@ -19,15 +19,27 @@ export type MenuItem = {
   id: string;
   category_id: string;
   name: string;
+  /** One-line summary for the menu row. */
   description: string | null;
+  /** Long-form copy for the dish page; falls back to `description`. */
+  long_description: string | null;
+  ingredients: string | null;
+  allergens: string | null;
+  dietary_info: string | null;
+  preparation_notes: string | null;
   price_cents: number;
+  /** The primary photo, mirrored from the gallery. */
   image_url: string | null;
+  /** Every photo, in display order. Empty when the dish only has a pasted URL. */
+  images: DishPhoto[];
   is_available: boolean;
   is_featured: boolean;
   dietary_tags: string[];
   sort_order: number;
   option_groups: MenuOptionGroup[];
 };
+
+export type DishPhoto = { id: string; url: string; is_primary: boolean };
 
 export type MenuCategory = {
   id: string;
@@ -39,21 +51,31 @@ export type MenuCategory = {
 };
 
 type CategoryRow = Omit<MenuCategory, 'items'>;
-type ItemRow = Omit<MenuItem, 'option_groups'>;
+type ItemRow = Omit<MenuItem, 'option_groups' | 'images'>;
+type ImageRow = { menu_item_id: string; id: string; is_primary: boolean };
 
 /**
- * Loads the full menu for a restaurant in three queries (categories, items,
- * options) and assembles it in memory, so the customer menu renders in one pass.
+ * Loads the full menu for a restaurant in four queries (categories, items,
+ * options, photos) and assembles it in memory, so the customer menu renders in
+ * one pass.
+ *
+ * `preparationNotes` is kitchen-only and is blanked unless the caller asks for
+ * staff fields. This matters because the guest menu page serialises these items
+ * into the client payload, so a field left in would be readable by anyone.
  */
-export async function getMenu(restaurantId: string, opts: { includeUnavailable?: boolean } = {}): Promise<MenuCategory[]> {
-  const [categories, items, groups, options] = await Promise.all([
+export async function getMenu(
+  restaurantId: string,
+  opts: { includeUnavailable?: boolean; includeStaffFields?: boolean } = {},
+): Promise<MenuCategory[]> {
+  const [categories, items, groups, options, images] = await Promise.all([
     query<CategoryRow>(
       `select id, name, description, sort_order, is_active
          from menu_categories where restaurant_id = $1 order by sort_order, name`,
       [restaurantId],
     ),
     query<ItemRow>(
-      `select id, category_id, name, description, price_cents, image_url, is_available, is_featured,
+      `select id, category_id, name, description, long_description, ingredients, allergens,
+              dietary_info, preparation_notes, price_cents, image_url, is_available, is_featured,
               dietary_tags, sort_order
          from menu_items where restaurant_id = $1 order by sort_order, name`,
       [restaurantId],
@@ -66,6 +88,11 @@ export async function getMenu(restaurantId: string, opts: { includeUnavailable?:
     query<{ id: string; group_id: string; name: string; price_delta_cents: number; is_available: boolean }>(
       `select id, group_id, name, price_delta_cents, is_available
          from menu_options where restaurant_id = $1 order by sort_order, name`,
+      [restaurantId],
+    ),
+    query<ImageRow>(
+      `select menu_item_id, id, is_primary from menu_item_images
+        where restaurant_id = $1 order by sort_order, created_at`,
       [restaurantId],
     ),
   ]);
@@ -95,10 +122,22 @@ export async function getMenu(restaurantId: string, opts: { includeUnavailable?:
     groupsByItem.set(group.menu_item_id, list);
   }
 
+  const imagesByItem = new Map<string, DishPhoto[]>();
+  for (const image of images) {
+    const list = imagesByItem.get(image.menu_item_id) ?? [];
+    list.push({ id: image.id, url: `/api/dish-images/${image.id}`, is_primary: image.is_primary });
+    imagesByItem.set(image.menu_item_id, list);
+  }
+
   const itemsByCategory = new Map<string, MenuItem[]>();
   for (const item of items) {
     const list = itemsByCategory.get(item.category_id) ?? [];
-    list.push({ ...item, option_groups: groupsByItem.get(item.id) ?? [] });
+    list.push({
+      ...item,
+      preparation_notes: opts.includeStaffFields ? item.preparation_notes : null,
+      images: imagesByItem.get(item.id) ?? [],
+      option_groups: groupsByItem.get(item.id) ?? [],
+    });
     itemsByCategory.set(item.category_id, list);
   }
 

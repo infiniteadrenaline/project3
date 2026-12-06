@@ -8,6 +8,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toast';
 import { clsx } from '@/lib/clsx';
 import { formatMoney } from '@/lib/money';
+import { DishGallery, type GalleryImage } from './DishGallery';
 
 type Option = { id: string; name: string; price_delta_cents: number; is_available: boolean };
 type Group = { id: string; name: string; min_select: number; max_select: number; options: Option[] };
@@ -16,8 +17,14 @@ type Item = {
   category_id: string;
   name: string;
   description: string | null;
+  long_description: string | null;
+  ingredients: string | null;
+  allergens: string | null;
+  dietary_info: string | null;
+  preparation_notes: string | null;
   price_cents: number;
   image_url: string | null;
+  images: GalleryImage[];
   is_available: boolean;
   is_featured: boolean;
   dietary_tags: string[];
@@ -33,11 +40,17 @@ const emptyItem = (categoryId: string) => ({
   categoryId,
   name: '',
   description: '',
+  longDescription: '',
+  ingredients: '',
+  allergens: '',
+  dietaryInfo: '',
+  preparationNotes: '',
   price: '',
   imageUrl: '',
   isAvailable: true,
   isFeatured: false,
   dietaryTags: [] as string[],
+  images: [] as GalleryImage[],
 });
 
 export function MenuManager({ slug, initialCategories }: { slug: string; initialCategories: Category[] }) {
@@ -61,11 +74,17 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
       categoryId: item.category_id,
       name: item.name,
       description: item.description ?? '',
+      longDescription: item.long_description ?? '',
+      ingredients: item.ingredients ?? '',
+      allergens: item.allergens ?? '',
+      dietaryInfo: item.dietary_info ?? '',
+      preparationNotes: item.preparation_notes ?? '',
       price: (item.price_cents / 100).toFixed(2),
       imageUrl: item.image_url ?? '',
       isAvailable: item.is_available,
       isFeatured: item.is_featured,
       dietaryTags: item.dietary_tags ?? [],
+      images: item.images ?? [],
     });
     setOptionGroups(item.option_groups ?? []);
   };
@@ -78,6 +97,11 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
         categoryId: editing.categoryId,
         name: editing.name.trim(),
         description: editing.description.trim() || undefined,
+        longDescription: editing.longDescription.trim() || undefined,
+        ingredients: editing.ingredients.trim() || undefined,
+        allergens: editing.allergens.trim() || undefined,
+        dietaryInfo: editing.dietaryInfo.trim() || undefined,
+        preparationNotes: editing.preparationNotes.trim() || undefined,
         priceCents: Math.round(Number(editing.price || 0) * 100),
         imageUrl: editing.imageUrl.trim() || '',
         isAvailable: editing.isAvailable,
@@ -97,12 +121,16 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
 
       if (editing.id) {
         await api(`${apiBase}/menu/items/${editing.id}`, { method: 'PATCH', body });
+        await reload();
+        setEditing(null);
+        setOptionGroups([]);
       } else {
-        await api(`${apiBase}/menu/items`, { method: 'POST', body });
+        // A new dish has no id until it is saved, and photos attach to an id, so
+        // the sheet stays open on the created dish instead of closing.
+        const created = await api<{ id: string }>(`${apiBase}/menu/items`, { method: 'POST', body });
+        await reload();
+        setEditing((current) => (current ? { ...current, id: created.id } : current));
       }
-      await reload();
-      setEditing(null);
-      setOptionGroups([]);
       toast.push('Menu saved', 'success');
     } catch (error) {
       toast.push(errorMessage(error), 'error');
@@ -159,6 +187,100 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
     }
   };
 
+  /**
+   * Both reorders send the full id list for the group being moved. The local
+   * state is updated first so the row jumps immediately, then replaced by the
+   * server's answer so a failed save snaps back rather than lying about order.
+   */
+  const reorder = async (
+    kind: 'category' | 'item',
+    ordered: { id: string }[],
+    optimistic: () => void,
+  ) => {
+    optimistic();
+    try {
+      await api(`${apiBase}/menu/reorder`, {
+        method: 'POST',
+        body: { kind, ids: ordered.map((entry) => entry.id) },
+      });
+      await reload();
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+      await reload();
+    }
+  };
+
+  const moveCategory = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= categories.length) return;
+    const next = [...categories];
+    [next[index], next[target]] = [next[target], next[index]];
+    void reorder('category', next, () => setCategories(next));
+  };
+
+  const moveItem = (category: Category, index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= category.items.length) return;
+    const items = [...category.items];
+    [items[index], items[target]] = [items[target], items[index]];
+    void reorder(
+      'item',
+      items,
+      () => setCategories((current) => current.map((entry) => (entry.id === category.id ? { ...entry, items } : entry))),
+    );
+  };
+
+  /** Moving across categories is a different operation: it changes a foreign key. */
+  const moveToCategory = async (item: Item, categoryId: string) => {
+    if (categoryId === item.category_id) return;
+    setBusyId(item.id);
+    try {
+      await api(`${apiBase}/menu/items/${item.id}/move`, { method: 'POST', body: { categoryId } });
+      await reload();
+      toast.push('Dish moved', 'success');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const renameCategory = async (category: Category) => {
+    const name = window.prompt('Category name', category.name)?.trim();
+    if (!name || name === category.name) return;
+    try {
+      await api(`${apiBase}/menu/categories/${category.id}`, { method: 'PATCH', body: { name } });
+      await reload();
+      toast.push('Category renamed', 'success');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    }
+  };
+
+  const removeCategory = async (category: Category) => {
+    if (!window.confirm(`Delete the “${category.name}” category? It must be empty first.`)) return;
+    try {
+      await api(`${apiBase}/menu/categories/${category.id}`, { method: 'DELETE' });
+      await reload();
+      toast.push('Category deleted', 'info');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    }
+  };
+
+  const toggleCategoryActive = async (category: Category) => {
+    try {
+      await api(`${apiBase}/menu/categories/${category.id}`, {
+        method: 'PATCH',
+        body: { isActive: !category.is_active },
+      });
+      await reload();
+      toast.push(category.is_active ? 'Category hidden' : 'Category shown', 'success');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <header>
@@ -168,24 +290,89 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
         </p>
       </header>
 
-      {categories.map((category) => (
+      {categories.map((category, categoryIndex) => (
         <section key={category.id} className="overflow-hidden rounded-xl bg-white ring-1 ring-cream-200">
-          <header className="flex items-center justify-between gap-2 border-b border-cream-200 px-4 py-2.5">
-            <div>
-              <h2 className="text-[13.5px] font-semibold text-ink-900">{category.name}</h2>
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-cream-200 px-4 py-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className={clsx('truncate text-[13.5px] font-semibold', category.is_active ? 'text-ink-900' : 'text-ink-500')}>
+                  {category.name}
+                </h2>
+                {!category.is_active ? (
+                  <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
+                    Hidden
+                  </span>
+                ) : null}
+              </div>
               <p className="text-[11.5px] text-ink-500">{category.items.length} items</p>
             </div>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(emptyItem(category.id))}>
-              + Add item
-            </Button>
+            <div className="flex flex-wrap items-center gap-1">
+              <IconButton
+                label={`Move ${category.name} up`}
+                disabled={categoryIndex === 0}
+                onClick={() => moveCategory(categoryIndex, -1)}
+              >
+                ↑
+              </IconButton>
+              <IconButton
+                label={`Move ${category.name} down`}
+                disabled={categoryIndex === categories.length - 1}
+                onClick={() => moveCategory(categoryIndex, 1)}
+              >
+                ↓
+              </IconButton>
+              <button
+                type="button"
+                onClick={() => renameCategory(category)}
+                className="rounded px-1.5 py-1 text-[11.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-ink-900"
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleCategoryActive(category)}
+                className="rounded px-1.5 py-1 text-[11.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-ink-900"
+              >
+                {category.is_active ? 'Hide' : 'Show'}
+              </button>
+              <button
+                type="button"
+                onClick={() => removeCategory(category)}
+                className="rounded px-1.5 py-1 text-[11.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-red-700"
+              >
+                Delete
+              </button>
+              <Button size="sm" variant="ghost" onClick={() => setEditing(emptyItem(category.id))}>
+                + Add item
+              </Button>
+            </div>
           </header>
 
           {category.items.length === 0 ? (
             <p className="px-4 py-6 text-center text-[13px] text-ink-500">No items yet.</p>
           ) : (
             <ul className="divide-y divide-cream-100">
-              {category.items.map((item) => (
-                <li key={item.id} className="flex items-center gap-3 px-4 py-2.5">
+              {category.items.map((item, itemIndex) => (
+                <li key={item.id} className="flex items-center gap-2 px-4 py-2.5">
+                  <div className="flex flex-col">
+                    <IconButton
+                      label={`Move ${item.name} up`}
+                      disabled={itemIndex === 0 || busyId === item.id}
+                      onClick={() => moveItem(category, itemIndex, -1)}
+                      compact
+                    >
+                      ↑
+                    </IconButton>
+                    <IconButton
+                      label={`Move ${item.name} down`}
+                      disabled={itemIndex === category.items.length - 1 || busyId === item.id}
+                      onClick={() => moveItem(category, itemIndex, 1)}
+                      compact
+                    >
+                      ↓
+                    </IconButton>
+                  </div>
+
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className={clsx('truncate text-[13.5px] font-medium', item.is_available ? 'text-ink-900' : 'text-ink-500 line-through')}>
@@ -194,6 +381,11 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
                       {item.is_featured ? (
                         <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                           Featured
+                        </span>
+                      ) : null}
+                      {item.images.length ? (
+                        <span className="shrink-0 rounded bg-cream-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-500">
+                          {item.images.length} photo{item.images.length === 1 ? '' : 's'}
                         </span>
                       ) : null}
                     </div>
@@ -217,6 +409,23 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
                   >
                     {item.is_available ? 'Available' : 'Sold out'}
                   </button>
+
+                  {categories.length > 1 ? (
+                    <select
+                      aria-label={`Move ${item.name} to another category`}
+                      value={item.category_id}
+                      disabled={busyId === item.id}
+                      onChange={(event) => void moveToCategory(item, event.target.value)}
+                      className="shrink-0 rounded-lg border border-cream-300 bg-white px-1.5 py-1 text-[11.5px] text-ink-700 disabled:opacity-50"
+                    >
+                      {categories.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+
                   <button
                     type="button"
                     onClick={() => openItem(item)}
@@ -274,12 +483,20 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
               <Input value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} />
             </Field>
 
-            <Field label="Description">
-              <Textarea
+            <Field label="Short description" hint="One line shown under the dish name on the menu.">
+              <Input
                 value={editing.description}
                 onChange={(event) => setEditing({ ...editing, description: event.target.value })}
-                rows={3}
-                maxLength={800}
+                maxLength={300}
+              />
+            </Field>
+
+            <Field label="Full description" hint="Shown on the dish page. Optional.">
+              <Textarea
+                value={editing.longDescription}
+                onChange={(event) => setEditing({ ...editing, longDescription: event.target.value })}
+                rows={4}
+                maxLength={4000}
               />
             </Field>
 
@@ -306,13 +523,61 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
               </Field>
             </div>
 
-            <Field label="Image URL" hint="Any public image URL, or leave empty for a typographic card.">
+            <DishGallery
+              slug={slug}
+              itemId={editing.id}
+              images={editing.images}
+              onChange={(images) => setEditing({ ...editing, images })}
+              disabled={saving}
+            />
+
+            <Field
+              label="Or paste an image URL"
+              hint="Use this for a photo hosted elsewhere. Uploaded photos take priority."
+            >
               <Input
-                value={editing.imageUrl}
+                value={editing.imageUrl.startsWith('/api/dish-images/') ? '' : editing.imageUrl}
                 onChange={(event) => setEditing({ ...editing, imageUrl: event.target.value })}
                 placeholder="https://…"
+                disabled={editing.images.length > 0}
               />
             </Field>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Ingredients" hint="Comma separated, shown on the dish page.">
+                <Textarea
+                  value={editing.ingredients}
+                  onChange={(event) => setEditing({ ...editing, ingredients: event.target.value })}
+                  rows={2}
+                  maxLength={2000}
+                />
+              </Field>
+              <Field label="Allergens" hint="Guests rely on this. E.g. gluten, dairy, nuts.">
+                <Textarea
+                  value={editing.allergens}
+                  onChange={(event) => setEditing({ ...editing, allergens: event.target.value })}
+                  rows={2}
+                  maxLength={1000}
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Dietary notes" hint="Optional. E.g. “Can be made vegan on request.”">
+                <Input
+                  value={editing.dietaryInfo}
+                  onChange={(event) => setEditing({ ...editing, dietaryInfo: event.target.value })}
+                  maxLength={1000}
+                />
+              </Field>
+              <Field label="Kitchen notes" hint="Prep instructions for staff. Not shown to guests.">
+                <Input
+                  value={editing.preparationNotes}
+                  onChange={(event) => setEditing({ ...editing, preparationNotes: event.target.value })}
+                  maxLength={2000}
+                />
+              </Field>
+            </div>
 
             <div className="flex flex-wrap gap-3">
               <label className="flex items-center gap-2 text-[13px] text-ink-700">
@@ -370,6 +635,36 @@ export function MenuManager({ slug, initialCategories }: { slug: string; initial
         ) : null}
       </Sheet>
     </div>
+  );
+}
+
+function IconButton({
+  label,
+  disabled,
+  onClick,
+  compact,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  compact?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={clsx(
+        'rounded text-ink-500 hover:bg-cream-100 hover:text-ink-900 disabled:opacity-30',
+        compact ? 'px-1 text-[10px] leading-3' : 'px-1.5 py-1 text-[11.5px]',
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
