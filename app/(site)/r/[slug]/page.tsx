@@ -4,7 +4,7 @@ import { getSiteContext, formatTime } from '@/lib/site';
 import { getMenu } from '@/lib/menu';
 import { formatMoney } from '@/lib/money';
 import { WEEKDAYS } from '@/lib/restaurant';
-import { shade, type ThemeSettings } from '@/lib/theme';
+import { resolveHero, shade, type ThemeSettings } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -289,8 +289,11 @@ function Hero({
     </div>
   );
 
-  // Minimal, and "solid" hero, drop the photo: the owner asked for text.
-  if (theme.homeLayout === 'minimal' || theme.heroStyle === 'solid') {
+  const treatment = resolveHero(theme.homeLayout, theme.heroStyle);
+
+  // No photo: minimal is text-led, and a solid hero means the owner asked for
+  // the colour rather than the photograph.
+  if (treatment === 'solid') {
     return (
       <section className="relative isolate overflow-hidden" style={{ background: 'var(--site-primary)' }}>
         <div
@@ -311,8 +314,8 @@ function Hero({
 
   // Split and banner put the photo beside or above the text rather than behind
   // it, so the image stays legible and the copy stays readable.
-  if (theme.heroStyle === 'split' || theme.homeLayout === 'split' || theme.heroStyle === 'banner') {
-    const stacked = theme.heroStyle === 'banner';
+  if (treatment === 'split' || treatment === 'banner') {
+    const stacked = treatment === 'banner';
     return (
       <section className="container-page pt-10 pb-6">
         <div className={`grid items-center gap-8 ${stacked ? '' : 'lg:grid-cols-2'}`}>
@@ -346,7 +349,7 @@ function Hero({
     );
   }
 
-  // image_overlay (the default): photo behind, tinted scrim, text on top.
+  // overlay (the default): photo behind, tinted scrim, text on top.
   return (
     <section className="relative isolate overflow-hidden">
       <div className="absolute inset-0 -z-10">

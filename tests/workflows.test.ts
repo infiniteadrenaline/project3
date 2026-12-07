@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
 import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
+import { HOME_LAYOUTS, HERO_STYLES, heroShowsPhoto, resolveHero } from '@/lib/theme';
 
 // Only the audit assertions read the database directly; dotenv does not
 // override variables already set, so an explicit DATABASE_URL still wins.
@@ -2765,4 +2766,136 @@ test('a session older than the last password change is refused even if its row s
     headers: { cookie: `lumina_staff=${afterToken}` },
   }).then((r) => r.json());
   assert.equal(fresh.kind, 'staff', 'a session created after the change is accepted');
+});
+
+// ---------------------------------------------------------------------------
+// Homepage hero: layout and hero style are two settings over one decision.
+// ---------------------------------------------------------------------------
+
+test('every layout and hero style pair resolves to a treatment that honours the layout', () => {
+  // The renderer used to OR the two settings together, so a hero style could
+  // silently override the layout: "Classic" plus any of three hero styles
+  // produced a split hero while the layout hint promised a full-width photo.
+  for (const { value: layout } of HOME_LAYOUTS) {
+    for (const { value: style } of HERO_STYLES) {
+      const treatment = resolveHero(layout, style);
+      const where = `${layout} + ${style}`;
+
+      if (layout === 'minimal') {
+        assert.equal(treatment, 'solid', `${where}: minimal is text-led, no photo`);
+      } else if (layout === 'split') {
+        assert.equal(treatment, 'split', `${where}: split always puts the photo beside the text`);
+      } else {
+        // Classic is the only layout that defers to the hero style.
+        const expected = style === 'solid' ? 'solid' : style === 'split' ? 'split' : style === 'banner' ? 'banner' : 'overlay';
+        assert.equal(treatment, expected, `${where}: classic follows the hero style`);
+      }
+    }
+  }
+});
+
+test('a minimal layout never renders a hero photo, whatever the hero style', () => {
+  for (const { value: style } of HERO_STYLES) {
+    const treatment = resolveHero('minimal', style);
+    assert.equal(heroShowsPhoto(treatment), false, `minimal + ${style} must not show the photo`);
+  }
+});
+
+test('only a solid hero hides the photo', () => {
+  for (const { value: layout } of HOME_LAYOUTS) {
+    for (const { value: style } of HERO_STYLES) {
+      const treatment = resolveHero(layout, style);
+      assert.equal(
+        heroShowsPhoto(treatment),
+        treatment !== 'solid',
+        `${layout} + ${style} photo visibility matches its treatment`,
+      );
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The UI must call the method the route actually exports.
+//
+// The hours page sent PATCH to a route that only had GET and PUT, so every save
+// 405'd. The API test for that save used PUT — it mirrored the server, not the
+// browser — so it passed while the feature was broken for every real user. This
+// compares the two sides statically instead, which is the only way a test can
+// notice a mismatch that never reaches the server.
+// ---------------------------------------------------------------------------
+
+test('every UI request uses a method its API route exports', async () => {
+  const { readFileSync, readdirSync, statSync } = await import('node:fs');
+  const { join, relative } = await import('node:path');
+
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (/\.(ts|tsx)$/.test(entry)) out.push(full);
+    }
+    return out;
+  };
+
+  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+  const apiDir = join(process.cwd(), 'app', 'api');
+
+  // Route path -> exported methods, e.g. /api/manager/[slug]/hours -> GET, PUT.
+  const routes = new Map<string, Set<string>>();
+  for (const file of walk(apiDir)) {
+    if (!file.endsWith(`route.ts`)) continue;
+    const path = '/' + relative(join(process.cwd(), 'app'), file).replace(/\/route\.ts$/, '').split('\\').join('/');
+    const source = readFileSync(file, 'utf8');
+    const exported = new Set(
+      methods.filter((m) => new RegExp(`export\\s+(const|async\\s+function|function)\\s+${m}\\b`).test(source)),
+    );
+    routes.set(path, exported);
+  }
+  assert.ok(routes.size > 20, `found ${routes.size} route files`);
+
+  /** `/api/manager/${slug}/hours` -> `/api/manager/* /hours` with `*` per segment. */
+  const toPattern = (template: string) =>
+    template
+      .split('/')
+      .map((segment) => (segment.includes('${') ? '*' : segment))
+      .join('/');
+
+  const matches = (pattern: string) => {
+    const want = pattern.split('/');
+    for (const [path, exported] of routes) {
+      const have = path.split('/');
+      if (have.length !== want.length) continue;
+      if (want.every((segment, i) => segment === '*' || segment === have[i])) return { path, exported };
+    }
+    return null;
+  };
+
+  const problems: string[] = [];
+  let checked = 0;
+
+  // Only the manager and staff UI, which is where the api() helper is used.
+  for (const dir of ['app/manager', 'app/staff']) {
+    for (const file of walk(join(process.cwd(), dir))) {
+      if (!file.endsWith('.tsx')) continue;
+      const source = readFileSync(file, 'utf8');
+
+      // `api(`/api/...`, { ... })` — the object is scanned for an explicit method.
+      for (const call of source.matchAll(/api(?:<[^>]*>)?\(\s*`(\/api\/[^`]+)`\s*,\s*\{([\s\S]{0,600}?)\}\s*\)/g)) {
+        const [, template, options] = call;
+        if (!template.includes('${') && !options) continue;
+        const method = /method:\s*'([A-Z]+)'/.exec(options)?.[1] ?? 'GET';
+        const route = matches(toPattern(template));
+        if (!route) continue; // A path built at runtime, or a non-route URL.
+        checked += 1;
+        if (!route.exported.has(method)) {
+          problems.push(
+            `${relative(process.cwd(), file)} calls ${method} ${template}, but ${route.path} exports ${[...route.exported].join(', ') || 'nothing'}`,
+          );
+        }
+      }
+    }
+  }
+
+  assert.ok(checked > 15, `only ${checked} calls inspected; the scanner probably stopped matching`);
+  assert.deepEqual(problems, [], `UI calls a method its route does not implement:\n${problems.join('\n')}`);
 });
