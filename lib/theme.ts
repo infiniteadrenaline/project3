@@ -24,13 +24,13 @@ export const SECTION_LABELS: Record<SectionKey, { label: string; hint: string }>
 };
 
 export const HOME_LAYOUTS: { value: HomeLayout; label: string; hint: string }[] = [
-  { value: 'classic', label: 'Classic', hint: 'Full-width hero over your photo, then sections below.' },
+  { value: 'classic', label: 'Classic', hint: 'Full-width photo, then your welcome text and sections.' },
   { value: 'split', label: 'Split', hint: 'Photo beside the welcome text on wide screens.' },
   { value: 'minimal', label: 'Minimal', hint: 'Text-led, no hero image. Quiet and typographic.' },
 ];
 
 export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = [
-  { value: 'image_overlay', label: 'Photo with overlay', hint: 'Headline over your hero photo.' },
+  { value: 'image_overlay', label: 'Full-width photo', hint: 'Your photo across the top, headline beneath it.' },
   { value: 'solid', label: 'Solid colour', hint: 'Your primary colour as the backdrop.' },
   { value: 'split', label: 'Photo beside text', hint: 'Photo on one side, text on the other.' },
   { value: 'banner', label: 'Wide banner', hint: 'Short photo strip with the text beneath.' },

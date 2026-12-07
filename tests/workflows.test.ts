@@ -2901,26 +2901,38 @@ test('every UI request uses a method its API route exports', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// The classic hero is a photograph, not a tinted photograph.
+// The classic hero is a photograph, with nothing drawn on top of it.
 //
 // The renderer used to lay a gradient of the primary colour over the hero image
-// at up to 87% opacity, which read as a coloured wash rather than the owner's
-// photograph. `resolveHero` alone cannot catch that: the treatment was right and
-// the markup was wrong. These assertions therefore read the rendered page.
+// at up to 87% opacity. The first fix removed the colour but kept a black
+// gradient for legibility, which is still an overlay. `resolveHero` cannot catch
+// either: the treatment was right and the markup was wrong. These assertions
+// therefore read the rendered page, and reject any gradient, not just a
+// coloured one.
 // ---------------------------------------------------------------------------
 
-/** The `<section>` that opens the hero, plus its markup, as a guest receives it. */
+/**
+ * The hero, as a guest receives it.
+ *
+ * The hero is whatever section sits immediately before the action cards, which
+ * the page opens with `-mt-8`. Anchoring on that marker keeps this working for
+ * every treatment: the classic hero no longer has a distinctive wrapper class,
+ * and a helper that keyed off one would silently stop matching the markup it is
+ * supposed to police.
+ */
 function heroSection(html: string): string {
-  const start = html.indexOf('<section class="relative isolate overflow-hidden"');
-  assert.ok(start !== -1, 'the hero section is on the page');
-  // The hero is the first section; its content ends at the first closing tag that
-  // balances, which for this markup is the next </section> after the headline.
-  const end = html.indexOf('</section>', start);
-  assert.ok(end > start, 'the hero section is closed');
-  return html.slice(start, end);
+  const marker = html.indexOf('-mt-8');
+  assert.ok(marker !== -1, 'the action cards follow the hero');
+  // `-mt-8` is on the action-cards <section> itself, so step back to the start of
+  // that tag and take everything before it as the hero.
+  const cardsStart = html.lastIndexOf('<section', marker);
+  assert.ok(cardsStart !== -1, 'the action cards are a section');
+  const start = html.lastIndexOf('<section', cardsStart - 1);
+  assert.ok(start !== -1, 'the hero is the section before the cards');
+  return html.slice(start, cardsStart);
 }
 
-test('classic renders the photograph with no colour overlay', async () => {
+test('classic renders the photograph with nothing drawn over it', async () => {
   const manager = await staffSession(MANAGER);
   const before = await manager(`${MANAGER_BASE}/restaurant`);
   const original = before.data.restaurant;
@@ -2956,14 +2968,26 @@ test('classic renders the photograph with no colour overlay', async () => {
 
     // The photograph is there, at full opacity.
     assert.ok(hero.includes('object-cover'), 'the hero image is rendered');
-    assert.ok(!/opacity-[0-9]/.test(hero.split('>')[0] ?? ''), 'the hero image is not faded');
-    assert.ok(!hero.includes('opacity-45'), 'the photograph is not washed out');
+    // Scoped to the <img> tag: the status dot legitimately uses opacity.
+    const imgTag = hero.slice(hero.indexOf('<img'), hero.indexOf('>', hero.indexOf('<img')));
+    assert.ok(imgTag.length > 0, 'the hero image tag is found');
+    assert.ok(!/opacity-\d/.test(imgTag), 'the photograph itself is not faded');
 
-    // The owner's primary colour is nowhere in the hero. It still themes the
-    // rest of the page, which is asserted below.
+    // No overlay of any kind. The earlier fix removed the primary-colour wash but
+    // kept a black gradient for legibility, which is still an overlay over the
+    // photograph. Reject the gradient itself, whatever colour it is, plus the
+    // `absolute inset-0` layer that any overlay would be built from.
+    assert.ok(!hero.toLowerCase().includes('linear-gradient'), 'no gradient of any colour over the photo');
+    assert.ok(!hero.includes('radial-gradient'), 'no radial gradient over the photo');
+    assert.ok(!/absolute\s+inset-0/.test(hero), 'no layer is stacked over the photograph');
+
+    // The owner's primary colour is nowhere in the hero either. It still themes
+    // the rest of the page, which is asserted below.
     assert.ok(!hero.includes('ff00aa'), 'the primary colour does not tint the hero');
-    assert.ok(!hero.toLowerCase().includes('linear-gradient(to bottom'), 'no colour gradient over the photo');
     assert.ok(!hero.includes('var(--site-primary)'), 'the hero background is the photograph, not the primary colour');
+
+    // Nothing else on the page paints a gradient over the hero region.
+    assert.ok(!html.toLowerCase().includes('linear-gradient'), 'the tenant page uses no gradient overlay');
 
     // Scoped to the hero, not the whole document: the palette still applies.
     assert.match(html, /--site-primary:#ff00aa/, 'the primary colour still styles the site');

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { heroShowsPhoto, resolveHero, resolveTheme, themeStyle, shade, type ThemeSettings } from '@/lib/theme';
+import { heroShowsPhoto, resolveHero, resolveTheme, themeStyle, type ThemeSettings } from '@/lib/theme';
 
 export type PreviewInput = {
   name: string;
@@ -147,28 +147,26 @@ export function SitePreview({
           {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
           <PreviewButtons />
         </div>
-      ) : (
-        // Classic: the photograph, untinted, exactly as the storefront shows it.
-        <div className="relative flex min-h-[9.5rem] flex-col justify-end px-4 py-5">
-          {showPhoto ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={theme.heroImageUrl!} alt="" className="absolute inset-0 size-full object-cover" />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%]"
-                style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' }}
-              />
-            </>
-          ) : (
-            <div className="absolute inset-0" style={{ background: shade(theme.primaryColor, -0.7) }} />
-          )}
-          <div className="relative" style={{ color: '#fff' }}>
-            {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
-            <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
-            {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
+      ) : showPhoto ? (
+        // Classic: the photograph whole, copy beneath it — no overlay, matching
+        // the storefront.
+        <div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={theme.heroImageUrl!} alt="" className="aspect-[4/3] w-full object-cover sm:aspect-[21/9]" />
+          <div className="px-4 pt-3 pb-1">
+            {eyebrow ? <p className="site-accent text-[9px] font-semibold tracking-[0.2em] uppercase">{eyebrow}</p> : null}
+            <p className="mt-1 text-[22px] leading-[1.05] font-semibold">{headline}</p>
+            {sub ? <p className="site-muted mt-1.5 text-[11px] leading-snug">{sub}</p> : null}
             <PreviewButtons />
           </div>
+        </div>
+      ) : (
+        // Classic with no image: the palette carries the hero, same as the site.
+        <div className="px-4 py-8" style={{ background: 'var(--site-primary)', color: textOnPrimary }}>
+          {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
+          <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
+          {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
+          <PreviewButtons />
         </div>
       )}
 
