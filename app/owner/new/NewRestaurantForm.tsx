@@ -84,7 +84,7 @@ export function NewRestaurantForm() {
           onChange={(event) => onNameChange(event.target.value)}
           required
           className="mt-1.5"
-          placeholder="Osteria Lumina"
+          placeholder="The Blue Door"
         />
         {fieldErrors.name ? <p className="mt-1 text-[13px] text-red-700">{fieldErrors.name}</p> : null}
       </div>
@@ -102,7 +102,7 @@ export function NewRestaurantForm() {
           }}
           required
           className="mt-1.5 font-mono text-[14px]"
-          placeholder="osteria-lumina"
+          placeholder="the-blue-door"
         />
         <p className="mt-1 text-[12.5px] text-ink-500">
           Lowercase letters, numbers and hyphens. Used to identify your restaurant.

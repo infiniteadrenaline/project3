@@ -3,25 +3,28 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { getStaffSession } from '@/lib/auth';
-import { getCurrentRestaurant } from '@/lib/restaurant';
 import { StaffLoginForm } from './StaffLoginForm';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: 'Staff sign in', robots: { index: false, follow: false } };
 
+/**
+ * The one sign-in route for every restaurant on the deployment.
+ *
+ * It deliberately reads no restaurant. The account decides which restaurant is
+ * opened, and a page that named one would imply every other tenant's staff were
+ * in the wrong place. The restaurant appears immediately after sign-in, on the
+ * workspace itself.
+ */
 export default async function StaffLoginPage() {
   const staff = await getStaffSession();
   if (staff) redirect('/staff');
 
-  // Sign-in is not tenant-scoped (staff from any restaurant can use it), so the
-  // panel shows the deployment's default restaurant's branding.
-  const restaurant = await getCurrentRestaurant();
-
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-ink-900 p-12 lg:flex">
-        <p className="font-display text-xl font-semibold text-cream-50">{restaurant.name}</p>
+        <p className="font-display text-xl font-semibold text-cream-50">Restaurant platform</p>
         <div>
           <h1 className="font-display text-4xl leading-tight font-semibold text-cream-50">
             The floor, the kitchen,
@@ -33,19 +36,19 @@ export default async function StaffLoginPage() {
           </p>
         </div>
         <p className="text-[12px] text-cream-200/50">
-          Access is limited to approved staff of {restaurant.name}.
+          Access is limited to approved staff accounts. Your restaurant is taken from your account.
         </p>
       </div>
 
       <div className="flex items-center justify-center px-5 py-14">
         <div className="w-full max-w-sm">
-          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">{restaurant.name}</p>
+          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">Restaurant platform</p>
           <p className="mt-6 text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase lg:mt-0">
             Staff access
           </p>
           <h2 className="mt-2 font-display text-3xl font-semibold text-ink-900">Sign in</h2>
           <p className="mt-2 text-[13.5px] text-ink-500">
-            Accounts are created by a manager. If you have just joined, ask for an invite.
+            Accounts are created by a manager. If you have just joined, ask them to add you.
           </p>
 
           <div className="mt-7">

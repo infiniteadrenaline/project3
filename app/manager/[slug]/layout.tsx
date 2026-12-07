@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireRestaurantActorPage } from '@/lib/restaurant-access';
 import { getOpeningHours } from '@/lib/restaurant';
+import { ManageTabs } from './ManageTabs';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,17 +57,7 @@ export default async function ManagerLayout({
             {actor.kind === 'owner' ? 'Owner' : 'Manager'}
           </span>
         </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4" aria-label="Manage">
-          {TABS.map((tab) => (
-            <Link
-              key={tab.label}
-              href={`${base}${tab.href}`}
-              className="shrink-0 border-b-2 border-transparent px-3 py-2.5 text-[13px] font-medium text-ink-500 transition-colors hover:border-cream-300 hover:text-ink-900"
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
+        <ManageTabs base={base} tabs={TABS} />
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6 pb-16">
         {hoursUnset ? (

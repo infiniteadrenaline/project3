@@ -19,7 +19,7 @@ export default async function OrderPage({
   searchParams: Promise<{ channel?: string }>;
 }) {
   const [{ slug }, search] = await Promise.all([params, searchParams]);
-  const { restaurant, hours } = await getSiteContext(slug);
+  const { restaurant, hours, todayWeekday } = await getSiteContext(slug);
   const channel: Channel =
     search.channel === 'dine_in' || search.channel === 'takeaway' ? (search.channel as Channel) : 'advance';
 
@@ -28,7 +28,7 @@ export default async function OrderPage({
     [restaurant.id],
   );
 
-  const today = hours.find((day) => day.weekday === new Date().getDay());
+  const today = hours.find((day) => day.weekday === todayWeekday);
 
   return (
     <ToastProvider>

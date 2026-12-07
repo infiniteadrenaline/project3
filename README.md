@@ -451,6 +451,32 @@ reservations pages all require `waiter` or `manager`. The dashboard returns an
 empty conversation and reservation list to kitchen accounts instead of the real
 data. The test suite asserts the refusals.
 
+### Changing a password
+
+Staff change their own password at `/staff/account`, which posts to
+`/api/staff/password`. The route requires a live session, verifies the current
+password against the stored hash, and refuses a new one identical to the old.
+Success stamps `password_changed_at` and **revokes every other session for that
+account** — the current one is kept so the person is not signed out mid-task.
+That timestamp is what makes the revocation durable: each request compares the
+session's creation time against it, so a stolen cookie stops working even though
+its own row still exists.
+
+Managers can reset a teammate's password from the team page without knowing the
+old one. That path sets the same timestamp, so a manager reset also signs the
+employee out everywhere. Self-service and manager reset share the hash helper, so
+both produce the same bcrypt cost.
+
+### Demo data
+
+The seeded restaurant carries `restaurants.is_demo = true`. Public directory
+queries (`listPublicRestaurants`) exclude it, so a real deployment that has been
+provisioned with its own restaurant never advertises the sample. When the
+directory has no real restaurants at all, it renders the demo entry under a
+"Sample restaurant — not a real business" heading instead of pretending the
+deployment is empty or passing the sample off as a customer. `getDemoRestaurant`
+is the single place that decides which row that is.
+
 ## Reservation workflow
 
 1. Guest asks in chat whether there is room, or opens `/reserve` directly.

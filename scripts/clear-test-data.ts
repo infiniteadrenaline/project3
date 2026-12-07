@@ -68,6 +68,14 @@ const TARGETS: Target[] = [
     params: [],
   },
   {
+    // Signing a guest up for an account converts their rows to the customer id
+    // and the order/reservation delete no longer matches them, so the account
+    // itself has to be removed too or every run leaves one behind.
+    label: 'customer accounts',
+    sql: `select * from customers where ${isTestEmail('email')}`,
+    params: [],
+  },
+  {
     label: 'staff accounts',
     sql: `select * from staff_users where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
     params: TEST_ACCOUNT_EMAILS,
@@ -167,6 +175,8 @@ async function main() {
           and t.label ~ '^T[0-9]+$'
           and not exists (select 1 from orders o where o.table_id = t.id)`,
     );
+    // After orders and reservations: both reference customers.id.
+    await client.query(`delete from customers where ${isTestEmail('email')}`);
     for (const pattern of TEST_ACCOUNT_EMAILS) {
       await client.query('delete from staff_users where lower(email) like $1', [pattern]);
     }

@@ -113,11 +113,14 @@ export function ReserveClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, slots.join(',')]);
 
+  // Anchored on the restaurant's date, not the visitor's device clock: a guest
+  // travelling from another zone should not be offered a window that is already
+  // closed, or be blocked from one that is still open.
   const maxDate = useMemo(() => {
-    const limit = new Date();
-    limit.setDate(limit.getDate() + maxAdvanceDays);
+    const limit = new Date(`${today}T00:00:00Z`);
+    limit.setUTCDate(limit.getUTCDate() + maxAdvanceDays);
     return limit.toISOString().slice(0, 10);
-  }, [maxAdvanceDays]);
+  }, [maxAdvanceDays, today]);
 
   const submit = async () => {
     setFailure(null);
@@ -199,13 +202,13 @@ export function ReserveClient({
 
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             <Link
-              href="/restaurant/menu"
+              href={`/r/${restaurantSlug}/menu`}
               className="inline-flex h-11 items-center justify-center rounded-xl site-cta text-sm font-semibold transition"
             >
               Order before you arrive
             </Link>
             <Link
-              href="/restaurant/chat"
+              href={`/r/${restaurantSlug}/chat`}
               className="inline-flex h-11 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
             >
               Message the restaurant

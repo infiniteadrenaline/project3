@@ -321,6 +321,16 @@ test('advance order: server prices it, kitchen cooks it, guest sees each step', 
   assert.ok(order.subtotal_cents > 0);
   assert.match(order.reference, /^#\d+$/);
 
+  // A bare "19:30" is a wall clock at the restaurant (America/Los_Angeles here),
+  // not on the server. Reading it back in that zone must give 19:30 again.
+  const arrivalLocal = new Date(order.arrival_time).toLocaleTimeString('en-US', {
+    timeZone: 'America/Los_Angeles',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  assert.equal(arrivalLocal, '19:30', 'arrival is stored as the restaurant wall clock, not the server clock');
+
   // The client cannot dictate price: send a bogus total and confirm it is ignored.
   const tampered = await customer('/api/orders', {
     body: {
@@ -829,7 +839,11 @@ test('a guest thread is readable only by the guest who started it', async () => 
   const guestB = session();
 
   const started = await guestA(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: { guestName: 'Ada Test', body: 'Do you have a table for two in 30 minutes?' },
+    body: {
+      guestName: 'Ada Test',
+      guestEmail: `ada-${stamp}@example.com`,
+      body: 'Do you have a table for two in 30 minutes?',
+    },
   });
   assert.equal(started.status, 201, JSON.stringify(started.data));
   const conversationId = started.data.conversationId;
@@ -847,7 +861,7 @@ test('a guest thread is readable only by the guest who started it', async () => 
   // Give guest B a legitimate session at this same restaurant, so the refusal
   // below is about ownership rather than "not signed in".
   const bThread = await guestB(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: { guestName: 'Grace Test', body: 'Is the kitchen open late?' },
+    body: { guestName: 'Grace Test', guestEmail: `grace-${stamp}@example.com`, body: 'Is the kitchen open late?' },
   });
   assert.equal(bThread.status, 201, JSON.stringify(bThread.data));
 
@@ -881,7 +895,7 @@ test('a guest thread is readable only by the guest who started it', async () => 
 test('the same conversation id is invisible through another restaurant', async () => {
   const guest = session();
   const started = await guest(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: { guestName: 'Ada Test', body: 'Table for two?' },
+    body: { guestName: 'Ada Test', guestEmail: `ada-${stamp}@example.com`, body: 'Table for two?' },
   });
   assert.equal(started.status, 201, JSON.stringify(started.data));
 
@@ -1647,8 +1661,8 @@ test('website customization reaches the public site and can be restored', async 
   assert.match(html, /--site-bg:#0f1a17/, 'background colour is applied');
   assert.match(html, /--site-scheme:dark/, 'a dark background is detected');
   assert.ok(html.includes(`Wood fire ${stamp}`), 'the custom headline renders');
-  assert.ok(!html.includes('From the kitchen'), 'the featured section is hidden when switched off');
-  assert.ok(!html.includes('Closed today'), 'the hours section is hidden when switched off');
+  assert.ok(!html.includes('data-section="featured"'), 'the featured section is hidden when switched off');
+  assert.ok(!html.includes('data-section="hours"'), 'the hours section is hidden when switched off');
 
   // 3. The menu page honours the chosen layout.
   const menu = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu`);

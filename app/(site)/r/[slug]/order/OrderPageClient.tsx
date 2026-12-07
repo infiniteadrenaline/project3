@@ -135,7 +135,14 @@ export function OrderPageClient({
   };
 
   if (placed) {
-    return <OrderConfirmation order={placed} email={email} restaurantName={restaurantName} />;
+    return (
+      <OrderConfirmation
+        order={placed}
+        email={email}
+        restaurantName={restaurantName}
+        restaurantSlug={restaurantSlug}
+      />
+    );
   }
 
   if (lines.length === 0) {
@@ -151,7 +158,7 @@ export function OrderPageClient({
           Browse the menu and add a few things. You can order now or send it in when you sit down.
         </p>
         <Link
-          href="/restaurant/menu"
+          href={`/r/${restaurantSlug}/menu`}
           className="mt-6 inline-flex h-11 items-center rounded-xl site-cta px-5 text-sm font-semibold transition"
         >
           Open the menu
@@ -359,10 +366,12 @@ function OrderConfirmation({
   order,
   email,
   restaurantName,
+  restaurantSlug,
 }: {
   order: PlacedOrder;
   email: string;
   restaurantName: string;
+  restaurantSlug: string;
 }) {
   return (
     <div className="container-page max-w-2xl py-12">
@@ -406,13 +415,13 @@ function OrderConfirmation({
 
       <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
         <Link
-          href="/restaurant/my"
+          href={`/r/${restaurantSlug}/my`}
           className="inline-flex h-12 items-center justify-center rounded-xl site-cta text-sm font-semibold transition"
         >
           Track this order
         </Link>
         <Link
-          href={`/restaurant/my?order=${order.access_token}`}
+          href={`/r/${restaurantSlug}/my?order=${order.access_token}`}
           className="inline-flex h-12 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
         >
           Add more in a moment
@@ -420,7 +429,7 @@ function OrderConfirmation({
       </div>
       <p className={clsx('mt-4 text-center text-[12.5px] text-ink-500')}>
         Need to change something?{' '}
-        <Link href="/restaurant/chat" className="font-medium text-terracotta-600 underline underline-offset-2">
+        <Link href={`/r/${restaurantSlug}/chat`} className="font-medium text-terracotta-600 underline underline-offset-2">
           Message the restaurant
         </Link>
       </p>

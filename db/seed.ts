@@ -394,8 +394,8 @@ async function main() {
       `insert into restaurants (slug, name, tagline, description, cuisine, price_range, phone, email,
                                 address_line1, city, postal_code, maps_url, hero_image_url, logo_text,
                                 accent_color, reservation_slot_minutes, max_party_size, min_lead_minutes,
-                                max_advance_days, timezone, accepts_orders, order_lead_minutes)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,30,12,15,60,'America/Los_Angeles',true,20)
+                                max_advance_days, timezone, accepts_orders, order_lead_minutes, is_demo)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,30,12,15,60,'America/Los_Angeles',true,20,true)
        returning id`,
       [
         slug,

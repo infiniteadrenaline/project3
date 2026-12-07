@@ -17,7 +17,7 @@ export const staffCreateSchema = z.object({
 
 export async function listStaff(restaurantId: string) {
   return query(
-    `select id, email, name, role, status, created_at, last_login_at
+    `select id, email, name, role, status, created_at, last_login_at, password_changed_at
        from staff_users where restaurant_id = $1
       order by case status when 'pending' then 0 when 'active' then 1 else 2 end, name`,
     [restaurantId],
@@ -78,7 +78,8 @@ export async function updateStaff(
         role = coalesce($3, role),
         status = coalesce($4, status),
         name = coalesce($5, name),
-        password_hash = coalesce($6, password_hash)
+        password_hash = coalesce($6, password_hash),
+        password_changed_at = case when $6::text is null then password_changed_at else now() end
       where restaurant_id = $1 and id = $2`,
     [restaurantId, staffId, input.role ?? null, input.status ?? null, input.name ?? null, passwordHash],
   );

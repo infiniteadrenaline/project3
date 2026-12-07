@@ -104,7 +104,7 @@ export default async function OwnerHomePage() {
             </li>
           </ul>
           <p className="mt-4 text-[12.5px] text-ink-500/80">
-            A new restaurant starts empty. Osteria Lumina&apos;s demo data is never copied into it.
+            A new restaurant starts empty — no menu, tables or staff are copied in. You add your own.
           </p>
         </section>
       </main>

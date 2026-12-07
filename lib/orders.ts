@@ -2,6 +2,7 @@ import { query, queryOne, withTransaction } from './db';
 import { HttpError, type StaffRole } from './auth';
 import { emitEvent } from './events';
 import { getOrderableIndex } from './menu';
+import { todayInZone, wallClockToInstant } from './timezone';
 import type { z } from 'zod';
 import type { orderSchema } from './validation';
 
@@ -77,16 +78,25 @@ function normalize(row: OrderQueryRow): OrderRow {
 }
 
 /**
- * A bare "18:30" means today, or tomorrow when that slot has already gone —
- * which is what a customer picking from an arrival dropdown intends.
+ * A bare "18:30" means today at the restaurant, or tomorrow when that slot has
+ * already gone — which is what a customer picking from an arrival dropdown
+ * intends. Both the day and the offset are taken in the restaurant's zone: the
+ * server runs in UTC, so `setHours` here would book a Los Angeles guest an hour
+ * or more off, and around midnight on the wrong calendar day entirely.
  */
-export function resolveArrivalTime(value: string | undefined): string | null {
+export function resolveArrivalTime(value: string | undefined, timeZone: string): string | null {
   if (!value) return null;
   if (value.includes('T')) return value;
   const [hours, minutes] = value.split(':').map(Number);
-  const arrival = new Date();
-  arrival.setHours(hours, minutes, 0, 0);
-  if (arrival.getTime() < Date.now()) arrival.setDate(arrival.getDate() + 1);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+
+  const today = todayInZone(timeZone);
+  const arrival = wallClockToInstant(today, value, timeZone);
+  if (Number.isNaN(arrival.getTime())) return null;
+  if (arrival.getTime() < Date.now()) {
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    return wallClockToInstant(tomorrow, value, timeZone).toISOString();
+  }
   return arrival.toISOString();
 }
 
@@ -228,6 +238,8 @@ export async function createOrder(params: {
   accessToken: string;
   tableId?: string | null;
   reservationId?: string | null;
+  /** Restaurant IANA zone, for interpreting a bare "19:30" arrival slot. */
+  timeZone: string;
 }): Promise<OrderRow> {
   const { restaurantId, input } = params;
   const priced = await priceOrderItems(restaurantId, input.items);
@@ -258,7 +270,7 @@ export async function createOrder(params: {
         input.guestEmail ?? null,
         input.guestPhone ?? null,
         params.tableId ?? null,
-        resolveArrivalTime(input.arrivalTime),
+        resolveArrivalTime(input.arrivalTime, params.timeZone),
         input.notes ?? null,
         priced.subtotalCents,
         params.accessToken,
