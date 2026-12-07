@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ok, readJson, route } from '@/lib/api';
-import { updateStaff } from '@/lib/staff-admin';
+import { deleteStaff, updateStaff } from '@/lib/staff-admin';
 import { passwordSchema, staffRoleSchema } from '@/lib/validation';
 import { requireRestaurantActor } from '@/lib/restaurant-access';
 
@@ -20,5 +20,13 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
   const { actor } = await requireRestaurantActor(slug);
   const body = schema.parse(await readJson(req));
   await updateStaff(actor.restaurantId, actor, id, body);
+  return ok({ ok: true });
+});
+
+/** Deletes the account outright so the email can be reused. History is kept. */
+export const DELETE = route<Ctx>(async (_req, ctx) => {
+  const { slug, id } = await ctx.params;
+  const { actor } = await requireRestaurantActor(slug);
+  await deleteStaff(actor.restaurantId, actor, id);
   return ok({ ok: true });
 });

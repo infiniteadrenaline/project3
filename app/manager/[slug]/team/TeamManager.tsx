@@ -30,6 +30,7 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
   const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState(false);
   const [resetting, setResetting] = useState<Staff | null>(null);
+  const [removing, setRemoving] = useState<Staff | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -126,6 +127,18 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
               >
                 {member.status === 'active' ? 'Disable' : 'Enable'}
               </Button>
+
+              {/* Disabling blocks sign-in but keeps the email reserved; only a
+                  delete frees the address for a new account. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busyId === member.id || member.id === currentStaffId}
+                onClick={() => setRemoving(member)}
+                className="text-red-700 hover:bg-red-50"
+              >
+                Delete
+              </Button>
             </li>
           ))}
         </ul>
@@ -153,7 +166,81 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
       />
 
       <ResetPasswordSheet slug={slug} member={resetting} onClose={() => setResetting(null)} onDone={load} />
+
+      <DeleteStaffSheet
+        slug={slug}
+        member={removing}
+        onClose={() => setRemoving(null)}
+        onDeleted={async () => {
+          await load();
+        }}
+      />
     </div>
+  );
+}
+
+/**
+ * Deleting frees the email address, which disabling does not.
+ *
+ * The copy states what survives, because a manager about to remove a colleague
+ * needs to know their past messages and orders stay on the record rather than
+ * vanishing with the account.
+ */
+function DeleteStaffSheet({
+  slug,
+  member,
+  onClose,
+  onDeleted,
+}: {
+  slug: string;
+  member: Staff | null;
+  onClose: () => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [deleting, setDeleting] = useState(false);
+
+  const submit = async () => {
+    if (!member) return;
+    setDeleting(true);
+    try {
+      await api(`/api/manager/${slug}/staff/${member.id}`, { method: 'DELETE' });
+      toast.push(`${member.name} deleted — ${member.email} can be reused`, 'success');
+      await onDeleted();
+      onClose();
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={Boolean(member)}
+      onClose={onClose}
+      title={member ? `Delete ${member.name}?` : 'Delete account'}
+      description={member ? `${member.email} will be free to use for a new account.` : undefined}
+      footer={
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onClose} disabled={deleting}>
+            Keep account
+          </Button>
+          <Button variant="danger" className="flex-1" loading={deleting} onClick={submit}>
+            Delete
+          </Button>
+        </div>
+      }
+    >
+      <ul className="space-y-2 text-[13.5px] text-ink-700">
+        <li>They are signed out everywhere, immediately.</li>
+        <li>
+          Messages, orders and reservations they handled stay in the restaurant&apos;s history, with their name
+          still shown on each one.
+        </li>
+        <li>This cannot be undone. To block access without deleting, use Disable instead.</li>
+      </ul>
+    </Sheet>
   );
 }
 

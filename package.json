@@ -12,7 +12,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx db/seed.ts",
     "db:reset": "tsx scripts/migrate.ts && tsx db/seed.ts",
-    "test:watch": "BASE_URL=http://localhost:3000 tsx --test --watch tests/*.test.ts"
+    "test:watch": "BASE_URL=http://localhost:3000 tsx --test --watch tests/*.test.ts",
+    "db:doctor": "tsx scripts/db-doctor.ts"
   },
   "keywords": [],
   "type": "module",

@@ -1,20 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage, guestApi } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Field';
 import { clsx } from '@/lib/clsx';
 import { useToast } from '@/components/ui/Toast';
+import {
+  AutoGrowTextarea,
+  ChatThread,
+  chatTime,
+  type ChatMessage,
+  type MessageGroup,
+} from '@/components/ui/ChatThread';
 
-type Message = {
-  id: string;
-  sender_type: 'customer' | 'staff' | 'system';
-  sender_name: string;
-  body: string;
-  created_at: string;
-};
+type Message = ChatMessage;
 
 type Conversation = {
   id: string;
@@ -48,8 +49,6 @@ export function CustomerChat({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const lastCount = useRef(0);
 
   const events = useActivityFeed({
     scope: 'customer',
@@ -92,12 +91,6 @@ export function CustomerChat({
       .then((data) => setMessages(data.messages))
       .catch(() => undefined);
   }, [events, conversation]);
-
-  useEffect(() => {
-    if (messages.length === lastCount.current) return;
-    lastCount.current = messages.length;
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages]);
 
   const start = async () => {
     setFailure(null);
@@ -183,17 +176,11 @@ export function CustomerChat({
 
       {conversation ? (
         <div className="flex flex-col">
-          <div
-            ref={scrollRef}
-            className="scrollbar-thin max-h-[52svh] min-h-[16rem] flex-1 space-y-3 overflow-y-auto rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]"
-            role="log"
-            aria-live="polite"
-            aria-label="Conversation"
-          >
-            {messages.map((message) => (
-              <Bubble key={message.id} message={message} />
-            ))}
-          </div>
+          <ChatThread
+            messages={messages}
+            className="max-h-[52svh] min-h-[16rem] flex-1 space-y-1 rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]"
+            renderMessage={(message, group) => <Bubble message={message} group={group} />}
+          />
 
           {conversation.status === 'closed' ? (
             <div className="mt-3 rounded-xl bg-[var(--site-sunken)] px-4 py-3">
@@ -222,7 +209,7 @@ export function CustomerChat({
             <label htmlFor="chat-draft" className="sr-only">
               Message
             </label>
-            <textarea
+            <AutoGrowTextarea
               id="chat-draft"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -232,7 +219,6 @@ export function CustomerChat({
                   void send();
                 }
               }}
-              rows={1}
               maxLength={4000}
               placeholder="Write a message…"
               disabled={conversation.status === 'closed'}
@@ -327,36 +313,51 @@ export function CustomerChat({
   );
 }
 
-function Bubble({ message }: { message: Message }) {
+/**
+ * One message. Consecutive messages from the same sender share a block: the
+ * name appears once at the top, the time once at the bottom, and the inner
+ * corners stay square so the group reads as a single run of speech.
+ */
+function Bubble({ message, group }: { message: Message; group: MessageGroup }) {
   const isMine = message.sender_type === 'customer';
   const isSystem = message.sender_type === 'system';
 
   if (isSystem) {
     return (
-      <p className="mx-auto max-w-xs rounded-lg bg-[var(--site-sunken)] px-3 py-1.5 text-center text-[12px] text-[var(--site-muted)]">
+      <p className="mx-auto my-2 max-w-xs rounded-lg bg-[var(--site-sunken)] px-3 py-1.5 text-center text-[12px] text-[var(--site-muted)]">
         {message.body}
       </p>
     );
   }
 
   return (
-    <div className={clsx('flex flex-col', isMine ? 'items-end' : 'items-start')}>
-      {!isMine ? (
+    <div
+      className={clsx(
+        'flex flex-col',
+        isMine ? 'items-end' : 'items-start',
+        group.first ? 'mt-2.5' : 'mt-0.5',
+      )}
+    >
+      {!isMine && group.first ? (
         <span className="mb-1 px-1 text-[11.5px] font-medium text-ink-500">{message.sender_name}</span>
       ) : null}
       <div
         className={clsx(
           'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap',
           isMine
-            ? 'rounded-br-md site-on-fill'
-            : 'rounded-bl-md bg-[var(--site-sunken)] text-[var(--site-text)] ring-1 ring-[var(--site-border)]',
+            ? 'site-on-fill'
+            : 'bg-[var(--site-sunken)] text-[var(--site-text)] ring-1 ring-[var(--site-border)]',
+          isMine ? (group.last ? 'rounded-br-md' : 'rounded-r-md') : group.last ? 'rounded-bl-md' : 'rounded-l-md',
+          !group.first && (isMine ? 'rounded-tr-md' : 'rounded-tl-md'),
         )}
       >
         {message.body}
       </div>
-      <time className="mt-1 px-1 text-[10.5px] text-ink-500/70" dateTime={message.created_at}>
-        {new Date(message.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-      </time>
+      {group.last ? (
+        <time className="mt-1 px-1 text-[10.5px] text-ink-500/70" dateTime={message.created_at}>
+          {chatTime(message.created_at)}
+        </time>
+      ) : null}
     </div>
   );
 }

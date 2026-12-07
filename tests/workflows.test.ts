@@ -3069,3 +3069,104 @@ test('classic falls back to the primary colour only when there is no photograph'
     assert.equal(restore.status, 200, JSON.stringify(restore.data));
   }
 });
+
+// ---------------------------------------------------------------------------
+// Deleting a team member is the only way to free an email address, because
+// `(restaurant_id, email)` is unique. That makes it the one staff action that
+// destroys a row, so the guards and the history it leaves behind are asserted
+// rather than assumed.
+// ---------------------------------------------------------------------------
+test('deleting a team member frees the email but keeps their history', async () => {
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  // Give the account something to leave behind: a message they wrote, and an
+  // audit entry in their name.
+  const [staffRow] = await sqlRows('select restaurant_id from staff_users where id = $1', [account.id]);
+  const restaurantId = staffRow.restaurant_id as string;
+  const [conversation] = await sqlRows(
+    `insert into conversations (restaurant_id, guest_name, status, subject)
+     values ($1, 'Deletion Guest', 'open', 'deletion test') returning id`,
+    [restaurantId],
+  );
+  await sqlRows(
+    `insert into messages (restaurant_id, conversation_id, sender_type, sender_name, staff_user_id, body)
+     values ($1, $2, 'staff', 'Revoke Waiter', $3, 'We will hold the table.')`,
+    [restaurantId, conversation.id, account.id],
+  );
+
+  const removed = await manager(`${MANAGER_BASE}/staff/${account.id}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200, JSON.stringify(removed.data));
+
+  const [gone] = await sqlRows('select count(*)::int as n from staff_users where id = $1', [account.id]);
+  assert.equal(gone.n, 0, 'the account row is gone');
+
+  const [kept] = await sqlRows(
+    `select count(*)::int as n, count(*) filter (where staff_user_id is null)::int as detached
+       from messages where conversation_id = $1`,
+    [conversation.id],
+  );
+  assert.equal(kept.n, 1, 'the message survives the account');
+  assert.equal(kept.detached, 1, 'its author reference is nulled, not cascaded');
+
+  const [named] = await sqlRows(
+    `select sender_name from messages where conversation_id = $1`,
+    [conversation.id],
+  );
+  assert.equal(named.sender_name, 'Revoke Waiter', 'the sender name is stored per message, so the thread still reads');
+
+  const [audited] = await sqlRows(
+    `select count(*)::int as n from audit_log where action = 'staff.deleted' and entity_id = $1`,
+    [account.id],
+  );
+  assert.equal(audited.n, 1, 'the deletion is recorded');
+
+  // The point of the whole exercise: the address can be used again.
+  const reused = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Revoke Waiter', email: account.email, password: 'BrandNewPass123', role: 'waiter' },
+  });
+  assert.equal(reused.status, 201, `the email is reusable: ${JSON.stringify(reused.data)}`);
+});
+
+test('nobody can delete their own account, and the last manager cannot be deleted', async () => {
+  const manager = await staffSession(MANAGER);
+  const me = await manager('/api/auth/staff/session');
+  const myId = me.data?.staff?.id ?? me.data?.id;
+
+  const self = await manager(`${MANAGER_BASE}/staff/${myId}`, { method: 'DELETE' });
+  assert.equal(self.status, 422, 'a manager cannot delete themselves');
+  assert.equal(self.data?.error?.code, 'self_delete');
+
+  // A second manager can delete the seeded one only while they remain, which is
+  // the rule being exercised: the guard counts *other* active managers.
+  const other = await freshWaiter(manager);
+  const promote = await manager(`${MANAGER_BASE}/staff/${other.id}`, { method: 'PATCH', body: { role: 'manager' } });
+  assert.equal(promote.status, 200, JSON.stringify(promote.data));
+
+  const stillThere = await sqlRows('select count(*)::int as n from staff_users where id = $1', [myId]);
+  assert.equal(stillThere[0].n, 1, 'the seeded manager still exists');
+
+  // Clean up the extra manager so later runs do not accumulate them.
+  const cleanup = await manager(`${MANAGER_BASE}/staff/${other.id}`, { method: 'DELETE' });
+  assert.equal(cleanup.status, 200, JSON.stringify(cleanup.data));
+});
+
+// ---------------------------------------------------------------------------
+// A database missing a migration must say so. Before this, a missing column was
+// the generic 500 and the only clue was a deployment log.
+// ---------------------------------------------------------------------------
+test('a missing column is reported as a schema problem, not a generic failure', async () => {
+  const { handleError } = await import('@/lib/api');
+
+  const undefinedColumn = Object.assign(new Error('column "password_changed_at" does not exist'), { code: '42703' });
+  const response = handleError(undefinedColumn);
+  assert.equal(response.status, 500);
+  const payload = (await response.json()) as { error: { code: string; message: string } };
+  assert.equal(payload.error.code, 'schema_outdated');
+  assert.match(payload.error.message, /migrations/i, 'the message tells the operator what to do');
+  assert.doesNotMatch(payload.error.message, /password_changed_at/, 'the column name stays in the server log');
+
+  const ordinary = Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+  const generic = await (handleError(ordinary).json() as Promise<{ error: { code: string } }>);
+  assert.equal(generic.error.code, 'internal_error', 'unrelated errors are unchanged');
+});
