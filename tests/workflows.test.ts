@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
 import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
+import { HOME_LAYOUTS, HERO_STYLES, heroShowsPhoto, resolveHero } from '@/lib/theme';
 
 // Only the audit assertions read the database directly; dotenv does not
 // override variables already set, so an explicit DATABASE_URL still wins.
@@ -2765,4 +2766,306 @@ test('a session older than the last password change is refused even if its row s
     headers: { cookie: `lumina_staff=${afterToken}` },
   }).then((r) => r.json());
   assert.equal(fresh.kind, 'staff', 'a session created after the change is accepted');
+});
+
+// ---------------------------------------------------------------------------
+// Homepage hero: layout and hero style are two settings over one decision.
+// ---------------------------------------------------------------------------
+
+test('every layout and hero style pair resolves to a treatment that honours the layout', () => {
+  // The renderer used to OR the two settings together, so a hero style could
+  // silently override the layout: "Classic" plus any of three hero styles
+  // produced a split hero while the layout hint promised a full-width photo.
+  for (const { value: layout } of HOME_LAYOUTS) {
+    for (const { value: style } of HERO_STYLES) {
+      const treatment = resolveHero(layout, style);
+      const where = `${layout} + ${style}`;
+
+      if (layout === 'minimal') {
+        assert.equal(treatment, 'solid', `${where}: minimal is text-led, no photo`);
+      } else if (layout === 'split') {
+        assert.equal(treatment, 'split', `${where}: split always puts the photo beside the text`);
+      } else {
+        // Classic is the only layout that defers to the hero style.
+        const expected = style === 'solid' ? 'solid' : style === 'split' ? 'split' : style === 'banner' ? 'banner' : 'photo';
+        assert.equal(treatment, expected, `${where}: classic follows the hero style`);
+      }
+    }
+  }
+});
+
+test('a minimal layout never renders a hero photo, whatever the hero style', () => {
+  for (const { value: style } of HERO_STYLES) {
+    const treatment = resolveHero('minimal', style);
+    assert.equal(heroShowsPhoto(treatment), false, `minimal + ${style} must not show the photo`);
+  }
+});
+
+test('only a solid hero hides the photo', () => {
+  for (const { value: layout } of HOME_LAYOUTS) {
+    for (const { value: style } of HERO_STYLES) {
+      const treatment = resolveHero(layout, style);
+      assert.equal(
+        heroShowsPhoto(treatment),
+        treatment !== 'solid',
+        `${layout} + ${style} photo visibility matches its treatment`,
+      );
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The UI must call the method the route actually exports.
+//
+// The hours page sent PATCH to a route that only had GET and PUT, so every save
+// 405'd. The API test for that save used PUT — it mirrored the server, not the
+// browser — so it passed while the feature was broken for every real user. This
+// compares the two sides statically instead, which is the only way a test can
+// notice a mismatch that never reaches the server.
+// ---------------------------------------------------------------------------
+
+test('every UI request uses a method its API route exports', async () => {
+  const { readFileSync, readdirSync, statSync } = await import('node:fs');
+  const { join, relative } = await import('node:path');
+
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (/\.(ts|tsx)$/.test(entry)) out.push(full);
+    }
+    return out;
+  };
+
+  const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+  const apiDir = join(process.cwd(), 'app', 'api');
+
+  // Route path -> exported methods, e.g. /api/manager/[slug]/hours -> GET, PUT.
+  const routes = new Map<string, Set<string>>();
+  for (const file of walk(apiDir)) {
+    if (!file.endsWith(`route.ts`)) continue;
+    const path = '/' + relative(join(process.cwd(), 'app'), file).replace(/\/route\.ts$/, '').split('\\').join('/');
+    const source = readFileSync(file, 'utf8');
+    const exported = new Set(
+      methods.filter((m) => new RegExp(`export\\s+(const|async\\s+function|function)\\s+${m}\\b`).test(source)),
+    );
+    routes.set(path, exported);
+  }
+  assert.ok(routes.size > 20, `found ${routes.size} route files`);
+
+  /** `/api/manager/${slug}/hours` -> `/api/manager/* /hours` with `*` per segment. */
+  const toPattern = (template: string) =>
+    template
+      .split('/')
+      .map((segment) => (segment.includes('${') ? '*' : segment))
+      .join('/');
+
+  const matches = (pattern: string) => {
+    const want = pattern.split('/');
+    for (const [path, exported] of routes) {
+      const have = path.split('/');
+      if (have.length !== want.length) continue;
+      if (want.every((segment, i) => segment === '*' || segment === have[i])) return { path, exported };
+    }
+    return null;
+  };
+
+  const problems: string[] = [];
+  let checked = 0;
+
+  // Only the manager and staff UI, which is where the api() helper is used.
+  for (const dir of ['app/manager', 'app/staff']) {
+    for (const file of walk(join(process.cwd(), dir))) {
+      if (!file.endsWith('.tsx')) continue;
+      const source = readFileSync(file, 'utf8');
+
+      // `api(`/api/...`, { ... })` — the object is scanned for an explicit method.
+      for (const call of source.matchAll(/api(?:<[^>]*>)?\(\s*`(\/api\/[^`]+)`\s*,\s*\{([\s\S]{0,600}?)\}\s*\)/g)) {
+        const [, template, options] = call;
+        if (!template.includes('${') && !options) continue;
+        const method = /method:\s*'([A-Z]+)'/.exec(options)?.[1] ?? 'GET';
+        const route = matches(toPattern(template));
+        if (!route) continue; // A path built at runtime, or a non-route URL.
+        checked += 1;
+        if (!route.exported.has(method)) {
+          problems.push(
+            `${relative(process.cwd(), file)} calls ${method} ${template}, but ${route.path} exports ${[...route.exported].join(', ') || 'nothing'}`,
+          );
+        }
+      }
+    }
+  }
+
+  assert.ok(checked > 15, `only ${checked} calls inspected; the scanner probably stopped matching`);
+  assert.deepEqual(problems, [], `UI calls a method its route does not implement:\n${problems.join('\n')}`);
+});
+
+// ---------------------------------------------------------------------------
+// The classic hero is a photograph, with nothing drawn on top of it.
+//
+// The renderer used to lay a gradient of the primary colour over the hero image
+// at up to 87% opacity. The first fix removed the colour but kept a black
+// gradient for legibility, which is still an overlay. `resolveHero` cannot catch
+// either: the treatment was right and the markup was wrong. These assertions
+// therefore read the rendered page, and reject any gradient, not just a
+// coloured one.
+// ---------------------------------------------------------------------------
+
+/**
+ * The hero, as a guest receives it.
+ *
+ * The hero is whatever section sits immediately before the action cards, which
+ * the page opens with `-mt-8`. Anchoring on that marker keeps this working for
+ * every treatment: the classic hero no longer has a distinctive wrapper class,
+ * and a helper that keyed off one would silently stop matching the markup it is
+ * supposed to police.
+ */
+function heroSection(html: string): string {
+  const marker = html.indexOf('-mt-8');
+  assert.ok(marker !== -1, 'the action cards follow the hero');
+  // `-mt-8` is on the action-cards <section> itself, so step back to the start of
+  // that tag and take everything before it as the hero.
+  const cardsStart = html.lastIndexOf('<section', marker);
+  assert.ok(cardsStart !== -1, 'the action cards are a section');
+  const start = html.lastIndexOf('<section', cardsStart - 1);
+  assert.ok(start !== -1, 'the hero is the section before the cards');
+  return html.slice(start, cardsStart);
+}
+
+test('classic renders the photograph with nothing drawn over it', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+  assert.ok(original.hero_image_url, 'the demo restaurant has a hero image to show');
+
+  // A strong primary colour makes any tint unmissable in the markup.
+  const PINK = '#ff00aa';
+  const save = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: PINK,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+      homeLayout: 'classic',
+      heroStyle: 'image_overlay',
+      heroHeadline: original.hero_headline ?? '',
+      heroSubheadline: original.hero_subheadline ?? '',
+      menuLayout: original.menu_layout,
+      menuColumns: original.menu_columns,
+      taglineVisible: original.tagline_visible,
+      sections: original.sections,
+    },
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+
+  try {
+    const page = await fetch(`${BASE}/r/${SEEDED_SLUG}`);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const hero = heroSection(html);
+
+    // The photograph is there, at full opacity.
+    assert.ok(hero.includes('object-cover'), 'the hero image is rendered');
+    // Scoped to the <img> tag: the status dot legitimately uses opacity.
+    const imgTag = hero.slice(hero.indexOf('<img'), hero.indexOf('>', hero.indexOf('<img')));
+    assert.ok(imgTag.length > 0, 'the hero image tag is found');
+    assert.ok(!/opacity-\d/.test(imgTag), 'the photograph itself is not faded');
+
+    // No overlay of any kind. The earlier fix removed the primary-colour wash but
+    // kept a black gradient for legibility, which is still an overlay over the
+    // photograph. Reject the gradient itself, whatever colour it is, plus the
+    // `absolute inset-0` layer that any overlay would be built from.
+    assert.ok(!hero.toLowerCase().includes('linear-gradient'), 'no gradient of any colour over the photo');
+    assert.ok(!hero.includes('radial-gradient'), 'no radial gradient over the photo');
+    assert.ok(!/absolute\s+inset-0/.test(hero), 'no layer is stacked over the photograph');
+
+    // The owner's primary colour is nowhere in the hero either. It still themes
+    // the rest of the page, which is asserted below.
+    assert.ok(!hero.includes('ff00aa'), 'the primary colour does not tint the hero');
+    assert.ok(!hero.includes('var(--site-primary)'), 'the hero background is the photograph, not the primary colour');
+
+    // Nothing else on the page paints a gradient over the hero region.
+    assert.ok(!html.toLowerCase().includes('linear-gradient'), 'the tenant page uses no gradient overlay');
+
+    // Scoped to the hero, not the whole document: the palette still applies.
+    assert.match(html, /--site-primary:#ff00aa/, 'the primary colour still styles the site');
+  } finally {
+    const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+      method: 'PATCH',
+      body: {
+        primaryColor: original.primary_color,
+        backgroundColor: original.background_color,
+        buttonColor: original.button_color,
+        headingFont: original.heading_font,
+        bodyFont: original.body_font,
+        homeLayout: original.home_layout,
+        heroStyle: original.hero_style,
+        heroHeadline: original.hero_headline ?? '',
+        heroSubheadline: original.hero_subheadline ?? '',
+        menuLayout: original.menu_layout,
+        menuColumns: original.menu_columns,
+        taglineVisible: original.tagline_visible,
+        sections: original.sections,
+      },
+    });
+    assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  }
+});
+
+test('classic falls back to the primary colour only when there is no photograph', async () => {
+  // Without an image the hero cannot be a photograph, so the palette carries it.
+  // This keeps the previous behaviour honest instead of rendering an empty band.
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const save = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: original.primary_color,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+      homeLayout: 'classic',
+      heroStyle: 'image_overlay',
+      heroImageUrl: '',
+      heroHeadline: original.hero_headline ?? '',
+      heroSubheadline: original.hero_subheadline ?? '',
+      menuLayout: original.menu_layout,
+      menuColumns: original.menu_columns,
+      taglineVisible: original.tagline_visible,
+      sections: original.sections,
+    },
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+
+  try {
+    const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+    const hero = heroSection(html);
+    assert.ok(hero.includes('var(--site-primary)'), 'no photo: the primary colour is the backdrop');
+  } finally {
+    const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+      method: 'PATCH',
+      body: {
+        primaryColor: original.primary_color,
+        backgroundColor: original.background_color,
+        buttonColor: original.button_color,
+        headingFont: original.heading_font,
+        bodyFont: original.body_font,
+        homeLayout: original.home_layout,
+        heroStyle: original.hero_style,
+        heroImageUrl: original.hero_image_url ?? '',
+        heroHeadline: original.hero_headline ?? '',
+        heroSubheadline: original.hero_subheadline ?? '',
+        menuLayout: original.menu_layout,
+        menuColumns: original.menu_columns,
+        taglineVisible: original.tagline_visible,
+        sections: original.sections,
+      },
+    });
+    assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  }
 });

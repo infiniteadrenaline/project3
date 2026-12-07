@@ -4,7 +4,7 @@ import { getSiteContext, formatTime } from '@/lib/site';
 import { getMenu } from '@/lib/menu';
 import { formatMoney } from '@/lib/money';
 import { WEEKDAYS } from '@/lib/restaurant';
-import { shade, type ThemeSettings } from '@/lib/theme';
+import { resolveHero, type ThemeSettings } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -289,30 +289,36 @@ function Hero({
     </div>
   );
 
-  // Minimal, and "solid" hero, drop the photo: the owner asked for text.
-  if (theme.homeLayout === 'minimal' || theme.heroStyle === 'solid') {
-    return (
-      <section className="relative isolate overflow-hidden" style={{ background: 'var(--site-primary)' }}>
-        <div
-          className="container-page flex flex-col justify-end pt-24 pb-16 sm:pb-24"
-          style={{ color: 'var(--site-button-text)' }}
-        >
-          {eyebrow ? (
-            <p className="text-[11px] font-semibold tracking-[0.28em] uppercase opacity-80">{eyebrow}</p>
-          ) : null}
-          <h1 className="mt-4 max-w-2xl text-[clamp(2.5rem,9vw,4.5rem)] leading-[0.98] font-semibold">{headline}</h1>
-          {subheadline ? <p className="mt-5 max-w-xl text-[17px] leading-relaxed opacity-90 sm:text-lg">{subheadline}</p> : null}
-          {actions}
-          {status}
-        </div>
-      </section>
-    );
-  }
+  const treatment = resolveHero(theme.homeLayout, theme.heroStyle);
+
+  // Without a photograph the palette carries the hero. Defined once because both
+  // a text-only layout and a classic layout with no image land here, and they
+  // should look the same.
+  const textOnlyHero = (
+    <section style={{ background: 'var(--site-primary)' }}>
+      <div
+        className="container-page flex flex-col justify-end pt-24 pb-16 sm:pb-24"
+        style={{ color: 'var(--site-button-text)' }}
+      >
+        {eyebrow ? (
+          <p className="text-[11px] font-semibold tracking-[0.28em] uppercase opacity-80">{eyebrow}</p>
+        ) : null}
+        <h1 className="mt-4 max-w-2xl text-[clamp(2.5rem,9vw,4.5rem)] leading-[0.98] font-semibold">{headline}</h1>
+        {subheadline ? <p className="mt-5 max-w-xl text-[17px] leading-relaxed opacity-90 sm:text-lg">{subheadline}</p> : null}
+        {actions}
+        {status}
+      </div>
+    </section>
+  );
+
+  // No photograph: minimal is text-led, and a solid hero means the owner asked
+  // for the colour rather than the photograph.
+  if (treatment === 'solid') return textOnlyHero;
 
   // Split and banner put the photo beside or above the text rather than behind
   // it, so the image stays legible and the copy stays readable.
-  if (theme.heroStyle === 'split' || theme.homeLayout === 'split' || theme.heroStyle === 'banner') {
-    const stacked = theme.heroStyle === 'banner';
+  if (treatment === 'split' || treatment === 'banner') {
+    const stacked = treatment === 'banner';
     return (
       <section className="container-page pt-10 pb-6">
         <div className={`grid items-center gap-8 ${stacked ? '' : 'lg:grid-cols-2'}`}>
@@ -346,36 +352,31 @@ function Hero({
     );
   }
 
-  // image_overlay (the default): photo behind, tinted scrim, text on top.
-  return (
-    <section className="relative isolate overflow-hidden">
-      <div className="absolute inset-0 -z-10">
-        {theme.heroImageUrl ? (
+  // Classic: the photograph, whole and unmarked. Nothing is drawn on top of it —
+  // no scrim, no gradient, no palette tint — so the copy sits below the image
+  // rather than over it. Overlaying text would mean darkening the picture to keep
+  // the text readable, which is the overlay this layout is meant to avoid.
+  if (theme.heroImageUrl) {
+    return (
+      <section>
+        <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[21/9]">
           <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
-        ) : null}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(to bottom, ${shade(theme.primaryColor, -0.75)}cc, ${shade(
-              theme.primaryColor,
-              -0.6,
-            )}99, ${shade(theme.primaryColor, -0.8)}dd)`,
-          }}
-        />
-      </div>
+        </div>
+        <div className="container-page pt-10 pb-6">
+          {eyebrow ? (
+            <p className="site-accent text-[11px] font-semibold tracking-[0.28em] uppercase">{eyebrow}</p>
+          ) : null}
+          <h1 className="mt-3 text-[clamp(2.25rem,6vw,3.75rem)] leading-[1.02] font-semibold">{headline}</h1>
+          {subheadline ? <p className="site-muted mt-5 max-w-xl text-[17px] leading-relaxed sm:text-lg">{subheadline}</p> : null}
+          {actions}
+          {status}
+        </div>
+      </section>
+    );
+  }
 
-      <div className="container-page flex min-h-[78svh] flex-col justify-end pt-20 pb-14 text-white sm:min-h-[72svh] sm:pb-20">
-        {eyebrow ? <p className="text-[11px] font-semibold tracking-[0.28em] uppercase opacity-80">{eyebrow}</p> : null}
-        <h1 className="mt-4 max-w-2xl text-[clamp(2.5rem,9vw,4.5rem)] leading-[0.98] font-semibold">{headline}</h1>
-        {subheadline ? <p className="mt-5 max-w-xl text-[17px] leading-relaxed opacity-90 sm:text-lg">{subheadline}</p> : null}
-        {actions}
-        <p className="mt-5 max-w-md text-[13.5px] leading-relaxed opacity-75">
-          Not sure if there is a table tonight? Send us a message and a person on the floor will tell you.
-        </p>
-        {status}
-      </div>
-    </section>
-  );
+  // No photograph to show, so the palette carries the hero.
+  return textOnlyHero;
 }
 
 function HeroActions({ base }: { base: string }) {

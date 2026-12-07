@@ -354,8 +354,8 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 | --- | --- |
 | `primary_color`, `background_color`, `button_color` | The whole palette, via CSS variables. |
 | `heading_font`, `body_font` | Font stacks applied at the scope. |
-| `home_layout` | `classic`, `split` or `minimal` hero arrangement. |
-| `hero_style` | `image_overlay`, `solid`, `split` or `banner`. |
+| `home_layout` | `classic`, `split` or `minimal` page structure. |
+| `hero_style` | `image_overlay`, `solid`, `split` or `banner`. Refines the hero on a `classic` layout; the other layouts decide their own hero. `image_overlay` shows as "Full-width photo" in the manager UI: the photo runs full width with the copy beneath it, and nothing is drawn over the image. |
 | `hero_headline`, `hero_subheadline` | Copy for the hero, falling back to the restaurant name and tagline. |
 | `tagline_visible` | Whether the tagline shows under the name. |
 | `sections` | JSON toggles for `actions`, `featured`, `about`, `hours`, `dine_in`. A disabled section is not rendered at all. |
@@ -365,6 +365,24 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 Contrast is derived rather than configured: `resolveTheme` picks readable text
 over the chosen background and mixes muted text toward that background, so an
 owner cannot save a palette that makes the site unreadable.
+
+`home_layout` and `hero_style` overlap — both can express "photo beside text" and
+both can express "no photo". `resolveHero(layout, style)` in `lib/theme.ts` is the
+single resolver, used by both the public page and the manager preview, and the
+layout wins: `minimal` never shows a hero photo, `split` always places it beside
+the text, and `classic` is the only layout that defers to `hero_style`. Reading
+the two settings with an OR chain instead let a hero style silently override the
+layout the owner had chosen.
+
+The classic hero shows the photograph with nothing drawn over it. It used to lay
+a gradient of `primary_color` over the image at up to 87% opacity, which read as a
+coloured wash rather than the owner's picture. The first fix removed the colour
+but kept a black gradient for legibility — still an overlay, just a greyer one.
+Both are gone: the photo runs full width and the headline sits beneath it, so
+there is no text to keep legible against the image and no reason to darken it.
+The palette styles the rest of the page, and `primary_color` is the hero backdrop
+only when no hero image is set. The regression test rejects any `linear-gradient`
+or `absolute inset-0` layer in the hero, whatever its colour.
 
 ### Images
 
@@ -674,6 +692,23 @@ its validation, owner sign-in, restaurant provisioning (including that it is
 empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
 that a newly provisioned restaurant sees its own empty menu rather than the
 seeded one.
+
+Two of the tests do not make a request at all, because the defects they guard
+cannot be seen from the server. One checks that every `api()` call in the manager
+and staff UI uses an HTTP method its route actually exports — the hours page sent
+`PATCH` to a route with only `GET` and `PUT`, so every save 405'd while the API
+test, which used `PUT` like the route, kept passing. The other enumerates every
+`home_layout` × `hero_style` pair against `resolveHero`, since the two settings
+were previously combined with an OR chain and the renderer, not the data, decided
+which one won.
+
+The hero's visual requirement is checked against the rendered page, not the
+resolver, because the resolver was right while the markup was wrong: the classic
+hero laid a gradient over the photograph and `resolveHero` had no opinion on that.
+The test sets the primary colour to a loud pink and asserts the hero section
+contains no `linear-gradient`, no `radial-gradient`, and no `absolute inset-0`
+layer — so a black scrim fails it just as a coloured one does — while confirming
+the palette still reaches the rest of the document.
 
 `scripts/clear-test-data.ts` tidies the rows the suite leaves behind. Match on
 the reserved `@example.com` domain, never on guest names: an earlier version

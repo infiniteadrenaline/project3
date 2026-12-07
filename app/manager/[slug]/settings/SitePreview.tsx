@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { resolveTheme, themeStyle, shade, type ThemeSettings } from '@/lib/theme';
+import { heroShowsPhoto, resolveHero, resolveTheme, themeStyle, type ThemeSettings } from '@/lib/theme';
 
 export type PreviewInput = {
   name: string;
@@ -75,7 +75,10 @@ export function SitePreview({
   const eyebrow = [input.cuisine, input.city].filter(Boolean).join(' · ');
   const textOnPrimary = themeStyle(theme)['--site-button-text' as never] as string;
 
-  const showPhoto = theme.homeLayout !== 'minimal' && theme.heroStyle !== 'solid' && Boolean(theme.heroImageUrl);
+  // Same resolver as the storefront, so the preview cannot promise a hero the
+  // live page will not render.
+  const treatment = resolveHero(theme.homeLayout, theme.heroStyle);
+  const showPhoto = heroShowsPhoto(treatment) && Boolean(theme.heroImageUrl);
 
   return (
     <div
@@ -119,51 +122,51 @@ export function SitePreview({
       </div>
 
       {/* Hero */}
-      {showPhoto && (theme.heroStyle === 'split' || theme.homeLayout === 'split' || theme.heroStyle === 'banner') ? (
-        <div className={`grid gap-3 p-4 ${theme.heroStyle === 'banner' ? '' : 'sm:grid-cols-2 sm:items-center'}`}>
-          <div className={theme.heroStyle === 'banner' ? 'order-2' : ''}>
+      {treatment === 'split' || treatment === 'banner' ? (
+        <div className={`grid gap-3 p-4 ${treatment === 'banner' ? '' : 'sm:grid-cols-2 sm:items-center'}`}>
+          <div className={treatment === 'banner' ? 'order-2' : ''}>
             {eyebrow ? <p className="site-accent text-[9px] font-semibold tracking-[0.2em] uppercase">{eyebrow}</p> : null}
             <p className="mt-1 text-[22px] leading-[1.05] font-semibold">{headline}</p>
             {sub ? <p className="site-muted mt-1.5 text-[11px] leading-snug">{sub}</p> : null}
             <PreviewButtons />
           </div>
-          <div
-            className={`overflow-hidden rounded-lg ${theme.heroStyle === 'banner' ? 'aspect-[21/9] order-1' : 'aspect-[4/3]'}`}
-            style={{ background: 'var(--site-primary-soft)' }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={theme.heroImageUrl!} alt="" className="size-full object-cover" />
-          </div>
+          {showPhoto ? (
+            <div
+              className={`overflow-hidden rounded-lg ${treatment === 'banner' ? 'aspect-[21/9] order-1' : 'aspect-[4/3]'}`}
+              style={{ background: 'var(--site-primary-soft)' }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={theme.heroImageUrl!} alt="" className="size-full object-cover" />
+            </div>
+          ) : null}
         </div>
-      ) : theme.homeLayout === 'minimal' || theme.heroStyle === 'solid' ? (
+      ) : treatment === 'solid' ? (
         <div className="px-4 py-8" style={{ background: 'var(--site-primary)', color: textOnPrimary }}>
           {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
           <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
           {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
           <PreviewButtons />
         </div>
-      ) : (
-        <div
-          className="relative flex min-h-[9.5rem] flex-col justify-end px-4 py-5 text-white"
-          style={{
-            background: theme.heroImageUrl
-              ? `linear-gradient(to bottom, ${shade(theme.primaryColor, -0.75)}cc, ${shade(theme.primaryColor, -0.8)}dd)`
-              : shade(theme.primaryColor, -0.7),
-          }}
-        >
-          {showPhoto ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={theme.heroImageUrl!} alt="" className="absolute inset-0 size-full object-cover opacity-45" />
-              <div className="absolute inset-0" style={{ background: 'inherit' }} />
-            </>
-          ) : null}
-          <div className="relative">
-            {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
-            <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
-            {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
+      ) : showPhoto ? (
+        // Classic: the photograph whole, copy beneath it — no overlay, matching
+        // the storefront.
+        <div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={theme.heroImageUrl!} alt="" className="aspect-[4/3] w-full object-cover sm:aspect-[21/9]" />
+          <div className="px-4 pt-3 pb-1">
+            {eyebrow ? <p className="site-accent text-[9px] font-semibold tracking-[0.2em] uppercase">{eyebrow}</p> : null}
+            <p className="mt-1 text-[22px] leading-[1.05] font-semibold">{headline}</p>
+            {sub ? <p className="site-muted mt-1.5 text-[11px] leading-snug">{sub}</p> : null}
             <PreviewButtons />
           </div>
+        </div>
+      ) : (
+        // Classic with no image: the palette carries the hero, same as the site.
+        <div className="px-4 py-8" style={{ background: 'var(--site-primary)', color: textOnPrimary }}>
+          {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
+          <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
+          {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
+          <PreviewButtons />
         </div>
       )}
 

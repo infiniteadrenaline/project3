@@ -24,17 +24,55 @@ export const SECTION_LABELS: Record<SectionKey, { label: string; hint: string }>
 };
 
 export const HOME_LAYOUTS: { value: HomeLayout; label: string; hint: string }[] = [
-  { value: 'classic', label: 'Classic', hint: 'Full-width hero over your photo, then sections below.' },
+  { value: 'classic', label: 'Classic', hint: 'Full-width photo, then your welcome text and sections.' },
   { value: 'split', label: 'Split', hint: 'Photo beside the welcome text on wide screens.' },
   { value: 'minimal', label: 'Minimal', hint: 'Text-led, no hero image. Quiet and typographic.' },
 ];
 
 export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = [
-  { value: 'image_overlay', label: 'Photo with overlay', hint: 'Headline over your hero photo.' },
+  { value: 'image_overlay', label: 'Full-width photo', hint: 'Your photo across the top, headline beneath it.' },
   { value: 'solid', label: 'Solid colour', hint: 'Your primary colour as the backdrop.' },
   { value: 'split', label: 'Photo beside text', hint: 'Photo on one side, text on the other.' },
   { value: 'banner', label: 'Wide banner', hint: 'Short photo strip with the text beneath.' },
 ];
+
+/**
+ * The hero treatment actually rendered, once the two settings are reconciled.
+ *
+ * `homeLayout` and `heroStyle` overlap: both can express "photo beside text" and
+ * both can express "no photo". Combining them with an OR chain let a hero style
+ * silently override the layout the owner chose — "Classic" rendered a split hero
+ * under three of the four hero styles. The layout is the page structure, so it
+ * decides, and `heroStyle` only refines the hero on the layout that has one.
+ *
+ * `photo` is a full-width, untinted photograph: the owner picked the image as
+ * their hero, so the primary colour styles the rest of the page rather than
+ * tinting the picture.
+ *
+ * Pure and shared: the storefront and the settings preview used to duplicate the
+ * OR chain and could disagree about what the same settings render.
+ */
+export type HeroTreatment = 'photo' | 'split' | 'banner' | 'solid';
+
+export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment {
+  if (layout === 'minimal') return 'solid';
+  if (layout === 'split') return 'split';
+  switch (style) {
+    case 'solid':
+      return 'solid';
+    case 'split':
+      return 'split';
+    case 'banner':
+      return 'banner';
+    default:
+      return 'photo';
+  }
+}
+
+/** Whether the resolved treatment puts the hero photograph on the page. */
+export function heroShowsPhoto(treatment: HeroTreatment): boolean {
+  return treatment !== 'solid';
+}
 
 export const MENU_LAYOUTS: { value: MenuLayout; label: string; hint: string }[] = [
   { value: 'list', label: 'List', hint: 'Photo beside each dish, two per row.' },
