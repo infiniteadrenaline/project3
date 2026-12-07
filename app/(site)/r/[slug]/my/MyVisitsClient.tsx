@@ -224,10 +224,10 @@ export function MyVisitsClient({
                 ) : null}
                 {reservation.status === 'confirmed' ? (
                   <>
-                    <Link href="/restaurant/menu" className="text-[12.5px] font-medium text-terracotta-600 hover:text-terracotta-700">
+                    <Link href={`/r/${restaurantSlug}/menu`} className="text-[12.5px] font-medium text-terracotta-600 hover:text-terracotta-700">
                       Order before you arrive →
                     </Link>
-                    <Link href="/restaurant/chat" className="text-[12.5px] font-medium text-ink-500 hover:text-ink-700">
+                    <Link href={`/r/${restaurantSlug}/chat`} className="text-[12.5px] font-medium text-ink-500 hover:text-ink-700">
                       Message us
                     </Link>
                   </>

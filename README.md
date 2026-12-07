@@ -451,6 +451,53 @@ reservations pages all require `waiter` or `manager`. The dashboard returns an
 empty conversation and reservation list to kitchen accounts instead of the real
 data. The test suite asserts the refusals.
 
+### Changing a password
+
+Staff change their own password at `/staff/account`, which posts to
+`/api/staff/password`. The route requires a live session, verifies the current
+password against the stored hash, and refuses a new one identical to the old.
+Success stamps `password_changed_at` and **revokes every other session for that
+account** — the current one is kept so the person is not signed out mid-task.
+That timestamp is what makes the revocation durable: each request compares the
+session's creation time against it, so a stolen cookie stops working even though
+its own row still exists.
+
+Managers can reset a teammate's password from the team page without knowing the
+old one. That path runs the same revocation, so a manager reset also signs the
+employee out everywhere — resetting your *own* password keeps the session you are
+using, resetting a teammate's keeps nothing.
+
+Both paths call `changeStaffPassword` in `lib/auth.ts`, which stamps the
+timestamp and revokes sessions in one transaction. They shared only the hash
+helper before, which is how the manager path came to update the hash without
+revoking anything: a reset was the one way to "fix" an account while leaving
+whoever knew the old password signed in.
+
+Revocation deletes the sessions that exist when the password changes, so it
+cannot by itself stop a login that is already in flight. Signing in verifies the
+stored hash and then inserts a session; a reset landing between those two steps
+would let the login commit a session created *after* the change, which the
+timestamp check accepts because its creation time is newer. `startStaffSession`
+therefore re-reads the account with `select ... for update` and compares the hash
+it just verified against the one in force before inserting. The reset holds that
+same row lock for the whole transaction, so the two serialize: either the reset
+commits first and the login is refused with `password_changed`, or the login
+commits first and the reset then deletes the session it created. A disabled
+account is refused on the same re-read.
+
+### Demo data
+
+The seeded restaurant carries `restaurants.is_demo = true`. Public directory
+queries (`listPublicRestaurants`) exclude it, so a real deployment that has been
+provisioned with its own restaurant never advertises the sample. When the
+directory has no real restaurants at all, it renders the demo entry under a
+"Sample restaurant — not a real business" heading instead of pretending the
+deployment is empty. `getDemoRestaurant` is the single place that decides which
+row that is, and the page only calls it on that empty path — so once a real
+restaurant exists, the sample is not rendered at all, not merely relabelled. Its
+storefront still resolves by direct link, because a demonstration URL may already
+have been shared.
+
 ## Reservation workflow
 
 1. Guest asks in chat whether there is room, or opens `/reserve` directly.
@@ -475,6 +522,12 @@ converts between that wall clock and real instants. Without it, a 19:30 booking
 would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
 in UTC. The same helper decides "today" for the homepage hours and the booking
 form, so a guest whose phone is in another zone still sees the restaurant's day.
+A booking date is a calendar date, not an instant, so its weekday must not depend
+on the visitor's zone either: `weekdayOfDate()` in the same module anchors the
+date at UTC and reads `getUTCDay()`. Parsing it locally (`new Date('2026-12-08')`)
+reports the previous day anywhere west of UTC, which would show a guest the
+opening hours of the wrong day — or "closed" for a day the restaurant is open.
+
 Managers set the zone under **Restaurant → Settings**; an invalid zone is
 rejected on save, and creating a restaurant now requires one (migration 005
 drops the old `default 'UTC'`, which silently put every new restaurant seven

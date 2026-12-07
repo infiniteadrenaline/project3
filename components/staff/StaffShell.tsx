@@ -55,6 +55,7 @@ export function StaffShell({
       ? [{ href: '/staff/reservations', label: 'Reservations', exact: false, badge: counts?.pending_reservations ?? 0 }]
       : []),
     ...(isManager ? [{ href: `/manager/${managerSlug ?? ''}`, label: 'Manage', exact: false, badge: 0 }] : []),
+    { href: '/staff/account', label: 'Your account', exact: true, badge: 0 },
   ];
 
   const events = useActivityFeed({ scope: 'staff', intervalMs: 5000 });

@@ -92,11 +92,23 @@ export const POST = route(async (req) => {
     throw new HttpError(403, 'This account has been disabled. Ask a manager for access.', 'account_disabled');
   }
 
-  await startStaffSession({
+  const started = await startStaffSession({
     restaurantId: staff.restaurant_id,
     staffUserId: staff.id,
     userAgent: req.headers.get('user-agent') ?? undefined,
+    verifiedPasswordHash: staff.password_hash,
   });
+  if (!started) {
+    // The password was replaced after it was verified above. Refuse the sign-in
+    // rather than issue a session the new password was meant to invalidate.
+    recordAuthFailure(req, 'staff_login');
+    await recordFailedLogin(staff.restaurant_id, key, 'password_changed');
+    throw new HttpError(
+      401,
+      'Your password was changed while you were signing in. Sign in with the new one.',
+      'password_changed',
+    );
+  }
   await query('update staff_users set last_login_at = now() where id = $1', [staff.id]);
 
   return ok({

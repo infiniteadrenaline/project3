@@ -29,9 +29,10 @@ export default async function SiteLayout({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const { restaurant, hours, now } = await getSiteContext(slug);
-  const today = new Date().getDay();
-  const orderedDays = [...Array(7)].map((_, index) => (today + index) % 7);
+  const { restaurant, hours, now, todayWeekday } = await getSiteContext(slug);
+  // The restaurant's weekday, not the server's: they differ for a few hours
+  // around midnight in most of the world, which shifts the whole footer list.
+  const orderedDays = [...Array(7)].map((_, index) => (todayWeekday + index) % 7);
 
   return (
     // The theme lands on this wrapper, so every page and component below it
@@ -67,10 +68,10 @@ export default async function SiteLayout({
                 const day = hours.find((h) => h.weekday === weekday);
                 return (
                   <li key={weekday} className="flex justify-between gap-4">
-                    <span className={weekday === today ? 'font-medium text-ink-900' : undefined}>
+                    <span className={weekday === todayWeekday ? 'font-medium text-ink-900' : undefined}>
                       {WEEKDAYS[weekday].slice(0, 3)}
                     </span>
-                    <span className={weekday === today ? 'font-medium text-ink-900' : undefined}>
+                    <span className={weekday === todayWeekday ? 'font-medium text-ink-900' : undefined}>
                       {!day || day.is_closed || !day.opens_at
                         ? 'Closed'
                         : `${formatTime(day.opens_at)}–${formatTime(day.closes_at)}`}

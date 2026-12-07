@@ -45,6 +45,8 @@ export type Restaurant = {
   sections: unknown;
   /** Platform account that owns this restaurant; null for seed/demo data. */
   owner_account_id: string | null;
+  /** True only for data created by `db/seed.ts`; hidden from the public directory. */
+  is_demo: boolean;
 };
 
 export type OpeningHour = {
@@ -74,7 +76,23 @@ export async function resolveRestaurant(slug: string): Promise<Restaurant> {
 }
 
 /**
- * The restaurant served by this deployment's bare `/restaurant` entry point.
+ * The seeded demonstration restaurant, if this deployment has one.
+ *
+ * Kept separate from `listPublicRestaurants` so the directory can show it in a
+ * clearly-labelled preview slot instead of listing it among real businesses. A
+ * fresh deployment has no real restaurants yet, and an empty page would make a
+ * working product look broken to the first person who opens it.
+ */
+export async function getDemoRestaurant(): Promise<DirectoryEntry | null> {
+  const rows = await query<Restaurant>(
+    `select * from restaurants where is_demo = true order by lower(name), slug limit 1`,
+  );
+  const restaurant = rows[0];
+  if (!restaurant) return null;
+  return toDirectoryEntry(restaurant);
+}
+
+/** The restaurant served by this deployment's bare `/restaurant` entry point.
  * Multi-tenant pages resolve by slug instead; this only backs the default
  * redirect and the legacy paths that predate per-restaurant URLs.
  */
@@ -163,19 +181,52 @@ export type DirectoryEntry = {
 };
 
 /**
- * Every restaurant that can be visited, for the customer-facing directory.
+ * What the customer directory should show.
  *
- * Deliberately unfiltered: there is no "published" flag, and inventing one would
- * hide restaurants that staff have already configured and are serving guests
- * today. Ordering is by name so the list is stable between requests.
+ * Extracted from the page so the empty branch is reachable in a test. Reaching
+ * it through HTTP requires a database with no real restaurants, which the rest
+ * of the suite is busy filling, so a page-level test could only ever assert
+ * whichever branch the ambient data happened to produce.
+ */
+export type DirectoryView =
+  | { kind: 'populated'; restaurants: DirectoryEntry[] }
+  | { kind: 'empty'; demo: DirectoryEntry | null };
+
+/**
+ * Picks the branch, and drops the sample from the populated one.
  *
- * Hours are fetched for every restaurant in one query and grouped in memory.
- * Asking per restaurant would make the directory N+1, which is the one page
- * guaranteed to grow with the number of tenants.
+ * The sample exists to show a first-time operator what the product looks like.
+ * Once a real restaurant is published it stops being useful and starts being
+ * misleading: a fictional business listed beside genuine ones reads as one more
+ * restaurant. So it is only ever offered when there is nothing else to show.
+ */
+export function directoryView(
+  restaurants: DirectoryEntry[],
+  demo: DirectoryEntry | null,
+): DirectoryView {
+  if (restaurants.length > 0) return { kind: 'populated', restaurants };
+  return { kind: 'empty', demo };
+}
+
+/**
+ * Every real restaurant that can be visited, for the customer-facing directory.
+ *
+ * Seeded demonstration data is excluded. `db/seed.ts` marks its restaurant
+ * `is_demo`, so once an owner provisions a genuine restaurant the directory
+ * shows only real businesses; the demo one stays reachable by its own URL for
+ * trying the product out. A restaurant created through the product never has
+ * the flag, so it is public by construction rather than by remembering to
+ * publish it.
+ *
+ * Ordering is by name so the list is stable between requests. Hours are fetched
+ * for every restaurant in one query and grouped in memory: asking per
+ * restaurant would make the directory N+1, which is the one page guaranteed to
+ * grow with the number of tenants.
  */
 export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
   const restaurants = await query<Restaurant>(
     `select * from restaurants
+      where is_demo = false
       order by lower(name), slug`,
   );
   if (restaurants.length === 0) return [];
@@ -197,7 +248,13 @@ export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
     byRestaurant.set(row.restaurant_id, list);
   }
 
-  return restaurants.map((restaurant) => ({
+  return restaurants.map((restaurant) =>
+    toDirectoryEntry(restaurant, byRestaurant.get(restaurant.id) ?? []),
+  );
+}
+
+function toDirectoryEntry(restaurant: Restaurant, hours: OpeningHour[] = []): DirectoryEntry {
+  return {
     slug: restaurant.slug,
     name: restaurant.name,
     tagline: restaurant.tagline,
@@ -205,9 +262,6 @@ export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
     city: restaurant.city,
     heroImageUrl: restaurant.hero_image_url,
     accentColor: restaurant.accent_color,
-    today: describeToday(
-      byRestaurant.get(restaurant.id) ?? [],
-      minutesInZone(restaurant.timezone),
-    ),
-  }));
+    today: describeToday(hours, minutesInZone(restaurant.timezone)),
+  };
 }

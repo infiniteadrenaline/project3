@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
-import { query, queryOne } from './db';
+import { query, queryOne, withTransaction } from './db';
+import type { PoolClient } from 'pg';
 import { env } from './env';
 
 export const STAFF_COOKIE = 'lumina_staff';
@@ -65,45 +66,106 @@ async function writeSessionCookie(store: CookieJar, name: string, token: string)
   jarFrom(store).set(name, token, cookieOptions(SESSION_DAYS * 24 * 60 * 60));
 }
 
-async function createSession(params: {
-  subjectType: 'staff' | 'customer' | 'guest';
-  restaurantId: string;
-  staffUserId?: string;
-  customerId?: string;
-  guestToken?: string;
-  userAgent?: string;
-}): Promise<string> {
+async function createSession(
+  params: {
+    subjectType: 'staff' | 'customer' | 'guest';
+    restaurantId: string;
+    staffUserId?: string;
+    customerId?: string;
+    guestToken?: string;
+    userAgent?: string;
+  },
+  /** Runs the insert on the caller's transaction, so it commits with their locks. */
+  client?: PoolClient,
+): Promise<string> {
   const token = newToken();
-  await query(
-    `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`,
-    [
-      hashToken(token),
-      params.subjectType,
-      params.staffUserId ?? null,
-      params.customerId ?? null,
-      params.restaurantId,
-      params.guestToken ?? null,
-      params.userAgent?.slice(0, 300) ?? null,
-      String(SESSION_DAYS),
-    ],
-  );
+  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`;
+  const values = [
+    hashToken(token),
+    params.subjectType,
+    params.staffUserId ?? null,
+    params.customerId ?? null,
+    params.restaurantId,
+    params.guestToken ?? null,
+    params.userAgent?.slice(0, 300) ?? null,
+    String(SESSION_DAYS),
+  ];
+  if (client) await client.query(sql, values);
+  else await query(sql, values);
   return token;
 }
 
+/**
+ * Starts a staff session for a login that has just verified a password.
+ *
+ * Returns false when the credentials were replaced while the login was in
+ * flight; see `createStaffSessionIfCurrent` for why that check has to happen
+ * under a row lock. A false result is a failed sign-in, not a session.
+ */
 export async function startStaffSession(params: {
   restaurantId: string;
   staffUserId: string;
   userAgent?: string;
-}): Promise<void> {
+  /** The hash this login just verified; re-checked under the row lock. */
+  verifiedPasswordHash: string;
+}): Promise<boolean> {
   const store = await cookies();
-  const token = await createSession({
-    subjectType: 'staff',
-    restaurantId: params.restaurantId,
-    staffUserId: params.staffUserId,
-    userAgent: params.userAgent,
+  const token = await createStaffSessionIfCurrent(params);
+
+  // Issued only once the insert has committed, so a rolled-back login cannot
+  // hand the browser a cookie for a session that does not exist.
+  if (token) await writeSessionCookie(store as unknown as CookieJar, STAFF_COOKIE, token);
+  return token !== null;
+}
+
+/**
+ * Creates a staff session, but only if the verified password is still current.
+ *
+ * A login verifies the password hash, then inserts a session. Those are two
+ * separate reads of the account, and a password change can land between them.
+ * The reset deletes existing sessions, but it cannot delete a session that does
+ * not exist yet — so the login would commit a session created *after*
+ * `password_changed_at` and `getStaffSession` would accept it. The person who
+ * knew the old password would be signed in despite the reset.
+ *
+ * Closing that window needs the account row, not the session: `for update` makes
+ * the login and the reset serialize on `staff_users`. The reset holds that lock
+ * for the whole of `changeStaffPassword`, so either it commits first and this
+ * re-read sees the new hash and refuses, or it waits and then deletes the
+ * session this call just inserted. `verifiedPasswordHash` is compared under the
+ * lock for the same reason: it proves the password checked a moment ago is the
+ * password in force now.
+ *
+ * Returns null when the credentials were replaced mid-login. The caller must
+ * treat that as a failed sign-in, not as a session.
+ */
+export async function createStaffSessionIfCurrent(params: {
+  restaurantId: string;
+  staffUserId: string;
+  userAgent?: string;
+  verifiedPasswordHash: string;
+}): Promise<string | null> {
+  return withTransaction(async (client) => {
+    const current = await client.query<{ password_hash: string; status: string }>(
+      `select password_hash, status from staff_users where id = $1 for update`,
+      [params.staffUserId],
+    );
+    const account = current.rows[0];
+    // Deleted, disabled or re-hashed since the password was verified.
+    if (!account || account.status !== 'active') return null;
+    if (account.password_hash !== params.verifiedPasswordHash) return null;
+
+    return createSession(
+      {
+        subjectType: 'staff',
+        restaurantId: params.restaurantId,
+        staffUserId: params.staffUserId,
+        userAgent: params.userAgent,
+      },
+      client,
+    );
   });
-  await writeSessionCookie(store as unknown as CookieJar, STAFF_COOKIE, token);
 }
 
 export async function startCustomerSession(params: {
@@ -143,6 +205,76 @@ export async function endSession(cookieName: string): Promise<void> {
   store.delete(cookieName);
 }
 
+/**
+ * Ends every staff session for an account, optionally sparing one.
+ *
+ * Deleting the rows is the primary mechanism, but it cannot be the only one:
+ * a row can be re-created by a login that raced the delete, and a session
+ * minted in the same second as the password change must not survive it. So
+ * `password_changed_at` is also stamped, and `getStaffSession` refuses any
+ * session created at or before it. The two together mean a revoked cookie is
+ * dead even if its row still exists.
+ */
+async function revokeStaffSessions(
+  client: PoolClient,
+  staffUserId: string,
+  keepSessionId?: string,
+): Promise<void> {
+  if (keepSessionId) {
+    await client.query('delete from sessions where staff_user_id = $1 and id <> $2', [
+      staffUserId,
+      keepSessionId,
+    ]);
+    // `now()` is the transaction start time, so a spared session stamped with
+    // it would compare *equal* to `password_changed_at` and fail its own check.
+    // Pushing it a microsecond past the cutoff keeps the lookup a plain `>`.
+    await client.query(
+      `update sessions
+          set created_at = (select password_changed_at from staff_users where id = $1)
+                           + interval '1 microsecond'
+        where id = $2`,
+      [staffUserId, keepSessionId],
+    );
+  } else {
+    await client.query('delete from sessions where staff_user_id = $1', [staffUserId]);
+  }
+}
+
+/**
+ * Replaces a staff password and ends every session except, optionally, the one
+ * that asked for the change.
+ *
+ * Both the self-service form and the manager's reset go through here so the two
+ * cannot drift: a manager reset that forgot to revoke would leave the very
+ * session it was meant to cut off alive.
+ *
+ * Pass `client` to join a caller's transaction, so a profile edit and a password
+ * reset commit together instead of leaving a half-applied change on failure.
+ */
+export async function changeStaffPassword(params: {
+  staffUserId: string;
+  passwordHash: string;
+  /** Spared from revocation; omitted for a manager reset, which cuts everything. */
+  keepSessionId?: string;
+  client?: PoolClient;
+}): Promise<void> {
+  const apply = async (client: PoolClient) => {
+    await client.query(
+      `update staff_users
+          set password_hash = $2, password_changed_at = now()
+        where id = $1`,
+      [params.staffUserId, params.passwordHash],
+    );
+    await revokeStaffSessions(client, params.staffUserId, params.keepSessionId);
+  };
+
+  if (params.client) {
+    await apply(params.client);
+    return;
+  }
+  await withTransaction(apply);
+}
+
 async function readSession(cookieName: string) {
   const store = await cookies();
   const token = store.get(cookieName)?.value;
@@ -162,7 +294,15 @@ async function readSession(cookieName: string) {
   );
 }
 
-/** Resolves the current staff member, enforcing that the account is active. */
+/**
+ * Resolves the current staff member, enforcing that the account is active and
+ * that the session predates the last password change.
+ *
+ * The timestamp comparison lives in SQL on purpose. `pg` hands timestamptz back
+ * as a JS `Date`, which only carries milliseconds, while the column holds
+ * microseconds — comparing the two in JS would silently treat a session minted
+ * a microsecond before the cutoff as simultaneous with it.
+ */
 export async function getStaffSession(): Promise<StaffSession | null> {
   const session = await readSession(STAFF_COOKIE);
   if (!session?.staff_user_id) return null;
@@ -174,10 +314,15 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     role: StaffRole;
     status: string;
   }>(
-    `select id, restaurant_id, email, name, role, status from staff_users where id = $1`,
-    [session.staff_user_id],
+    `select u.id, u.restaurant_id, u.email, u.name, u.role, u.status
+       from sessions s
+       join staff_users u on u.id = s.staff_user_id
+      where s.id = $1
+        and u.status = 'active'
+        and (u.password_changed_at is null or s.created_at > u.password_changed_at)`,
+    [session.id],
   );
-  if (!staff || staff.status !== 'active') return null;
+  if (!staff) return null;
   return {
     sessionId: session.id,
     staffUserId: staff.id,

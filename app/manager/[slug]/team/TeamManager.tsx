@@ -15,6 +15,7 @@ type Staff = {
   role: 'waiter' | 'kitchen' | 'manager';
   status: 'pending' | 'active' | 'disabled';
   last_login_at: string | null;
+  password_changed_at: string | null;
 };
 
 const ROLES: { value: Staff['role']; label: string; blurb: string }[] = [
@@ -28,6 +29,7 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
   const [staff, setStaff] = useState<Staff[]>([]);
   const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState(false);
+  const [resetting, setResetting] = useState<Staff | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -112,6 +114,10 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
                 ))}
               </Select>
 
+              <Button size="sm" variant="ghost" disabled={busyId === member.id} onClick={() => setResetting(member)}>
+                New password
+              </Button>
+
               <Button
                 size="sm"
                 variant={member.status === 'active' ? 'ghost' : 'secondary'}
@@ -145,7 +151,74 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
           await load();
         }}
       />
+
+      <ResetPasswordSheet slug={slug} member={resetting} onClose={() => setResetting(null)} onDone={load} />
     </div>
+  );
+}
+
+/**
+ * Issues a replacement password for someone else's account.
+ *
+ * There is no email delivery in this product, so the manager reads the new
+ * password out or hands over the device; the sheet says so rather than implying
+ * an email went out.
+ */
+function ResetPasswordSheet({
+  slug,
+  member,
+  onClose,
+  onDone,
+}: {
+  slug: string;
+  member: Staff | null;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    if (!member) return;
+    setSaving(true);
+    try {
+      await api(`/api/manager/${slug}/staff/${member.id}`, { method: 'PATCH', body: { password } });
+      toast.push(`New password set for ${member.name}`, 'success');
+      await onDone();
+      setPassword('');
+      onClose();
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={Boolean(member)}
+      onClose={() => {
+        setPassword('');
+        onClose();
+      }}
+      title={member ? `New password for ${member.name}` : 'New password'}
+      description="They will be signed out of other devices and can use this password straight away."
+      footer={
+        <Button className="w-full" loading={saving} onClick={submit} disabled={password.length < 8}>
+          Set password
+        </Button>
+      }
+    >
+      <Field label="Temporary password" required hint="At least 8 characters. Share it with them privately.">
+        <Input
+          type="text"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          autoComplete="new-password"
+        />
+      </Field>
+    </Sheet>
   );
 }
 

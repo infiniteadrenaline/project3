@@ -122,7 +122,7 @@ export function StaffLoginForm() {
           inputMode="email"
           required
           className="mt-1.5"
-          placeholder="you@osterialumina.com"
+          placeholder="you@restaurant.com"
         />
       </div>
 

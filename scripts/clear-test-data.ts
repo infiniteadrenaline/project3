@@ -23,7 +23,6 @@ import {
   isTestGuest,
   RESTAURANT_PARAMS,
   RESTAURANT_PREDICATE,
-  TEST_ACCOUNT_EMAILS,
   TEST_RESTAURANT_SLUGS,
   TEST_TABLE_PREDICATE,
 } from '@/lib/test-fixtures';
@@ -68,9 +67,20 @@ const TARGETS: Target[] = [
     params: [],
   },
   {
+    // Signing a guest up for an account converts their rows to the customer id
+    // and the order/reservation delete no longer matches them, so the account
+    // itself has to be removed too or every run leaves one behind.
+    label: 'customer accounts',
+    sql: `select * from customers where ${isTestEmail('email')}`,
+    params: [],
+  },
+  {
+    // Same reserved-domain marker as every other target. This was a hand-kept
+    // list of per-test prefixes, which meant each new test that created an
+    // account leaked a row until someone remembered to add its prefix.
     label: 'staff accounts',
-    sql: `select * from staff_users where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
-    params: TEST_ACCOUNT_EMAILS,
+    sql: `select * from staff_users where ${isTestEmail('email')}`,
+    params: [],
   },
   {
     label: 'restaurants',
@@ -80,9 +90,18 @@ const TARGETS: Target[] = [
     sampleKey: 'slug',
   },
   {
+    // Owners that still have a restaurant are left alone. Deleting one nulls
+    // `restaurants.owner_account_id`, which permanently orphans that
+    // restaurant: `RESTAURANT_PREDICATE` requires a positively identified test
+    // owner, so no later run could ever match the row again. Restaurants are
+    // deleted above, so anything still owned here is either real or a fixture
+    // whose slug is not yet in the allowlist — and keeping the account lets a
+    // later run clean it up properly instead of losing the trail.
     label: 'owner accounts',
-    sql: `select * from platform_accounts where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
-    params: TEST_ACCOUNT_EMAILS,
+    sql: `select * from platform_accounts p
+           where ${isTestEmail('p.email')}
+             and not exists (select 1 from restaurants r where r.owner_account_id = p.id)`,
+    params: [],
   },
 ];
 
@@ -167,18 +186,22 @@ async function main() {
           and t.label ~ '^T[0-9]+$'
           and not exists (select 1 from orders o where o.table_id = t.id)`,
     );
-    for (const pattern of TEST_ACCOUNT_EMAILS) {
-      await client.query('delete from staff_users where lower(email) like $1', [pattern]);
-    }
+    // After orders and reservations: both reference customers.id.
+    await client.query(`delete from customers where ${isTestEmail('email')}`);
+    await client.query(`delete from staff_users where ${isTestEmail('email')}`);
     // Restaurants before owner accounts: restaurants.owner_account_id
     // references platform_accounts, and dropping a restaurant cascades to the
     // staff, menu, tables and orders provisioned for it. Use the same guarded
     // predicate as the preview — a slug alone is not proof of test ownership,
     // and a preview that disagrees with the delete is worse than no preview.
     await client.query(`delete from restaurants r where ${RESTAURANT_PREDICATE}`, RESTAURANT_PARAMS);
-    for (const pattern of TEST_ACCOUNT_EMAILS) {
-      await client.query('delete from platform_accounts where lower(email) like $1', [pattern]);
-    }
+    // Same guard as the preview: never orphan a restaurant by deleting its
+    // owner, or the row outlives every future cleanup.
+    await client.query(
+      `delete from platform_accounts p
+        where ${isTestEmail('p.email')}
+          and not exists (select 1 from restaurants r where r.owner_account_id = p.id)`,
+    );
     await client.query('commit');
     console.log(`\nDeleted ${total} test row(s).`);
   } catch (error) {

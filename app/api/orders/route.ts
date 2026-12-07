@@ -78,6 +78,7 @@ export const POST = route(async (req) => {
     accessToken: newToken(),
     tableId,
     reservationId: body.reservationId ?? null,
+    timeZone: restaurant.timezone,
     input: { ...body, tableLabel: tableLabel ?? undefined },
   });
 

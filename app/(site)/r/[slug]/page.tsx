@@ -69,7 +69,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
       ) : null}
 
       {theme.sections.featured && featured.length ? (
-        <section className="container-page mt-16">
+        <section data-section="featured" className="container-page mt-16">
           <div className="flex items-end justify-between gap-4">
             <div>
               <h2 className="text-2xl font-semibold sm:text-3xl">From the kitchen</h2>
@@ -118,7 +118,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
           }`}
         >
           {theme.sections.about ? (
-            <div>
+            <div data-section="about">
               <h2 className="text-2xl font-semibold sm:text-3xl">The room</h2>
               <p className="mt-4 max-w-prose text-[15px] leading-relaxed">{restaurant.description}</p>
               <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
@@ -140,7 +140,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
           ) : null}
 
           {theme.sections.hours ? (
-            <div className="site-surface card border p-5 sm:p-6">
+            <div data-section="hours" className="site-surface card border p-5 sm:p-6">
               <h3 className="text-[13px] font-semibold tracking-wide uppercase">Today</h3>
               <p className="mt-2 text-xl font-semibold">
                 {!todayHours || todayHours.is_closed
