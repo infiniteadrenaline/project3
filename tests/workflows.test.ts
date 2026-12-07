@@ -2268,6 +2268,140 @@ async function freshWaiter(manager: any) {
   return { email, password, id: created.data.id as string };
 }
 
+// ---------------------------------------------------------------------------
+// The login/reset race. Revoking sessions at reset time only covers sessions
+// that already exist; a login that read the old hash and inserts afterwards
+// would commit a session the reset never saw. `createStaffSessionIfCurrent`
+// re-reads the account under a row lock, so this asserts the guarantee at the
+// level where it is enforced rather than only through the HTTP surface.
+// ---------------------------------------------------------------------------
+test('a login holding a replaced password cannot create a session', async () => {
+  const { createStaffSessionIfCurrent } = await import('@/lib/auth');
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  const [row] = await sqlRows(`select restaurant_id, password_hash from staff_users where id = $1`, [account.id]);
+  const staleHash = row.password_hash as string;
+
+  // The password is replaced before the login gets to create its session — the
+  // exact interleaving where a verified-but-stale hash used to win.
+  const reset = await manager(`${MANAGER_BASE}/staff/${account.id}`, {
+    method: 'PATCH',
+    body: { password: 'ReplacedMidLogin789' },
+  });
+  assert.equal(reset.status, 200, JSON.stringify(reset.data));
+
+  const token = await createStaffSessionIfCurrent({
+    restaurantId: row.restaurant_id as string,
+    staffUserId: account.id,
+    verifiedPasswordHash: staleHash,
+  });
+  assert.equal(token, null, 'no session is issued for a superseded password');
+
+  const [sessions] = await sqlRows(
+    `select count(*)::int as n from sessions where staff_user_id = $1`,
+    [account.id],
+  );
+  assert.equal(sessions.n, 0, 'and none was written');
+});
+
+test('a login blocks on the account lock instead of racing a reset', async () => {
+  // The sequential test above proves the re-read refuses a superseded hash. This
+  // one proves the two operations actually serialize: while a reset holds the
+  // account row, the login must wait rather than read a pre-reset snapshot and
+  // commit after it. Without `for update` the login would sail through here.
+  const { createStaffSessionIfCurrent } = await import('@/lib/auth');
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  const [row] = await sqlRows(`select restaurant_id, password_hash from staff_users where id = $1`, [account.id]);
+  const staleHash = row.password_hash as string;
+
+  const { Pool } = await import('pg');
+  const { hashPassword } = await import('@/lib/auth');
+  const newHash = await hashPassword('ResetUnderLock123');
+
+  // Hold the account row in an open transaction, as the reset does.
+  const resetter = new Pool({ connectionString: process.env.DATABASE_URL });
+  const held = await resetter.connect();
+  try {
+    await held.query('begin');
+    await held.query(
+      `update staff_users set password_hash = $2, password_changed_at = now() where id = $1`,
+      [account.id, newHash],
+    );
+
+    let settled = false;
+    const login = createStaffSessionIfCurrent({
+      restaurantId: row.restaurant_id as string,
+      staffUserId: account.id,
+      verifiedPasswordHash: staleHash,
+    }).then((token) => {
+      settled = true;
+      return token;
+    });
+
+    // Give the login a chance to run. It must still be waiting on the lock.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(settled, false, 'the login is blocked by the open reset transaction');
+
+    await held.query('commit');
+    const token = await login;
+    assert.equal(token, null, 'once the reset commits, the stale login is refused');
+
+    const [sessions] = await sqlRows(
+      `select count(*)::int as n from sessions where staff_user_id = $1`,
+      [account.id],
+    );
+    assert.equal(sessions.n, 0, 'no session was written');
+  } finally {
+    held.release();
+    await resetter.end();
+  }
+});
+
+test('a login whose password is unchanged still creates a session', async () => {
+  // The guard must not reject ordinary sign-ins: it only refuses when the hash
+  // it was given is no longer the hash in force.
+  const { createStaffSessionIfCurrent } = await import('@/lib/auth');
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  const [row] = await sqlRows(`select restaurant_id, password_hash from staff_users where id = $1`, [account.id]);
+  const token = await createStaffSessionIfCurrent({
+    restaurantId: row.restaurant_id as string,
+    staffUserId: account.id,
+    verifiedPasswordHash: row.password_hash as string,
+  });
+  assert.ok(token, 'a current password gets a session');
+
+  const [sessions] = await sqlRows(
+    `select count(*)::int as n from sessions where staff_user_id = $1`,
+    [account.id],
+  );
+  assert.equal(sessions.n, 1);
+});
+
+test('a login cannot create a session for an account disabled mid-flight', async () => {
+  const { createStaffSessionIfCurrent } = await import('@/lib/auth');
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  const [row] = await sqlRows(`select restaurant_id, password_hash from staff_users where id = $1`, [account.id]);
+  const disabled = await manager(`${MANAGER_BASE}/staff/${account.id}`, {
+    method: 'PATCH',
+    body: { status: 'disabled' },
+  });
+  assert.equal(disabled.status, 200, JSON.stringify(disabled.data));
+
+  const token = await createStaffSessionIfCurrent({
+    restaurantId: row.restaurant_id as string,
+    staffUserId: account.id,
+    verifiedPasswordHash: row.password_hash as string,
+  });
+  assert.equal(token, null, 'a disabled account gets no session');
+});
+
 test('changing your own password ends every other session but keeps your own', async () => {
   const manager = await staffSession(MANAGER);
   const account = await freshWaiter(manager);
@@ -2383,19 +2517,153 @@ test('the directory hides the sample restaurant once a real one exists', async (
   assert.ok(html.includes(`href="/r/${real[0].slug}"`), 'the real restaurant is listed');
 });
 
-test('the directory still shows the sample, clearly labelled, on an empty deployment', async () => {
-  // The other half of the rule: with no real restaurants, the sample is the only
-  // way to see the product work, so it is shown — but named as a sample.
-  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
-  const real = await sqlRows(`select count(*)::int as n from restaurants where is_demo = false`, []);
+test('an empty deployment offers the sample, a populated one never does', async () => {
+  // The directory's branch decision, exercised directly. Going through HTTP
+  // cannot cover the empty case reliably: it needs a database with no real
+  // restaurants, and the rest of this suite is busy creating them, so a
+  // page-level test would only ever assert whichever branch the ambient data
+  // happened to produce. `directoryView` is the same function the page calls,
+  // so this covers the real logic rather than a restatement of it.
+  const { directoryView } = await import('@/lib/restaurant');
 
-  if (real[0].n > 0) {
-    // Other tests created restaurants; this scenario needs an empty directory.
-    // Assert the label's absence rather than skipping silently.
-    assert.ok(!/Sample restaurant/i.test(html));
-    return;
+  const entry = (slug: string) => ({
+    slug,
+    name: slug,
+    tagline: null,
+    cuisine: null,
+    city: null,
+    heroImageUrl: null,
+    accentColor: '#000000',
+    today: { open: true, label: 'Open' },
+  });
+  const sample = entry('osteria-lumina');
+  const real = entry('a-real-restaurant');
+
+  assert.deepEqual(directoryView([], sample), { kind: 'empty', demo: sample });
+
+  // With nothing published and nothing seeded there is simply nothing to show.
+  assert.deepEqual(directoryView([], null), { kind: 'empty', demo: null });
+
+  // The populated branch keeps the real restaurants and drops the sample, even
+  // though one was supplied: this is the leak the rule exists to prevent.
+  const populated = directoryView([real], sample);
+  assert.equal(populated.kind, 'populated');
+  assert.deepEqual(
+    populated.kind === 'populated' ? populated.restaurants.map((r) => r.slug) : [],
+    ['a-real-restaurant'],
+    'the sample is not among the listed restaurants',
+  );
+});
+
+test('a populated directory page does not render the sample section', async () => {
+  // The page-level half of the rule. Made deterministic by publishing a real
+  // restaurant first: asserting on whatever the shared database happened to
+  // contain made this test depend on run order, and on a freshly seeded
+  // deployment it simply failed.
+  const owner = session();
+  const email = `dirsample-${stamp}@example.com`;
+  const password = 'OwnerPass123';
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Sample Check Owner', email, password, confirmPassword: password },
+  });
+  const slug = `dirsample-${stamp}`;
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Real Business', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
+  assert.ok(html.includes(`href="/r/${slug}"`), 'the real restaurant is listed');
+  assert.ok(!/Sample restaurant/i.test(html), 'the sample section is not rendered');
+  assert.ok(!/not a real business/i.test(html), 'and neither is its disclaimer');
+});
+
+test('the empty-directory branch shows the labelled sample, in isolation', async () => {
+  // The branch this rule exists for, exercised against a database that really
+  // has no real restaurants.
+  //
+  // The shared database cannot provide that: the rest of the suite creates
+  // restaurants, so a page-level assertion could only ever cover whichever
+  // branch the ambient data produced. A scratch database, migrated fresh, is
+  // empty by construction. The queries under test are the real ones — only the
+  // database is swapped — so this covers `listPublicRestaurants`,
+  // `getDemoRestaurant` and `directoryView` rather than restating their logic.
+  const admin = process.env.DATABASE_URL!;
+  const scratchName = `lumina_iso_${Date.now()}`;
+  const scratchUrl = admin.replace(/\/[^/]+$/, `/${scratchName}`);
+
+  const { Pool } = await import('pg');
+  const { spawn } = await import('node:child_process');
+  const control = new Pool({ connectionString: admin });
+
+  try {
+    await control.query(`create database ${scratchName}`);
+
+    await new Promise<void>((resolve, reject) => {
+      const migrate = spawn(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+        cwd: process.cwd(),
+        env: { ...process.env, DATABASE_URL: scratchUrl, DATABASE_SSL: 'disable' },
+        stdio: 'ignore',
+      });
+      migrate.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`migrate exited ${code}`))));
+      migrate.on('error', reject);
+    });
+
+    const scratch = new Pool({ connectionString: scratchUrl });
+    try {
+      // Only the sample: no real restaurant, which is the deployment shape
+      // this branch exists to serve.
+      await scratch.query(
+        `insert into restaurants (slug, name, timezone, is_demo)
+         values ('sample-only', 'Sample Only', 'America/Los_Angeles', true)`,
+      );
+
+      // `getPool` caches globally, so the cached pool and the URL are swapped
+      // for the duration of this test and restored afterwards.
+      const previousUrl = process.env.DATABASE_URL;
+      const g = globalThis as { __luminaPool?: unknown };
+      process.env.DATABASE_URL = scratchUrl;
+      delete g.__luminaPool;
+      try {
+        const { listPublicRestaurants, getDemoRestaurant, directoryView } = await import('@/lib/restaurant');
+
+        const real = await listPublicRestaurants();
+        assert.deepEqual(real, [], 'the scratch deployment has no real restaurants');
+
+        const demo = real.length === 0 ? await getDemoRestaurant() : null;
+        assert.equal(demo?.slug, 'sample-only', 'the sample is available to offer');
+
+        const view = directoryView(real, demo);
+        assert.equal(view.kind, 'empty', 'the empty branch is taken');
+        assert.equal(
+          view.kind === 'empty' ? view.demo?.slug : null,
+          'sample-only',
+          'and the sample is what it offers',
+        );
+      } finally {
+        // Restore the shared URL and close the scratch pool: `getPool` caches
+        // globally, and a live connection would block the drop below.
+        process.env.DATABASE_URL = previousUrl;
+        const cached = (globalThis as { __luminaPool?: { end: () => Promise<void> } }).__luminaPool;
+        delete g.__luminaPool;
+        if (cached) await cached.end();
+      }
+    } finally {
+      await scratch.end();
+    }
+  } finally {
+    // Belt and braces: any connection this test leaked must not keep the
+    // database alive, or the drop fails and the run leaves a database behind.
+    await control
+      .query(
+        `select pg_terminate_backend(pid) from pg_stat_activity
+          where datname = $1 and pid <> pg_backend_pid()`,
+        [scratchName],
+      )
+      .catch(() => {});
+    await control.query(`drop database if exists ${scratchName}`);
+    await control.end();
   }
-  assert.ok(/Sample restaurant/i.test(html), 'the sample is labelled on an empty deployment');
 });
 
 // ---------------------------------------------------------------------------

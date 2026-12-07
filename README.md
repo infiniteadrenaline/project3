@@ -473,6 +473,18 @@ helper before, which is how the manager path came to update the hash without
 revoking anything: a reset was the one way to "fix" an account while leaving
 whoever knew the old password signed in.
 
+Revocation deletes the sessions that exist when the password changes, so it
+cannot by itself stop a login that is already in flight. Signing in verifies the
+stored hash and then inserts a session; a reset landing between those two steps
+would let the login commit a session created *after* the change, which the
+timestamp check accepts because its creation time is newer. `startStaffSession`
+therefore re-reads the account with `select ... for update` and compares the hash
+it just verified against the one in force before inserting. The reset holds that
+same row lock for the whole transaction, so the two serialize: either the reset
+commits first and the login is refused with `password_changed`, or the login
+commits first and the reset then deletes the session it created. A disabled
+account is refused on the same re-read.
+
 ### Demo data
 
 The seeded restaurant carries `restaurants.is_demo = true`. Public directory

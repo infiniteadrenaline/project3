@@ -90,8 +90,17 @@ const TARGETS: Target[] = [
     sampleKey: 'slug',
   },
   {
+    // Owners that still have a restaurant are left alone. Deleting one nulls
+    // `restaurants.owner_account_id`, which permanently orphans that
+    // restaurant: `RESTAURANT_PREDICATE` requires a positively identified test
+    // owner, so no later run could ever match the row again. Restaurants are
+    // deleted above, so anything still owned here is either real or a fixture
+    // whose slug is not yet in the allowlist — and keeping the account lets a
+    // later run clean it up properly instead of losing the trail.
     label: 'owner accounts',
-    sql: `select * from platform_accounts where ${isTestEmail('email')}`,
+    sql: `select * from platform_accounts p
+           where ${isTestEmail('p.email')}
+             and not exists (select 1 from restaurants r where r.owner_account_id = p.id)`,
     params: [],
   },
 ];
@@ -186,7 +195,13 @@ async function main() {
     // predicate as the preview — a slug alone is not proof of test ownership,
     // and a preview that disagrees with the delete is worse than no preview.
     await client.query(`delete from restaurants r where ${RESTAURANT_PREDICATE}`, RESTAURANT_PARAMS);
-    await client.query(`delete from platform_accounts where ${isTestEmail('email')}`);
+    // Same guard as the preview: never orphan a restaurant by deleting its
+    // owner, or the row outlives every future cleanup.
+    await client.query(
+      `delete from platform_accounts p
+        where ${isTestEmail('p.email')}
+          and not exists (select 1 from restaurants r where r.owner_account_id = p.id)`,
+    );
     await client.query('commit');
     console.log(`\nDeleted ${total} test row(s).`);
   } catch (error) {

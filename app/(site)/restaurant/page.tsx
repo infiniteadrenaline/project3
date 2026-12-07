@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { getDemoRestaurant, listPublicRestaurants, type DirectoryEntry } from '@/lib/restaurant';
+import {
+  directoryView,
+  getDemoRestaurant,
+  listPublicRestaurants,
+  type DirectoryEntry,
+} from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +16,13 @@ export const metadata: Metadata = {
 };
 
 export default async function RestaurantDirectory() {
-  const [restaurants, demo] = await Promise.all([
-    listPublicRestaurants(),
-    getDemoRestaurant(),
-  ]);
+  const restaurants = await listPublicRestaurants();
+  // Only queried when it can actually be shown: on a populated directory the
+  // sample is never rendered, so reading it would be a wasted round trip.
+  const view = directoryView(
+    restaurants,
+    restaurants.length === 0 ? await getDemoRestaurant() : null,
+  );
 
   return (
     <div className="min-h-dvh bg-cream-50">
@@ -46,11 +54,11 @@ export default async function RestaurantDirectory() {
           request a table or order.
         </p>
 
-        {restaurants.length === 0 ? (
-          <EmptyDirectory demo={demo} />
+        {view.kind === 'empty' ? (
+          <EmptyDirectory demo={view.demo} />
         ) : (
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {restaurants.map((restaurant) => (
+            {view.restaurants.map((restaurant) => (
               <li key={restaurant.slug}>
                 <DirectoryCard restaurant={restaurant} />
               </li>

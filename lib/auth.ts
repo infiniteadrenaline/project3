@@ -66,45 +66,106 @@ async function writeSessionCookie(store: CookieJar, name: string, token: string)
   jarFrom(store).set(name, token, cookieOptions(SESSION_DAYS * 24 * 60 * 60));
 }
 
-async function createSession(params: {
-  subjectType: 'staff' | 'customer' | 'guest';
-  restaurantId: string;
-  staffUserId?: string;
-  customerId?: string;
-  guestToken?: string;
-  userAgent?: string;
-}): Promise<string> {
+async function createSession(
+  params: {
+    subjectType: 'staff' | 'customer' | 'guest';
+    restaurantId: string;
+    staffUserId?: string;
+    customerId?: string;
+    guestToken?: string;
+    userAgent?: string;
+  },
+  /** Runs the insert on the caller's transaction, so it commits with their locks. */
+  client?: PoolClient,
+): Promise<string> {
   const token = newToken();
-  await query(
-    `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`,
-    [
-      hashToken(token),
-      params.subjectType,
-      params.staffUserId ?? null,
-      params.customerId ?? null,
-      params.restaurantId,
-      params.guestToken ?? null,
-      params.userAgent?.slice(0, 300) ?? null,
-      String(SESSION_DAYS),
-    ],
-  );
+  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`;
+  const values = [
+    hashToken(token),
+    params.subjectType,
+    params.staffUserId ?? null,
+    params.customerId ?? null,
+    params.restaurantId,
+    params.guestToken ?? null,
+    params.userAgent?.slice(0, 300) ?? null,
+    String(SESSION_DAYS),
+  ];
+  if (client) await client.query(sql, values);
+  else await query(sql, values);
   return token;
 }
 
+/**
+ * Starts a staff session for a login that has just verified a password.
+ *
+ * Returns false when the credentials were replaced while the login was in
+ * flight; see `createStaffSessionIfCurrent` for why that check has to happen
+ * under a row lock. A false result is a failed sign-in, not a session.
+ */
 export async function startStaffSession(params: {
   restaurantId: string;
   staffUserId: string;
   userAgent?: string;
-}): Promise<void> {
+  /** The hash this login just verified; re-checked under the row lock. */
+  verifiedPasswordHash: string;
+}): Promise<boolean> {
   const store = await cookies();
-  const token = await createSession({
-    subjectType: 'staff',
-    restaurantId: params.restaurantId,
-    staffUserId: params.staffUserId,
-    userAgent: params.userAgent,
+  const token = await createStaffSessionIfCurrent(params);
+
+  // Issued only once the insert has committed, so a rolled-back login cannot
+  // hand the browser a cookie for a session that does not exist.
+  if (token) await writeSessionCookie(store as unknown as CookieJar, STAFF_COOKIE, token);
+  return token !== null;
+}
+
+/**
+ * Creates a staff session, but only if the verified password is still current.
+ *
+ * A login verifies the password hash, then inserts a session. Those are two
+ * separate reads of the account, and a password change can land between them.
+ * The reset deletes existing sessions, but it cannot delete a session that does
+ * not exist yet — so the login would commit a session created *after*
+ * `password_changed_at` and `getStaffSession` would accept it. The person who
+ * knew the old password would be signed in despite the reset.
+ *
+ * Closing that window needs the account row, not the session: `for update` makes
+ * the login and the reset serialize on `staff_users`. The reset holds that lock
+ * for the whole of `changeStaffPassword`, so either it commits first and this
+ * re-read sees the new hash and refuses, or it waits and then deletes the
+ * session this call just inserted. `verifiedPasswordHash` is compared under the
+ * lock for the same reason: it proves the password checked a moment ago is the
+ * password in force now.
+ *
+ * Returns null when the credentials were replaced mid-login. The caller must
+ * treat that as a failed sign-in, not as a session.
+ */
+export async function createStaffSessionIfCurrent(params: {
+  restaurantId: string;
+  staffUserId: string;
+  userAgent?: string;
+  verifiedPasswordHash: string;
+}): Promise<string | null> {
+  return withTransaction(async (client) => {
+    const current = await client.query<{ password_hash: string; status: string }>(
+      `select password_hash, status from staff_users where id = $1 for update`,
+      [params.staffUserId],
+    );
+    const account = current.rows[0];
+    // Deleted, disabled or re-hashed since the password was verified.
+    if (!account || account.status !== 'active') return null;
+    if (account.password_hash !== params.verifiedPasswordHash) return null;
+
+    return createSession(
+      {
+        subjectType: 'staff',
+        restaurantId: params.restaurantId,
+        staffUserId: params.staffUserId,
+        userAgent: params.userAgent,
+      },
+      client,
+    );
   });
-  await writeSessionCookie(store as unknown as CookieJar, STAFF_COOKIE, token);
 }
 
 export async function startCustomerSession(params: {

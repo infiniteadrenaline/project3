@@ -32,6 +32,7 @@ export const TEST_RESTAURANT_SLUGS = [
   'directory-%',
   'custom-%',
   'reorder-%',
+  'dirsample-%',
   'test-kitchen',
 ];
 
@@ -56,6 +57,7 @@ export const TEST_ACCOUNT_EMAILS = [
   'dir-%@example.com',
   'custom-%@example.com',
   'reorder-%@example.com',
+  'dirsample-%@example.com',
 ];
 
 /**

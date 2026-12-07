@@ -181,6 +181,34 @@ export type DirectoryEntry = {
 };
 
 /**
+ * What the customer directory should show.
+ *
+ * Extracted from the page so the empty branch is reachable in a test. Reaching
+ * it through HTTP requires a database with no real restaurants, which the rest
+ * of the suite is busy filling, so a page-level test could only ever assert
+ * whichever branch the ambient data happened to produce.
+ */
+export type DirectoryView =
+  | { kind: 'populated'; restaurants: DirectoryEntry[] }
+  | { kind: 'empty'; demo: DirectoryEntry | null };
+
+/**
+ * Picks the branch, and drops the sample from the populated one.
+ *
+ * The sample exists to show a first-time operator what the product looks like.
+ * Once a real restaurant is published it stops being useful and starts being
+ * misleading: a fictional business listed beside genuine ones reads as one more
+ * restaurant. So it is only ever offered when there is nothing else to show.
+ */
+export function directoryView(
+  restaurants: DirectoryEntry[],
+  demo: DirectoryEntry | null,
+): DirectoryView {
+  if (restaurants.length > 0) return { kind: 'populated', restaurants };
+  return { kind: 'empty', demo };
+}
+
+/**
  * Every real restaurant that can be visited, for the customer-facing directory.
  *
  * Seeded demonstration data is excluded. `db/seed.ts` marks its restaurant
