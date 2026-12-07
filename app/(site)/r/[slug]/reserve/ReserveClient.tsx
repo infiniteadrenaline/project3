@@ -7,6 +7,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { api, errorMessage, guestApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
+import { weekdayOfDate } from '@/lib/timezone';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 
@@ -100,7 +101,9 @@ export function ReserveClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [events.length]);
 
-  const dayOfWeek = new Date(`${date}T12:00:00`).getDay();
+  // A calendar date has no timezone, so its weekday must not depend on where
+  // the visitor is standing. The hours rows use the same 0=Sunday convention.
+  const dayOfWeek = weekdayOfDate(date);
   const day = hours.find((h) => h.weekday === dayOfWeek);
   const slots = useMemo(
     () => (day && !day.is_closed ? timeSlots(day.opens_at, day.closes_at) : []),

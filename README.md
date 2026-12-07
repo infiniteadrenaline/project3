@@ -463,9 +463,15 @@ session's creation time against it, so a stolen cookie stops working even though
 its own row still exists.
 
 Managers can reset a teammate's password from the team page without knowing the
-old one. That path sets the same timestamp, so a manager reset also signs the
-employee out everywhere. Self-service and manager reset share the hash helper, so
-both produce the same bcrypt cost.
+old one. That path runs the same revocation, so a manager reset also signs the
+employee out everywhere — resetting your *own* password keeps the session you are
+using, resetting a teammate's keeps nothing.
+
+Both paths call `changeStaffPassword` in `lib/auth.ts`, which stamps the
+timestamp and revokes sessions in one transaction. They shared only the hash
+helper before, which is how the manager path came to update the hash without
+revoking anything: a reset was the one way to "fix" an account while leaving
+whoever knew the old password signed in.
 
 ### Demo data
 
@@ -474,8 +480,11 @@ queries (`listPublicRestaurants`) exclude it, so a real deployment that has been
 provisioned with its own restaurant never advertises the sample. When the
 directory has no real restaurants at all, it renders the demo entry under a
 "Sample restaurant — not a real business" heading instead of pretending the
-deployment is empty or passing the sample off as a customer. `getDemoRestaurant`
-is the single place that decides which row that is.
+deployment is empty. `getDemoRestaurant` is the single place that decides which
+row that is, and the page only calls it on that empty path — so once a real
+restaurant exists, the sample is not rendered at all, not merely relabelled. Its
+storefront still resolves by direct link, because a demonstration URL may already
+have been shared.
 
 ## Reservation workflow
 
@@ -501,6 +510,12 @@ converts between that wall clock and real instants. Without it, a 19:30 booking
 would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
 in UTC. The same helper decides "today" for the homepage hours and the booking
 form, so a guest whose phone is in another zone still sees the restaurant's day.
+A booking date is a calendar date, not an instant, so its weekday must not depend
+on the visitor's zone either: `weekdayOfDate()` in the same module anchors the
+date at UTC and reads `getUTCDay()`. Parsing it locally (`new Date('2026-12-08')`)
+reports the previous day anywhere west of UTC, which would show a guest the
+opening hours of the wrong day — or "closed" for a day the restaurant is open.
+
 Managers set the zone under **Restaurant → Settings**; an invalid zone is
 rejected on save, and creating a restaurant now requires one (migration 005
 drops the old `default 'UTC'`, which silently put every new restaurant seven

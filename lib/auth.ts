@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
-import { query, queryOne } from './db';
+import { query, queryOne, withTransaction } from './db';
+import type { PoolClient } from 'pg';
 import { env } from './env';
 
 export const STAFF_COOKIE = 'lumina_staff';
@@ -143,6 +144,76 @@ export async function endSession(cookieName: string): Promise<void> {
   store.delete(cookieName);
 }
 
+/**
+ * Ends every staff session for an account, optionally sparing one.
+ *
+ * Deleting the rows is the primary mechanism, but it cannot be the only one:
+ * a row can be re-created by a login that raced the delete, and a session
+ * minted in the same second as the password change must not survive it. So
+ * `password_changed_at` is also stamped, and `getStaffSession` refuses any
+ * session created at or before it. The two together mean a revoked cookie is
+ * dead even if its row still exists.
+ */
+async function revokeStaffSessions(
+  client: PoolClient,
+  staffUserId: string,
+  keepSessionId?: string,
+): Promise<void> {
+  if (keepSessionId) {
+    await client.query('delete from sessions where staff_user_id = $1 and id <> $2', [
+      staffUserId,
+      keepSessionId,
+    ]);
+    // `now()` is the transaction start time, so a spared session stamped with
+    // it would compare *equal* to `password_changed_at` and fail its own check.
+    // Pushing it a microsecond past the cutoff keeps the lookup a plain `>`.
+    await client.query(
+      `update sessions
+          set created_at = (select password_changed_at from staff_users where id = $1)
+                           + interval '1 microsecond'
+        where id = $2`,
+      [staffUserId, keepSessionId],
+    );
+  } else {
+    await client.query('delete from sessions where staff_user_id = $1', [staffUserId]);
+  }
+}
+
+/**
+ * Replaces a staff password and ends every session except, optionally, the one
+ * that asked for the change.
+ *
+ * Both the self-service form and the manager's reset go through here so the two
+ * cannot drift: a manager reset that forgot to revoke would leave the very
+ * session it was meant to cut off alive.
+ *
+ * Pass `client` to join a caller's transaction, so a profile edit and a password
+ * reset commit together instead of leaving a half-applied change on failure.
+ */
+export async function changeStaffPassword(params: {
+  staffUserId: string;
+  passwordHash: string;
+  /** Spared from revocation; omitted for a manager reset, which cuts everything. */
+  keepSessionId?: string;
+  client?: PoolClient;
+}): Promise<void> {
+  const apply = async (client: PoolClient) => {
+    await client.query(
+      `update staff_users
+          set password_hash = $2, password_changed_at = now()
+        where id = $1`,
+      [params.staffUserId, params.passwordHash],
+    );
+    await revokeStaffSessions(client, params.staffUserId, params.keepSessionId);
+  };
+
+  if (params.client) {
+    await apply(params.client);
+    return;
+  }
+  await withTransaction(apply);
+}
+
 async function readSession(cookieName: string) {
   const store = await cookies();
   const token = store.get(cookieName)?.value;
@@ -162,7 +233,15 @@ async function readSession(cookieName: string) {
   );
 }
 
-/** Resolves the current staff member, enforcing that the account is active. */
+/**
+ * Resolves the current staff member, enforcing that the account is active and
+ * that the session predates the last password change.
+ *
+ * The timestamp comparison lives in SQL on purpose. `pg` hands timestamptz back
+ * as a JS `Date`, which only carries milliseconds, while the column holds
+ * microseconds — comparing the two in JS would silently treat a session minted
+ * a microsecond before the cutoff as simultaneous with it.
+ */
 export async function getStaffSession(): Promise<StaffSession | null> {
   const session = await readSession(STAFF_COOKIE);
   if (!session?.staff_user_id) return null;
@@ -174,10 +253,15 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     role: StaffRole;
     status: string;
   }>(
-    `select id, restaurant_id, email, name, role, status from staff_users where id = $1`,
-    [session.staff_user_id],
+    `select u.id, u.restaurant_id, u.email, u.name, u.role, u.status
+       from sessions s
+       join staff_users u on u.id = s.staff_user_id
+      where s.id = $1
+        and u.status = 'active'
+        and (u.password_changed_at is null or s.created_at > u.password_changed_at)`,
+    [session.id],
   );
-  if (!staff || staff.status !== 'active') return null;
+  if (!staff) return null;
   return {
     sessionId: session.id,
     staffUserId: staff.id,

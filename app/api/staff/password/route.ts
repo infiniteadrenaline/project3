@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { HttpError, hashPassword, requireStaff, verifyPassword } from '@/lib/auth';
+import { HttpError, changeStaffPassword, hashPassword, requireStaff, verifyPassword } from '@/lib/auth';
 import { ok, readJson, route } from '@/lib/api';
-import { query, queryOne } from '@/lib/db';
+import { queryOne } from '@/lib/db';
 import { passwordSchema } from '@/lib/validation';
 import { assertAuthBudget, recordAuthFailure } from '@/lib/auth-guard';
 import { audit } from '@/lib/menu-admin';
@@ -39,16 +39,12 @@ export const POST = route(async (req) => {
     throw new HttpError(422, 'Choose a password different from your current one.', 'same_password');
   }
 
-  await query(`update staff_users set password_hash = $2, password_changed_at = now() where id = $1`, [
-    staff.staffUserId,
-    await hashPassword(body.newPassword),
-  ]);
-
-  // Keep the session that made the change; drop every other one.
-  await query('delete from sessions where staff_user_id = $1 and id <> $2', [
-    staff.staffUserId,
-    staff.sessionId,
-  ]);
+  await changeStaffPassword({
+    staffUserId: staff.staffUserId,
+    passwordHash: await hashPassword(body.newPassword),
+    // Keep the session that made the change; drop every other one.
+    keepSessionId: staff.sessionId,
+  });
 
   await audit(
     staff.restaurantId,

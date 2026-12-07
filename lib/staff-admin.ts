@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { query, queryOne } from '@/lib/db';
-import { hashPassword } from '@/lib/auth';
+import { query, queryOne, withTransaction } from '@/lib/db';
+import { changeStaffPassword, getStaffSession, hashPassword } from '@/lib/auth';
 import { isUniqueViolation } from '@/lib/db';
 import { HttpError } from '@/lib/auth';
 import { staffRoleSchema } from '@/lib/validation';
@@ -73,23 +73,42 @@ export async function updateStaff(
   }
 
   const passwordHash = input.password ? await hashPassword(input.password) : null;
-  await query(
-    `update staff_users set
-        role = coalesce($3, role),
-        status = coalesce($4, status),
-        name = coalesce($5, name),
-        password_hash = coalesce($6, password_hash),
-        password_changed_at = case when $6::text is null then password_changed_at else now() end
-      where restaurant_id = $1 and id = $2`,
-    [restaurantId, staffId, input.role ?? null, input.status ?? null, input.name ?? null, passwordHash],
-  );
+  // Resetting your *own* password keeps the session you are using; resetting a
+  // teammate's keeps nothing, because your cookie is not theirs. Resolved before
+  // the transaction so the lookup does not borrow a second pool connection.
+  const keepSessionId =
+    passwordHash && staffId === auditActor.staffUserId
+      ? (await getStaffSession())?.sessionId
+      : undefined;
 
-  if (input.status === 'disabled') {
-    await query(
-      `delete from sessions where staff_user_id = $1`,
-      [staffId],
+  // One transaction: a profile edit and a password reset commit together, so a
+  // failure cannot leave the new hash in place with the old sessions alive.
+  await withTransaction(async (client) => {
+    await client.query(
+      `update staff_users set
+          role = coalesce($3, role),
+          status = coalesce($4, status),
+          name = coalesce($5, name)
+        where restaurant_id = $1 and id = $2`,
+      [restaurantId, staffId, input.role ?? null, input.status ?? null, input.name ?? null],
     );
-  }
+
+    if (input.status === 'disabled') {
+      await client.query('delete from sessions where staff_user_id = $1', [staffId]);
+    }
+
+    if (passwordHash) {
+      // A manager reset ends the target's sessions exactly as a self-service
+      // change would. Without this, a password reset was the one way to "fix"
+      // an account while leaving whoever knew the old password still signed in.
+      await changeStaffPassword({
+        staffUserId: staffId,
+        passwordHash,
+        keepSessionId,
+        client,
+      });
+    }
+  });
 
   await audit(restaurantId, auditActor, input.status ? `staff.${input.status}` : 'staff.updated', 'staff_user', staffId, input);
   await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.updated', entityId: staffId, payload: { status: input.status } });

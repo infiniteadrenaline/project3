@@ -49,16 +49,13 @@ export default async function RestaurantDirectory() {
         {restaurants.length === 0 ? (
           <EmptyDirectory demo={demo} />
         ) : (
-          <>
-            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {restaurants.map((restaurant) => (
-                <li key={restaurant.slug}>
-                  <DirectoryCard restaurant={restaurant} />
-                </li>
-              ))}
-            </ul>
-            {demo ? <DemoPreview restaurant={demo} /> : null}
-          </>
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {restaurants.map((restaurant) => (
+              <li key={restaurant.slug}>
+                <DirectoryCard restaurant={restaurant} />
+              </li>
+            ))}
+          </ul>
         )}
       </main>
 

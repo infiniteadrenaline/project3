@@ -23,7 +23,6 @@ import {
   isTestGuest,
   RESTAURANT_PARAMS,
   RESTAURANT_PREDICATE,
-  TEST_ACCOUNT_EMAILS,
   TEST_RESTAURANT_SLUGS,
   TEST_TABLE_PREDICATE,
 } from '@/lib/test-fixtures';
@@ -76,9 +75,12 @@ const TARGETS: Target[] = [
     params: [],
   },
   {
+    // Same reserved-domain marker as every other target. This was a hand-kept
+    // list of per-test prefixes, which meant each new test that created an
+    // account leaked a row until someone remembered to add its prefix.
     label: 'staff accounts',
-    sql: `select * from staff_users where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
-    params: TEST_ACCOUNT_EMAILS,
+    sql: `select * from staff_users where ${isTestEmail('email')}`,
+    params: [],
   },
   {
     label: 'restaurants',
@@ -89,8 +91,8 @@ const TARGETS: Target[] = [
   },
   {
     label: 'owner accounts',
-    sql: `select * from platform_accounts where ${TEST_ACCOUNT_EMAILS.map((_, i) => `lower(email) like $${i + 1}`).join(' or ')}`,
-    params: TEST_ACCOUNT_EMAILS,
+    sql: `select * from platform_accounts where ${isTestEmail('email')}`,
+    params: [],
   },
 ];
 
@@ -177,18 +179,14 @@ async function main() {
     );
     // After orders and reservations: both reference customers.id.
     await client.query(`delete from customers where ${isTestEmail('email')}`);
-    for (const pattern of TEST_ACCOUNT_EMAILS) {
-      await client.query('delete from staff_users where lower(email) like $1', [pattern]);
-    }
+    await client.query(`delete from staff_users where ${isTestEmail('email')}`);
     // Restaurants before owner accounts: restaurants.owner_account_id
     // references platform_accounts, and dropping a restaurant cascades to the
     // staff, menu, tables and orders provisioned for it. Use the same guarded
     // predicate as the preview — a slug alone is not proof of test ownership,
     // and a preview that disagrees with the delete is worse than no preview.
     await client.query(`delete from restaurants r where ${RESTAURANT_PREDICATE}`, RESTAURANT_PARAMS);
-    for (const pattern of TEST_ACCOUNT_EMAILS) {
-      await client.query('delete from platform_accounts where lower(email) like $1', [pattern]);
-    }
+    await client.query(`delete from platform_accounts where ${isTestEmail('email')}`);
     await client.query('commit');
     console.log(`\nDeleted ${total} test row(s).`);
   } catch (error) {

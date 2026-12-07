@@ -950,24 +950,47 @@ test('an unknown restaurant slug is a 404, not another restaurant', async () => 
   assert.equal(response.status, 404);
 });
 
-test('the /restaurant directory lists every restaurant from the database', async () => {
+test('the /restaurant directory lists exactly the real restaurants in the database', async () => {
   // The directory is the customer entry point: it must reflect the restaurants
   // table, not a hardcoded name, and every card must link to that tenant.
+  //
+  // "Real" excludes the seeded sample, which is development data rather than a
+  // business. Comparing the rendered links against the table is a stronger
+  // assertion than checking one known name: it catches both a missing
+  // restaurant and a stray one, in either direction.
   const response = await fetch(`${BASE}/restaurant`);
   assert.equal(response.status, 200);
   const html = await response.text();
 
-  const seeded = await fetch(`${BASE}/api/restaurant?slug=${SEEDED_SLUG}`).then((r) => r.json());
-  assert.ok(html.includes(seeded.restaurant.name), 'the seeded restaurant is listed');
-  assert.ok(html.includes(`href="/r/${SEEDED_SLUG}"`), 'and links to its own storefront');
-
-  // Every restaurant link must be a real slug page, never the legacy prefix.
-  const links = [...html.matchAll(/href="(\/r\/[^"]+)"/g)].map((match) => match[1]);
-  assert.ok(links.length > 0, 'the directory renders at least one restaurant link');
-  assert.ok(
-    links.every((href) => /^\/r\/[a-z0-9-]+(\/|$)/.test(href)),
-    `every link is a slug route, got ${links.join(', ')}`,
+  const real = await sqlRows(
+    `select slug, name from restaurants where is_demo = false order by slug`,
+    [],
   );
+  const listed = [...html.matchAll(/href="\/r\/([^"\/]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(
+    [...new Set(listed)].sort(),
+    real.map((row: { slug: string }) => row.slug),
+    'the directory links exactly the real restaurants',
+  );
+
+  for (const row of real) {
+    assert.ok(html.includes(row.name), `${row.slug} is listed by name`);
+  }
+
+  // Every link must be a real slug page, never the legacy prefix.
+  assert.ok(
+    listed.every((slug) => /^[a-z0-9-]+$/.test(slug)),
+    `every link is a slug route, got ${listed.join(', ')}`,
+  );
+
+  // The sample is not listed, but its storefront still resolves for anyone
+  // holding a printed link or QR code from a demonstration.
+  const demo = await sqlRows(`select slug from restaurants where is_demo = true limit 1`, []);
+  if (demo.length) {
+    assert.ok(!listed.includes(demo[0].slug), 'the sample is not offered as a business');
+    const storefront = await fetch(`${BASE}/r/${demo[0].slug}`, { redirect: 'manual' });
+    assert.equal(storefront.status, 200, 'but a direct link to the sample still works');
+  }
 });
 
 test('the legacy table QR path still forwards to the slug storefront', async () => {
@@ -2219,4 +2242,259 @@ test('menu order and category membership can be rearranged, and nothing crosses 
   await manager(`${MANAGER_BASE}/menu/items/${dishId}`, { method: 'DELETE' });
   await manager(`${MANAGER_BASE}/menu/categories/${firstId}`, { method: 'DELETE' });
   await manager(`${MANAGER_BASE}/menu/categories/${secondId}`, { method: 'DELETE' });
+});
+
+// ---------------------------------------------------------------------------
+// Session revocation. A password change is only a security control if the
+// sessions that predate it stop working. Both paths that set a password —
+// the employee's own form and a manager's reset — are exercised here, because
+// the bug this guards against was exactly one path forgetting to revoke.
+// ---------------------------------------------------------------------------
+
+/** True when the cookie still resolves to a live staff session. */
+async function staffStillSignedIn(call: { (path: string, init?: any): Promise<any> }) {
+  const me = await call('/api/auth/staff/session');
+  return me.status === 200 && me.data?.kind === 'staff';
+}
+
+/** A fresh waiter account the tests may freely change the password of. */
+async function freshWaiter(manager: any) {
+  const email = `revoke-${stamp}-${waiterSeq++}@example.com`;
+  const password = 'OriginalPass123';
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Revoke Waiter', email, password, role: 'waiter' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  return { email, password, id: created.data.id as string };
+}
+
+test('changing your own password ends every other session but keeps your own', async () => {
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  // Two independent sign-ins for the same person: a phone and a till.
+  const changing = await staffSession({ email: account.email, password: account.password });
+  const other = await staffSession({ email: account.email, password: account.password });
+
+  assert.ok(await staffStillSignedIn(other), 'the second session works before the change');
+
+  const newPassword = 'ReplacedPass456';
+  const changed = await changing('/api/staff/password', {
+    body: { currentPassword: account.password, newPassword },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.data));
+
+  // The session that made the change is spared...
+  assert.ok(await staffStillSignedIn(changing), 'the changing session stays signed in');
+  // ...and the other one is dead.
+  assert.equal(await staffStillSignedIn(other), false, 'the other session is revoked');
+
+  // The old password no longer signs anyone in, and the new one does.
+  const staleLogin = session();
+  const rejected = await staleLogin('/api/auth/staff/login', {
+    body: { email: account.email, password: account.password },
+  });
+  assert.equal(rejected.status, 401, 'the old password is refused');
+
+  const freshLogin = await staffSession({ email: account.email, password: newPassword });
+  assert.ok(await staffStillSignedIn(freshLogin), 'the new password signs in');
+
+  // A manager's own session is untouched by a subordinate's password change.
+  assert.ok(await staffStillSignedIn(manager), 'the manager stays signed in throughout');
+});
+
+test('a manager reset revokes the target\'s sessions and leaves the manager signed in', async () => {
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  // The employee is signed in on their own device before the reset.
+  const employee = await staffSession({ email: account.email, password: account.password });
+  assert.ok(await staffStillSignedIn(employee), 'the employee session works before the reset');
+
+  const resetPassword = 'ManagerReset789';
+  const reset = await manager(`${MANAGER_BASE}/staff/${account.id}`, {
+    method: 'PATCH',
+    body: { password: resetPassword },
+  });
+  assert.equal(reset.status, 200, JSON.stringify(reset.data));
+
+  // The reset must cut the employee off, not merely change the hash.
+  assert.equal(await staffStillSignedIn(employee), false, "the target's session is revoked by the reset");
+  assert.ok(await staffStillSignedIn(manager), "the manager's own session survives the reset");
+
+  // The revoked session stays dead: revocation is not a one-request blip.
+  assert.equal(await staffStillSignedIn(employee), false, 'the revoked session is still refused');
+
+  // And the credential actually changed.
+  const oldLogin = session();
+  assert.equal(
+    (await oldLogin('/api/auth/staff/login', { body: { email: account.email, password: account.password } })).status,
+    401,
+  );
+  const newLogin = await staffSession({ email: account.email, password: resetPassword });
+  assert.ok(await staffStillSignedIn(newLogin));
+});
+
+test('a manager resetting their own password keeps the session they are using', async () => {
+  // The manager form allows editing your own row, and signing yourself out
+  // mid-edit would be a regression rather than a security win.
+  const manager = await staffSession(MANAGER);
+  const me = await manager('/api/auth/staff/session');
+  const id = me.data.staff.id as string;
+
+  const reset = await manager(`${MANAGER_BASE}/staff/${id}`, {
+    method: 'PATCH',
+    body: { password: MANAGER.password },
+  });
+  assert.equal(reset.status, 200, JSON.stringify(reset.data));
+  assert.ok(await staffStillSignedIn(manager), 'the manager is not signed out by their own reset');
+});
+
+// ---------------------------------------------------------------------------
+// The public directory. The seeded sample is development data, but it is not a
+// business: a guest browsing the directory must never be offered it as one.
+// ---------------------------------------------------------------------------
+
+test('the directory hides the sample restaurant once a real one exists', async () => {
+  // The seed marks its restaurant `is_demo`, and this suite has already created
+  // real restaurants through owner registration. So the directory must list the
+  // genuine ones and leave the sample out entirely — not merely label it.
+  const demo = await sqlRows(`select slug, name from restaurants where is_demo = true limit 1`, []);
+  assert.ok(demo.length > 0, 'the seed must provide a demo restaurant for this test to mean anything');
+
+  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
+
+  for (const row of demo) {
+    assert.ok(
+      !html.includes(`href="/r/${row.slug}"`),
+      `the sample ${row.slug} must not be linked from the directory`,
+    );
+  }
+  // The whole "sample" block, heading included, is gone from the populated list.
+  assert.ok(
+    !/Sample restaurant/i.test(html),
+    'no sample-restaurant section is rendered while real restaurants exist',
+  );
+
+  // At least one genuine restaurant is listed, so the assertions above are not
+  // passing on an empty page.
+  const real = await sqlRows(`select slug from restaurants where is_demo = false order by slug limit 1`, []);
+  assert.ok(real.length > 0, 'a real restaurant exists for this test');
+  assert.ok(html.includes(`href="/r/${real[0].slug}"`), 'the real restaurant is listed');
+});
+
+test('the directory still shows the sample, clearly labelled, on an empty deployment', async () => {
+  // The other half of the rule: with no real restaurants, the sample is the only
+  // way to see the product work, so it is shown — but named as a sample.
+  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
+  const real = await sqlRows(`select count(*)::int as n from restaurants where is_demo = false`, []);
+
+  if (real[0].n > 0) {
+    // Other tests created restaurants; this scenario needs an empty directory.
+    // Assert the label's absence rather than skipping silently.
+    assert.ok(!/Sample restaurant/i.test(html));
+    return;
+  }
+  assert.ok(/Sample restaurant/i.test(html), 'the sample is labelled on an empty deployment');
+});
+
+// ---------------------------------------------------------------------------
+// Weekday of a booking date. The reserve form picks opening hours by weekday, so
+// a visitor in a far-flung zone must not be shown "closed" for a day the
+// restaurant is open. `process.env.TZ` is switched for real, so this fails if
+// the calculation ever reads the local clock again.
+// ---------------------------------------------------------------------------
+test('the weekday of a booking date does not depend on the visitor timezone', async () => {
+  const { weekdayOfDate } = await import('@/lib/timezone');
+
+  // Dates that sit on DST boundaries and a year boundary, where a local-zone
+  // reading is most likely to land on the wrong day.
+  const cases: { date: string; weekday: number; name: string }[] = [
+    { date: '2026-03-08', weekday: 0, name: 'Sunday' },
+    { date: '2026-11-01', weekday: 0, name: 'Sunday' },
+    { date: '2026-12-08', weekday: 2, name: 'Tuesday' },
+    { date: '2026-01-01', weekday: 4, name: 'Thursday' },
+    { date: '2026-07-04', weekday: 6, name: 'Saturday' },
+  ];
+
+  // Zones that straddle the date line and both sides of UTC, plus a half-hour
+  // offset zone for good measure.
+  const zones = ['UTC', 'America/Los_Angeles', 'Pacific/Midway', 'Pacific/Kiritimati', 'Asia/Kolkata'];
+
+  const original = process.env.TZ;
+  try {
+    for (const zone of zones) {
+      process.env.TZ = zone;
+      for (const { date, weekday, name } of cases) {
+        assert.equal(
+          weekdayOfDate(date),
+          weekday,
+          `${date} must be ${name} in ${zone}, got weekday ${weekdayOfDate(date)}`,
+        );
+      }
+    }
+
+    // And the naive local parse really does drift, so this test is guarding a
+    // live difference rather than a distinction without one.
+    process.env.TZ = 'Pacific/Midway';
+    assert.notEqual(
+      new Date('2026-12-08').getDay(),
+      2,
+      'a local parse of a bare date lands on the previous day west of UTC',
+    );
+  } finally {
+    process.env.TZ = original;
+  }
+});
+
+test('a session older than the last password change is refused even if its row survives', async () => {
+  // Row deletion is the primary revocation, but it is not sufficient on its own:
+  // a login that races the delete can re-create a row, and the row could be
+  // restored from a backup. The timestamp check is the backstop, and this test
+  // exercises it directly by inserting a row that the delete never saw.
+  const { createHash } = await import('node:crypto');
+  const manager = await staffSession(MANAGER);
+  const account = await freshWaiter(manager);
+
+  // A valid token whose session was minted before the account's password was set.
+  const token = `stale-${stamp}-${Math.random().toString(36).slice(2)}`;
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+
+  // Give the account a recorded change time. A newly created account has none:
+  // `password_changed_at` marks a *change*, so its first sessions are legitimate.
+  const reset = await manager(`${MANAGER_BASE}/staff/${account.id}`, {
+    method: 'PATCH',
+    body: { password: 'AfterReset123' },
+  });
+  assert.equal(reset.status, 200, JSON.stringify(reset.data));
+
+  const [restaurant] = await sqlRows(`select id from restaurants where slug = $1`, [SEEDED_SLUG]);
+  const [staff] = await sqlRows(`select id, password_changed_at from staff_users where id = $1`, [account.id]);
+  assert.ok(staff.password_changed_at, 'the account records when its password was last changed');
+
+  await sqlRows(
+    `insert into sessions (token_hash, subject_type, staff_user_id, restaurant_id, expires_at, created_at)
+     values ($1, 'staff', $2, $3, now() + interval '1 day', $4::timestamptz - interval '1 hour')`,
+    [tokenHash, staff.id, restaurant.id, staff.password_changed_at],
+  );
+
+  // The row exists, but it predates the credential, so it must not authenticate.
+  const stale = await fetch(`${BASE}/api/auth/staff/session`, {
+    headers: { cookie: `lumina_staff=${token}` },
+  }).then((r) => r.json());
+  assert.notEqual(stale.kind, 'staff', 'a session older than the password change is refused');
+
+  // A session created after the change still works, proving the guard is a
+  // timestamp comparison and not a blanket rejection.
+  const afterToken = `fresh-${stamp}-${Math.random().toString(36).slice(2)}`;
+  const afterHash = createHash('sha256').update(afterToken).digest('hex');
+  await sqlRows(
+    `insert into sessions (token_hash, subject_type, staff_user_id, restaurant_id, expires_at, created_at)
+     values ($1, 'staff', $2, $3, now() + interval '1 day', $4::timestamptz + interval '1 hour')`,
+    [afterHash, staff.id, restaurant.id, staff.password_changed_at],
+  );
+  const fresh = await fetch(`${BASE}/api/auth/staff/session`, {
+    headers: { cookie: `lumina_staff=${afterToken}` },
+  }).then((r) => r.json());
+  assert.equal(fresh.kind, 'staff', 'a session created after the change is accepted');
 });

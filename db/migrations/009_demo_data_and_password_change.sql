@@ -32,10 +32,13 @@ create index if not exists restaurants_public_idx
 -- replace a password they were told in person. Without this, a leaked
 -- temporary password can only be fixed by a manager re-issuing another one.
 --
--- `password_changed_at` records when the credential last changed, so a manager
--- can see which accounts still use an initial password. It is not a
--- "must change on first login" gate: forcing a redirect would break the
--- offline-first flow of a waiter picking up a shift, and the requirement here
--- is a usable credential workflow, not a policy engine.
+-- `password_changed_at` records when the credential last changed. It serves two
+-- purposes: a manager can see which accounts still use an initial password, and
+-- `getStaffSession` refuses any session created at or before this instant, so a
+-- revoked cookie stops working even if its row survives the delete.
+--
+-- It is not a "must change on first login" gate: forcing a redirect would break
+-- the offline-first flow of a waiter picking up a shift, and the requirement
+-- here is a usable credential workflow, not a policy engine.
 alter table staff_users
   add column if not exists password_changed_at timestamptz;

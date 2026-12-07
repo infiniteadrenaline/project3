@@ -92,3 +92,16 @@ export function todayInZone(timeZone: string, now = new Date()): string {
   const p = nowInZone(timeZone, now);
   return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
+
+/**
+ * Weekday of a plain calendar date, as 0=Sunday..6=Saturday.
+ *
+ * A `YYYY-MM-DD` value is a date, not an instant, so its weekday must not depend
+ * on the zone of whoever is reading it. `new Date('2026-03-08').getDay()` parses
+ * at UTC midnight and then reports the weekday in the *local* zone, which is the
+ * previous day anywhere west of UTC. Anchoring at UTC and reading `getUTCDay()`
+ * gives the same answer everywhere.
+ */
+export function weekdayOfDate(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
