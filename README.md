@@ -354,8 +354,8 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 | --- | --- |
 | `primary_color`, `background_color`, `button_color` | The whole palette, via CSS variables. |
 | `heading_font`, `body_font` | Font stacks applied at the scope. |
-| `home_layout` | `classic`, `split` or `minimal` hero arrangement. |
-| `hero_style` | `image_overlay`, `solid`, `split` or `banner`. |
+| `home_layout` | `classic`, `split` or `minimal` page structure. |
+| `hero_style` | `image_overlay`, `solid`, `split` or `banner`. Refines the hero on a `classic` layout; the other layouts decide their own hero. |
 | `hero_headline`, `hero_subheadline` | Copy for the hero, falling back to the restaurant name and tagline. |
 | `tagline_visible` | Whether the tagline shows under the name. |
 | `sections` | JSON toggles for `actions`, `featured`, `about`, `hours`, `dine_in`. A disabled section is not rendered at all. |
@@ -365,6 +365,14 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 Contrast is derived rather than configured: `resolveTheme` picks readable text
 over the chosen background and mixes muted text toward that background, so an
 owner cannot save a palette that makes the site unreadable.
+
+`home_layout` and `hero_style` overlap — both can express "photo beside text" and
+both can express "no photo". `resolveHero(layout, style)` in `lib/theme.ts` is the
+single resolver, used by both the public page and the manager preview, and the
+layout wins: `minimal` never shows a hero photo, `split` always places it beside
+the text, and `classic` is the only layout that defers to `hero_style`. Reading
+the two settings with an OR chain instead let a hero style silently override the
+layout the owner had chosen.
 
 ### Images
 
@@ -674,6 +682,15 @@ its validation, owner sign-in, restaurant provisioning (including that it is
 empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
 that a newly provisioned restaurant sees its own empty menu rather than the
 seeded one.
+
+Two of the tests do not make a request at all, because the defects they guard
+cannot be seen from the server. One checks that every `api()` call in the manager
+and staff UI uses an HTTP method its route actually exports — the hours page sent
+`PATCH` to a route with only `GET` and `PUT`, so every save 405'd while the API
+test, which used `PUT` like the route, kept passing. The other enumerates every
+`home_layout` × `hero_style` pair against `resolveHero`, since the two settings
+were previously combined with an OR chain and the renderer, not the data, decided
+which one won.
 
 `scripts/clear-test-data.ts` tidies the rows the suite leaves behind. Match on
 the reserved `@example.com` domain, never on guest names: an earlier version

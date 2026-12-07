@@ -36,6 +36,40 @@ export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = 
   { value: 'banner', label: 'Wide banner', hint: 'Short photo strip with the text beneath.' },
 ];
 
+/**
+ * The hero treatment actually rendered, once the two settings are reconciled.
+ *
+ * `homeLayout` and `heroStyle` overlap: both can express "photo beside text" and
+ * both can express "no photo". Combining them with an OR chain let a hero style
+ * silently override the layout the owner chose — "Classic" rendered a split hero
+ * under three of the four hero styles. The layout is the page structure, so it
+ * decides, and `heroStyle` only refines the hero on the layout that has one.
+ *
+ * Pure and shared: the storefront and the settings preview used to duplicate the
+ * OR chain and could disagree about what the same settings render.
+ */
+export type HeroTreatment = 'overlay' | 'split' | 'banner' | 'solid';
+
+export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment {
+  if (layout === 'minimal') return 'solid';
+  if (layout === 'split') return 'split';
+  switch (style) {
+    case 'solid':
+      return 'solid';
+    case 'split':
+      return 'split';
+    case 'banner':
+      return 'banner';
+    default:
+      return 'overlay';
+  }
+}
+
+/** Whether the resolved treatment puts the hero photograph on the page. */
+export function heroShowsPhoto(treatment: HeroTreatment): boolean {
+  return treatment !== 'solid';
+}
+
 export const MENU_LAYOUTS: { value: MenuLayout; label: string; hint: string }[] = [
   { value: 'list', label: 'List', hint: 'Photo beside each dish, two per row.' },
   { value: 'grid', label: 'Grid', hint: 'Large photo tiles.' },

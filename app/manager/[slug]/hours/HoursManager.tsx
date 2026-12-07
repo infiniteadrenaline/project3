@@ -36,8 +36,10 @@ export function HoursManager({ slug, initialHours }: { slug: string; initialHour
   const save = async () => {
     setSaving(true);
     try {
+      // PUT, not PATCH: the route replaces all seven days in one upsert, and
+      // `hoursSchema` rejects anything that is not a full week.
       await api(`/api/manager/${slug}/hours`, {
-        method: 'PATCH',
+        method: 'PUT',
         body: {
           hours: days.map((day) => ({
             weekday: day.weekday,
