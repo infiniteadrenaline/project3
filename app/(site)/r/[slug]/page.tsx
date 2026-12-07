@@ -4,7 +4,7 @@ import { getSiteContext, formatTime } from '@/lib/site';
 import { getMenu } from '@/lib/menu';
 import { formatMoney } from '@/lib/money';
 import { WEEKDAYS } from '@/lib/restaurant';
-import { resolveHero, shade, type ThemeSettings } from '@/lib/theme';
+import { resolveHero, type ThemeSettings } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -349,25 +349,33 @@ function Hero({
     );
   }
 
-  // overlay (the default): photo behind, tinted scrim, text on top.
+  // Classic: the photograph is the hero, untinted. The owner chose it as the
+  // image for their homepage, so nothing is painted over it — the primary colour
+  // styles the rest of the page, not this photograph.
   return (
     <section className="relative isolate overflow-hidden">
-      <div className="absolute inset-0 -z-10">
-        {theme.heroImageUrl ? (
-          <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
-        ) : null}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `linear-gradient(to bottom, ${shade(theme.primaryColor, -0.75)}cc, ${shade(
-              theme.primaryColor,
-              -0.6,
-            )}99, ${shade(theme.primaryColor, -0.8)}dd)`,
-          }}
-        />
-      </div>
+      {theme.heroImageUrl ? (
+        <>
+          <div className="absolute inset-0 -z-10">
+            <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+          </div>
+          {/* A soft shadow behind the copy only. It fades to transparent well
+              above the photograph's midpoint, so it never tints the image, and
+              keeps the text readable where it sits on a bright or busy photo. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[58%]"
+            style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' }}
+          />
+        </>
+      ) : (
+        <div className="absolute inset-0 -z-10" style={{ background: 'var(--site-primary)' }} />
+      )}
 
-      <div className="container-page flex min-h-[78svh] flex-col justify-end pt-20 pb-14 text-white sm:min-h-[72svh] sm:pb-20">
+      <div
+        className="container-page flex min-h-[78svh] flex-col justify-end pt-20 pb-14 sm:min-h-[72svh] sm:pb-20"
+        style={{ color: theme.heroImageUrl ? '#fff' : 'var(--site-button-text)' }}
+      >
         {eyebrow ? <p className="text-[11px] font-semibold tracking-[0.28em] uppercase opacity-80">{eyebrow}</p> : null}
         <h1 className="mt-4 max-w-2xl text-[clamp(2.5rem,9vw,4.5rem)] leading-[0.98] font-semibold">{headline}</h1>
         {subheadline ? <p className="mt-5 max-w-xl text-[17px] leading-relaxed opacity-90 sm:text-lg">{subheadline}</p> : null}

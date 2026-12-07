@@ -374,6 +374,13 @@ the text, and `classic` is the only layout that defers to `hero_style`. Reading
 the two settings with an OR chain instead let a hero style silently override the
 layout the owner had chosen.
 
+The classic hero shows the photograph untinted. It used to lay a gradient of
+`primary_color` over the image at up to 87% opacity, which read as a coloured
+wash rather than the owner's picture, so the palette now styles the rest of the
+page and never the hero photograph. A soft black shadow fading to transparent
+sits behind the copy only, for legibility on a bright photo. `primary_color` is
+used for the hero only when no hero image is set.
+
 ### Images
 
 `POST /api/manager/<slug>/assets` (multipart, fields `kind` = `logo`|`hero`,

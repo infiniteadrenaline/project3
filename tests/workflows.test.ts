@@ -2787,7 +2787,7 @@ test('every layout and hero style pair resolves to a treatment that honours the 
         assert.equal(treatment, 'split', `${where}: split always puts the photo beside the text`);
       } else {
         // Classic is the only layout that defers to the hero style.
-        const expected = style === 'solid' ? 'solid' : style === 'split' ? 'split' : style === 'banner' ? 'banner' : 'overlay';
+        const expected = style === 'solid' ? 'solid' : style === 'split' ? 'split' : style === 'banner' ? 'banner' : 'photo';
         assert.equal(treatment, expected, `${where}: classic follows the hero style`);
       }
     }
@@ -2898,4 +2898,150 @@ test('every UI request uses a method its API route exports', async () => {
 
   assert.ok(checked > 15, `only ${checked} calls inspected; the scanner probably stopped matching`);
   assert.deepEqual(problems, [], `UI calls a method its route does not implement:\n${problems.join('\n')}`);
+});
+
+// ---------------------------------------------------------------------------
+// The classic hero is a photograph, not a tinted photograph.
+//
+// The renderer used to lay a gradient of the primary colour over the hero image
+// at up to 87% opacity, which read as a coloured wash rather than the owner's
+// photograph. `resolveHero` alone cannot catch that: the treatment was right and
+// the markup was wrong. These assertions therefore read the rendered page.
+// ---------------------------------------------------------------------------
+
+/** The `<section>` that opens the hero, plus its markup, as a guest receives it. */
+function heroSection(html: string): string {
+  const start = html.indexOf('<section class="relative isolate overflow-hidden"');
+  assert.ok(start !== -1, 'the hero section is on the page');
+  // The hero is the first section; its content ends at the first closing tag that
+  // balances, which for this markup is the next </section> after the headline.
+  const end = html.indexOf('</section>', start);
+  assert.ok(end > start, 'the hero section is closed');
+  return html.slice(start, end);
+}
+
+test('classic renders the photograph with no colour overlay', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+  assert.ok(original.hero_image_url, 'the demo restaurant has a hero image to show');
+
+  // A strong primary colour makes any tint unmissable in the markup.
+  const PINK = '#ff00aa';
+  const save = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: PINK,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+      homeLayout: 'classic',
+      heroStyle: 'image_overlay',
+      heroHeadline: original.hero_headline ?? '',
+      heroSubheadline: original.hero_subheadline ?? '',
+      menuLayout: original.menu_layout,
+      menuColumns: original.menu_columns,
+      taglineVisible: original.tagline_visible,
+      sections: original.sections,
+    },
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+
+  try {
+    const page = await fetch(`${BASE}/r/${SEEDED_SLUG}`);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const hero = heroSection(html);
+
+    // The photograph is there, at full opacity.
+    assert.ok(hero.includes('object-cover'), 'the hero image is rendered');
+    assert.ok(!/opacity-[0-9]/.test(hero.split('>')[0] ?? ''), 'the hero image is not faded');
+    assert.ok(!hero.includes('opacity-45'), 'the photograph is not washed out');
+
+    // The owner's primary colour is nowhere in the hero. It still themes the
+    // rest of the page, which is asserted below.
+    assert.ok(!hero.includes('ff00aa'), 'the primary colour does not tint the hero');
+    assert.ok(!hero.toLowerCase().includes('linear-gradient(to bottom'), 'no colour gradient over the photo');
+    assert.ok(!hero.includes('var(--site-primary)'), 'the hero background is the photograph, not the primary colour');
+
+    // Scoped to the hero, not the whole document: the palette still applies.
+    assert.match(html, /--site-primary:#ff00aa/, 'the primary colour still styles the site');
+  } finally {
+    const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+      method: 'PATCH',
+      body: {
+        primaryColor: original.primary_color,
+        backgroundColor: original.background_color,
+        buttonColor: original.button_color,
+        headingFont: original.heading_font,
+        bodyFont: original.body_font,
+        homeLayout: original.home_layout,
+        heroStyle: original.hero_style,
+        heroHeadline: original.hero_headline ?? '',
+        heroSubheadline: original.hero_subheadline ?? '',
+        menuLayout: original.menu_layout,
+        menuColumns: original.menu_columns,
+        taglineVisible: original.tagline_visible,
+        sections: original.sections,
+      },
+    });
+    assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  }
+});
+
+test('classic falls back to the primary colour only when there is no photograph', async () => {
+  // Without an image the hero cannot be a photograph, so the palette carries it.
+  // This keeps the previous behaviour honest instead of rendering an empty band.
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const save = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      primaryColor: original.primary_color,
+      backgroundColor: original.background_color,
+      buttonColor: original.button_color,
+      headingFont: original.heading_font,
+      bodyFont: original.body_font,
+      homeLayout: 'classic',
+      heroStyle: 'image_overlay',
+      heroImageUrl: '',
+      heroHeadline: original.hero_headline ?? '',
+      heroSubheadline: original.hero_subheadline ?? '',
+      menuLayout: original.menu_layout,
+      menuColumns: original.menu_columns,
+      taglineVisible: original.tagline_visible,
+      sections: original.sections,
+    },
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+
+  try {
+    const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+    const hero = heroSection(html);
+    assert.ok(hero.includes('var(--site-primary)'), 'no photo: the primary colour is the backdrop');
+  } finally {
+    const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+      method: 'PATCH',
+      body: {
+        primaryColor: original.primary_color,
+        backgroundColor: original.background_color,
+        buttonColor: original.button_color,
+        headingFont: original.heading_font,
+        bodyFont: original.body_font,
+        homeLayout: original.home_layout,
+        heroStyle: original.hero_style,
+        heroImageUrl: original.hero_image_url ?? '',
+        heroHeadline: original.hero_headline ?? '',
+        heroSubheadline: original.hero_subheadline ?? '',
+        menuLayout: original.menu_layout,
+        menuColumns: original.menu_columns,
+        taglineVisible: original.tagline_visible,
+        sections: original.sections,
+      },
+    });
+    assert.equal(restore.status, 200, JSON.stringify(restore.data));
+  }
 });

@@ -45,10 +45,14 @@ export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = 
  * under three of the four hero styles. The layout is the page structure, so it
  * decides, and `heroStyle` only refines the hero on the layout that has one.
  *
+ * `photo` is a full-width, untinted photograph: the owner picked the image as
+ * their hero, so the primary colour styles the rest of the page rather than
+ * tinting the picture.
+ *
  * Pure and shared: the storefront and the settings preview used to duplicate the
  * OR chain and could disagree about what the same settings render.
  */
-export type HeroTreatment = 'overlay' | 'split' | 'banner' | 'solid';
+export type HeroTreatment = 'photo' | 'split' | 'banner' | 'solid';
 
 export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment {
   if (layout === 'minimal') return 'solid';
@@ -61,7 +65,7 @@ export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment
     case 'banner':
       return 'banner';
     default:
-      return 'overlay';
+      return 'photo';
   }
 }
 

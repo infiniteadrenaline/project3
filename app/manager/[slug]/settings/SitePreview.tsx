@@ -148,22 +148,22 @@ export function SitePreview({
           <PreviewButtons />
         </div>
       ) : (
-        <div
-          className="relative flex min-h-[9.5rem] flex-col justify-end px-4 py-5 text-white"
-          style={{
-            background: theme.heroImageUrl
-              ? `linear-gradient(to bottom, ${shade(theme.primaryColor, -0.75)}cc, ${shade(theme.primaryColor, -0.8)}dd)`
-              : shade(theme.primaryColor, -0.7),
-          }}
-        >
+        // Classic: the photograph, untinted, exactly as the storefront shows it.
+        <div className="relative flex min-h-[9.5rem] flex-col justify-end px-4 py-5">
           {showPhoto ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={theme.heroImageUrl!} alt="" className="absolute inset-0 size-full object-cover opacity-45" />
-              <div className="absolute inset-0" style={{ background: 'inherit' }} />
+              <img src={theme.heroImageUrl!} alt="" className="absolute inset-0 size-full object-cover" />
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[58%]"
+                style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))' }}
+              />
             </>
-          ) : null}
-          <div className="relative">
+          ) : (
+            <div className="absolute inset-0" style={{ background: shade(theme.primaryColor, -0.7) }} />
+          )}
+          <div className="relative" style={{ color: '#fff' }}>
             {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
             <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
             {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
