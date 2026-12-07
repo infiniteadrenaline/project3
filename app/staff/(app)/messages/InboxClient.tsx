@@ -1,12 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, errorMessage } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
+import {
+  AutoGrowTextarea,
+  ChatThread,
+  chatTime,
+  type ChatMessage,
+  type MessageGroup,
+} from '@/components/ui/ChatThread';
 
 type Conversation = {
   id: string;
@@ -22,13 +29,7 @@ type Conversation = {
   message_count: number;
 };
 
-type Message = {
-  id: string;
-  sender_type: 'customer' | 'staff' | 'system';
-  sender_name: string;
-  body: string;
-  created_at: string;
-};
+type Message = ChatMessage;
 
 type CustomerContext = {
   reservations: { id: string; reservation_date: string; reservation_time: string; party_size: number; status: string }[];
@@ -66,7 +67,6 @@ export function InboxClient({
   const [loadingThread, setLoadingThread] = useState(false);
   const [context, setContext] = useState<CustomerContext | null>(null);
   const [mobileThreadOpen, setMobileThreadOpen] = useState(Boolean(params.get('c')));
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const events = useActivityFeed({ scope: 'staff', channels: ['messages'], intervalMs: 3000 });
 
@@ -123,10 +123,6 @@ export function InboxClient({
         .catch(() => undefined);
     }
   }, [events, activeId, loadList]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [messages]);
 
   const select = (id: string) => {
     setActiveId(id);
@@ -308,37 +304,12 @@ export function InboxClient({
                 </div>
               </div>
 
-              <div ref={scrollRef} className="scrollbar-thin max-h-[calc(100dvh-21rem)] min-h-56 flex-1 space-y-3 overflow-y-auto px-4 py-4">
-                {loadingThread && messages.length === 0 ? (
-                  <p className="py-8 text-center text-[13px] text-ink-500">Loading messages…</p>
-                ) : null}
-                {messages.map((message) => {
-                  const mine = message.sender_type === 'staff';
-                  return (
-                    <div key={message.id} className={clsx('flex flex-col', mine ? 'items-end' : 'items-start')}>
-                      <span className="mb-0.5 px-1 text-[10.5px] font-medium text-ink-500">
-                        {message.sender_name}
-                      </span>
-                      <div
-                        className={clsx(
-                          'max-w-[80%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap',
-                          mine
-                            ? 'rounded-br-md bg-ink-900 text-cream-50'
-                            : 'rounded-bl-md bg-cream-100 text-ink-900 ring-1 ring-cream-200',
-                        )}
-                      >
-                        {message.body}
-                      </div>
-                      <time className="mt-0.5 px-1 text-[10px] text-ink-500/70" dateTime={message.created_at}>
-                        {new Date(message.created_at).toLocaleTimeString('en-US', {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        })}
-                      </time>
-                    </div>
-                  );
-                })}
-              </div>
+              <ChatThread
+                messages={messages}
+                className="max-h-[calc(100dvh-21rem)] min-h-56 flex-1 space-y-1 px-4 py-4"
+                empty={loadingThread ? <p className="py-8 text-center text-[13px] text-ink-500">Loading messages…</p> : null}
+                renderMessage={(message, group) => <StaffBubble message={message} group={group} />}
+              />
 
               {context && (context.reservations.length > 0 || context.orders.length > 0) ? (
                 <div className="border-t border-cream-200 bg-cream-50 px-4 py-2.5">
@@ -391,7 +362,7 @@ export function InboxClient({
                   <label htmlFor="staff-reply" className="sr-only">
                     Reply
                   </label>
-                  <textarea
+                  <AutoGrowTextarea
                     id="staff-reply"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
@@ -401,7 +372,6 @@ export function InboxClient({
                         void send();
                       }
                     }}
-                    rows={1}
                     maxLength={4000}
                     placeholder={`Reply as ${currentStaffName}…`}
                     className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border border-cream-300 px-3 py-2 text-[13.5px] focus:border-terracotta-300 focus:ring-3 focus:ring-terracotta-50 focus:outline-none"
@@ -419,6 +389,42 @@ export function InboxClient({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Staff messages keep the dark outgoing bubble from the dashboard palette,
+ * while the guest side uses the cream card look. Grouping matches the customer
+ * thread so both read the same way.
+ */
+function StaffBubble({ message, group }: { message: Message; group: MessageGroup }) {
+  const mine = message.sender_type === 'staff';
+
+  return (
+    <div
+      className={clsx('flex flex-col', mine ? 'items-end' : 'items-start', group.first ? 'mt-2.5' : 'mt-0.5')}
+    >
+      {group.first ? (
+        <span className="mb-0.5 px-1 text-[10.5px] font-medium text-ink-500">{message.sender_name}</span>
+      ) : null}
+      <div
+        className={clsx(
+          'max-w-[80%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap',
+          mine
+            ? 'bg-ink-900 text-cream-50'
+            : 'bg-cream-100 text-ink-900 ring-1 ring-cream-200',
+          mine ? (group.last ? 'rounded-br-md' : 'rounded-r-md') : group.last ? 'rounded-bl-md' : 'rounded-l-md',
+          !group.first && (mine ? 'rounded-tr-md' : 'rounded-tl-md'),
+        )}
+      >
+        {message.body}
+      </div>
+      {group.last ? (
+        <time className="mt-0.5 px-1 text-[10px] text-ink-500/70" dateTime={message.created_at}>
+          {chatTime(message.created_at)}
+        </time>
+      ) : null}
     </div>
   );
 }

@@ -42,6 +42,60 @@ export async function createStaff(restaurantId: string, auditActor: AuditActor, 
   }
 }
 
+/**
+ * Removes an account so its email can be reused, without losing history.
+ *
+ * A hard delete is the only thing that frees `(restaurant_id, email)` — the
+ * unique key that makes an address un-reinvitable — so "disable" cannot stand in
+ * for it. What a delete leaves behind is deliberate:
+ *
+ * - `sessions` cascade, which is what ends access immediately.
+ * - `messages`, `orders`, `reservations` and `conversations` keep their rows with
+ *   the staff column nulled (`on delete set null`). A guest thread still shows
+ *   who said what, because `messages.sender_name` is stored per message rather
+ *   than joined. Service history stays attributable in prose even though it can
+ *   no longer be filtered by person.
+ * - The `audit_log` row recording the deletion keeps its action, entity and
+ *   timestamp; only the actor reference is nulled, exactly like every other
+ *   entry that account ever wrote.
+ *
+ * The two guards mirror `updateStaff`: nobody deletes themselves, and the last
+ * active manager cannot be removed, or the restaurant loses all management.
+ */
+export async function deleteStaff(restaurantId: string, auditActor: AuditActor, staffId: string) {
+  const target = await queryOne<{ id: string; role: string; status: string; email: string }>(
+    'select id, role, status, email from staff_users where restaurant_id = $1 and id = $2',
+    [restaurantId, staffId],
+  );
+  if (!target) throw new HttpError(404, 'Team member not found.', 'not_found');
+
+  if (staffId === auditActor.staffUserId) {
+    throw new HttpError(422, 'You cannot delete your own account.', 'self_delete');
+  }
+
+  if (target.role === 'manager' && target.status === 'active') {
+    const managers = await query<{ count: string }>(
+      `select count(*)::text as count from staff_users
+        where restaurant_id = $1 and role = 'manager' and status = 'active' and id <> $2`,
+      [restaurantId, staffId],
+    );
+    if (Number(managers[0]?.count ?? 0) === 0) {
+      throw new HttpError(422, 'At least one active manager must remain.', 'last_manager');
+    }
+  }
+
+  // Audit first: once the row is gone there is nothing left to describe.
+  await audit(restaurantId, auditActor, 'staff.deleted', 'staff_user', staffId, {
+    email: target.email,
+    role: target.role,
+    status: target.status,
+  });
+
+  await query('delete from staff_users where restaurant_id = $1 and id = $2', [restaurantId, staffId]);
+  await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.deleted', entityId: staffId });
+  return { id: staffId };
+}
+
 export async function updateStaff(
   restaurantId: string,
   auditActor: AuditActor,
