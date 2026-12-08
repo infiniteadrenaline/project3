@@ -129,34 +129,14 @@ export async function getOrderById(restaurantId: string, orderId: string): Promi
   return row ? normalize(row) : null;
 }
 
-export async function getOrderByToken(restaurantId: string, token: string): Promise<OrderRow | null> {
-  const row = await queryOne<OrderQueryRow>(`${ORDER_SELECT} where o.restaurant_id = $1 and o.access_token = $2`, [
-    restaurantId,
-    token,
-  ]);
-  return row ? normalize(row) : null;
-}
-
-/** Orders belonging to a signed-in customer or a guest session token. */
+/** Orders belonging to one customer profile at one restaurant. */
 export async function listOrdersForViewer(viewer: {
   restaurantId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
 }): Promise<OrderRow[]> {
-  const conditions: string[] = [];
-  const params: unknown[] = [viewer.restaurantId];
-  if (viewer.customerId) {
-    params.push(viewer.customerId);
-    conditions.push(`o.customer_id = $${params.length}`);
-  }
-  if (viewer.guestToken) {
-    params.push(viewer.guestToken);
-    conditions.push(`o.guest_session_token = $${params.length}`);
-  }
-  if (!conditions.length) return [];
   const rows = await query<OrderQueryRow>(
-    `${ORDER_SELECT} where o.restaurant_id = $1 and (${conditions.join(' or ')}) order by o.created_at desc limit 50`,
-    params,
+    `${ORDER_SELECT} where o.restaurant_id = $1 and o.customer_id = $2 order by o.created_at desc limit 50`,
+    [viewer.restaurantId, viewer.customerId],
   );
   return rows.map(normalize);
 }
@@ -232,8 +212,7 @@ export async function priceOrderItems(
 
 export async function createOrder(params: {
   restaurantId: string;
-  customerId?: string | null;
-  guestToken?: string | null;
+  customerId: string;
   input: z.infer<typeof orderSchema>;
   accessToken: string;
   tableId?: string | null;
@@ -255,14 +234,13 @@ export async function createOrder(params: {
     const orderNumber = numberResult.rows[0]?.next ?? 1001;
 
     const inserted = await client.query<{ id: string }>(
-      `insert into orders (restaurant_id, customer_id, guest_session_token, reservation_id, order_number,
+      `insert into orders (restaurant_id, customer_id, reservation_id, order_number,
                            channel, guest_name, guest_email, guest_phone, table_id, arrival_time, notes,
                            subtotal_cents, access_token)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
       [
         restaurantId,
-        params.customerId ?? null,
-        params.guestToken ?? null,
+        params.customerId,
         params.reservationId ?? null,
         orderNumber,
         input.channel,
@@ -313,13 +291,25 @@ export async function createOrder(params: {
 
 type Transition = { from: OrderStatus[]; to: OrderStatus; roles: StaffRole[] };
 
+/**
+ * Who may move an order between states.
+ *
+ * The shared workspace login covers both sides of service — it takes the order
+ * at the table and cooks it on the pass — so it holds every transition. That is
+ * not a privilege escalation: `accept` and `reject` commit nothing but the
+ * order's status, and the administrative rights the workspace deliberately
+ * lacks (menus, staff, settings) live in different modules.
+ *
+ * A dedicated kitchen account stays narrower: it can move work forward on the
+ * pass but cannot accept, reject or close an order, which is the floor's call.
+ */
 const TRANSITIONS: Record<string, Transition> = {
-  accept: { from: ['submitted'], to: 'accepted', roles: ['waiter', 'manager'] },
-  reject: { from: ['submitted', 'accepted'], to: 'rejected', roles: ['waiter', 'manager'] },
-  start_preparing: { from: ['accepted'], to: 'preparing', roles: ['kitchen', 'waiter', 'manager'] },
-  mark_ready: { from: ['preparing'], to: 'ready', roles: ['kitchen', 'waiter', 'manager'] },
-  complete: { from: ['ready', 'preparing'], to: 'completed', roles: ['waiter', 'manager'] },
-  cancel: { from: ['submitted', 'accepted'], to: 'cancelled', roles: ['waiter', 'manager'] },
+  accept: { from: ['submitted'], to: 'accepted', roles: ['waiter', 'manager', 'workspace'] },
+  reject: { from: ['submitted', 'accepted'], to: 'rejected', roles: ['waiter', 'manager', 'workspace'] },
+  start_preparing: { from: ['accepted'], to: 'preparing', roles: ['kitchen', 'waiter', 'manager', 'workspace'] },
+  mark_ready: { from: ['preparing'], to: 'ready', roles: ['kitchen', 'waiter', 'manager', 'workspace'] },
+  complete: { from: ['ready', 'preparing'], to: 'completed', roles: ['waiter', 'manager', 'workspace'] },
+  cancel: { from: ['submitted', 'accepted'], to: 'cancelled', roles: ['waiter', 'manager', 'workspace'] },
 };
 
 export const ORDER_ACTIONS = Object.keys(TRANSITIONS) as (keyof typeof TRANSITIONS)[];

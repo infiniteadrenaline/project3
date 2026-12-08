@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** Reservation list with optional status/date filters. */
 export const GET = route(async (req) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['reservations']);
   const params = new URL(req.url).searchParams;
   const statusParam = params.get('status');
   const statuses = statusParam
@@ -35,7 +35,7 @@ const createSchema = z.object({
 
 /** Phone-in bookings taken by staff at the desk. */
 export const POST = route(async (req) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['reservations']);
   const body = createSchema.parse(await readJson(req));
   const { createReservation } = await import('@/lib/reservations');
   const reservation = await createReservation({

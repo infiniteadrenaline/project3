@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
-import { api, errorMessage, guestApi } from '@/lib/client';
+import { api, errorMessage, siteApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { weekdayOfDate } from '@/lib/timezone';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -20,7 +20,6 @@ type Reservation = {
   status: string;
   notes: string | null;
   staff_note: string | null;
-  access_token?: string;
 };
 
 function timeSlots(open: string | null, close: string | null, slotMinutes = 30) {
@@ -46,9 +45,12 @@ export function ReserveClient({
   hours,
   initialDate,
   today,
+  customer,
 }: {
   restaurantSlug: string;
   restaurantName: string;
+  /** The signed-in account; the booking is filed under it. */
+  customer: { name: string; email: string; phone: string | null };
   maxPartySize: number;
   maxAdvanceDays: number;
   hours: { weekday: number; opens_at: string | null; closes_at: string | null; is_closed: boolean; note: string | null }[];
@@ -61,9 +63,6 @@ export function ReserveClient({
   const [date, setDate] = useState(initialDate ?? today);
   const [partySize, setPartySize] = useState(2);
   const [time, setTime] = useState('');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -79,12 +78,11 @@ export function ReserveClient({
   });
 
   const loadExisting = () => {
-    api<{ reservations: Reservation[] }>(guestApi(restaurantSlug, '/api/reservations'))
+    api<{ reservations: Reservation[] }>(siteApi(restaurantSlug, '/api/reservations'))
       .then((data) => {
         const upcoming = data.reservations.filter((r) => ['pending', 'confirmed'].includes(r.status));
         setExisting(upcoming);
         if (upcoming[0]) {
-          setName((current) => current || upcoming[0].guest_name);
         }
       })
       .catch(() => undefined);
@@ -127,8 +125,6 @@ export function ReserveClient({
 
   const submit = async () => {
     setFailure(null);
-    if (!name.trim()) return setFailure('We need a name for the booking.');
-    if (!email.trim()) return setFailure('Add an email so we can confirm.');
     if (!time) return setFailure('Pick a time that works for you.');
     if (partySize > maxPartySize) {
       return setFailure(`Online bookings go up to ${maxPartySize} guests. Message us for a larger group.`);
@@ -136,9 +132,9 @@ export function ReserveClient({
 
     setSubmitting(true);
     try {
-      const result = await api<{ reservation: Reservation }>(guestApi(restaurantSlug, '/api/reservations'), {
+      const result = await api<{ reservation: Reservation }>(siteApi(restaurantSlug, '/api/reservations'), {
         method: 'POST',
-        body: { guestName: name.trim(), guestEmail: email.trim(), guestPhone: phone.trim() || undefined, partySize, date, time, notes: notes.trim() || undefined },
+        body: { partySize, date, time, notes: notes.trim() || undefined },
       });
       setCreated(result.reservation);
       setStep('done');
@@ -154,7 +150,7 @@ export function ReserveClient({
   const cancel = async (id: string) => {
     setCancelling(id);
     try {
-      await api(guestApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
+      await api(siteApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
       toast.push('Reservation cancelled', 'info');
       loadExisting();
     } catch (error) {
@@ -338,30 +334,12 @@ export function ReserveClient({
         </div>
 
         <div className="mt-6 space-y-4">
-          <Field label="Name" required>
-            <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" placeholder="Jamie Rivera" />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Email" required>
-              <Input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                inputMode="email"
-                placeholder="you@example.com"
-              />
-            </Field>
-            <Field label="Phone" hint="Helps if we need to reach you on the night.">
-              <Input
-                type="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                autoComplete="tel"
-                inputMode="tel"
-                placeholder="(503) 555-0123"
-              />
-            </Field>
+          <div className="rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] ring-1 ring-[var(--site-border)]">
+            <p className="font-medium text-ink-900">Booking for {customer.name}</p>
+            <p className="mt-0.5 text-ink-500">
+              {customer.email}
+              {customer.phone ? ` · ${customer.phone}` : ''}
+            </p>
           </div>
           <Field label="Anything we should know?">
             <Textarea

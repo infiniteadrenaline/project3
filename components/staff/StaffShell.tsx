@@ -7,7 +7,7 @@ import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 
-export type StaffIdentity = { name: string; role: 'waiter' | 'kitchen' | 'manager'; email: string };
+export type StaffIdentity = { name: string; role: 'waiter' | 'kitchen' | 'manager' | 'workspace'; email: string };
 
 type Counts = {
   unread_messages: number;
@@ -21,6 +21,7 @@ const ROLE_LABEL: Record<string, string> = {
   waiter: 'Waiter',
   kitchen: 'Kitchen',
   manager: 'Manager',
+  workspace: 'Workspace',
 };
 
 export function StaffShell({
@@ -40,6 +41,8 @@ export function StaffShell({
   const [counts, setCounts] = useState<Counts | null>(null);
   const [navOpen, setNavOpen] = useState(false);
 
+  // The shared workspace login covers the whole floor and the pass, so it sees
+  // every operational board. Only `admin` (menus, team, settings) is withheld.
   const canSeeMessages = staff.role !== 'kitchen';
   const canSeeReservations = staff.role !== 'kitchen';
   const isManager = staff.role === 'manager';

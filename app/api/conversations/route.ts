@@ -1,44 +1,42 @@
-import { ensureCustomerIdentity, getCustomerSession, getGuestToken } from '@/lib/auth';
+import { requireCustomer } from '@/lib/auth';
 import { ok, readJson, route } from '@/lib/api';
 import { restaurantFromRequest } from '@/lib/restaurant';
+import { customerProfileFor } from '@/lib/customer-accounts';
 import { listConversationsForViewer, startConversation } from '@/lib/messaging';
 import { startConversationSchema } from '@/lib/validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Threads this browser started, so customers can pick up where they left off. */
+/** The signed-in customer's threads at this restaurant. */
 export const GET = route(async (req) => {
   const restaurant = await restaurantFromRequest(req);
-  const customer = await getCustomerSession();
-  const guestToken = customer ? undefined : ((await getGuestToken()) ?? undefined);
-
-  if (!customer && !guestToken) return ok({ conversations: [], identified: false });
+  const customer = await requireCustomer();
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
 
   const conversations = await listConversationsForViewer({
     restaurantId: restaurant.id,
-    customerId: customer?.customerId,
-    guestToken,
+    customerId: profile.id,
   });
   return ok({
     conversations,
-    identified: Boolean(customer),
-    customer: customer ? { name: customer.name, email: customer.email } : null,
+    customer: { name: customer.name, email: customer.email },
   });
 });
 
-/** Starts a conversation. Creates a guest session on the fly if none exists. */
 export const POST = route(async (req) => {
   const restaurant = await restaurantFromRequest(req);
   const body = startConversationSchema.parse(await readJson(req));
-  const identity = await ensureCustomerIdentity(restaurant.id);
+  const customer = await requireCustomer();
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
 
   const created = await startConversation({
     restaurantId: restaurant.id,
-    customerId: identity.customerId,
-    guestToken: identity.guestToken,
-    guestName: body.guestName,
-    guestEmail: body.guestEmail ?? identity.email ?? undefined,
+    customerId: profile.id,
+    // The account is the source of truth for contact details, so a thread can
+    // never present the floor with a name that is not the signed-in person's.
+    guestName: customer.name || body.guestName || customer.email,
+    guestEmail: customer.email,
     subject: body.subject,
     firstMessage: body.body,
   });

@@ -7,11 +7,15 @@ import { env } from './env';
 
 export const STAFF_COOKIE = 'lumina_staff';
 export const CUSTOMER_COOKIE = 'lumina_customer';
-export const GUEST_COOKIE = 'lumina_guest';
 
 const SESSION_DAYS = 30;
 
-export type StaffRole = 'manager' | 'waiter' | 'kitchen';
+/**
+ * `workspace` is the shared operational login for one restaurant — the floor
+ * tablet and the kitchen screen use it, so the device is not signed in as any
+ * one employee. The other three are individual accounts.
+ */
+export type StaffRole = 'manager' | 'waiter' | 'kitchen' | 'workspace';
 
 export type StaffSession = {
   sessionId: string;
@@ -22,12 +26,18 @@ export type StaffSession = {
   role: StaffRole;
 };
 
+/**
+ * A signed-in customer. The identity is platform-wide: `accountId` is the person
+ * and survives visiting another restaurant. `customerId` is their profile at one
+ * restaurant and is resolved per request from that restaurant's id — it is null
+ * until they have transacted there.
+ */
 export type CustomerSession = {
   sessionId: string;
-  customerId: string;
-  restaurantId: string;
+  accountId: string;
   email: string;
   name: string;
+  phone: string | null;
 };
 
 export function hashToken(token: string): string {
@@ -68,26 +78,25 @@ async function writeSessionCookie(store: CookieJar, name: string, token: string)
 
 async function createSession(
   params: {
-    subjectType: 'staff' | 'customer' | 'guest';
-    restaurantId: string;
+    subjectType: 'staff' | 'customer';
+    /** Staff sessions are restaurant-scoped; customer sessions are not. */
+    restaurantId?: string | null;
     staffUserId?: string;
-    customerId?: string;
-    guestToken?: string;
+    customerAccountId?: string;
     userAgent?: string;
   },
   /** Runs the insert on the caller's transaction, so it commits with their locks. */
   client?: PoolClient,
 ): Promise<string> {
   const token = newToken();
-  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_id, restaurant_id, guest_token, user_agent, expires_at)
-     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`;
+  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_account_id, restaurant_id, user_agent, expires_at)
+     values ($1, $2, $3, $4, $5, $6, now() + ($7 || ' days')::interval)`;
   const values = [
     hashToken(token),
     params.subjectType,
     params.staffUserId ?? null,
-    params.customerId ?? null,
-    params.restaurantId,
-    params.guestToken ?? null,
+    params.customerAccountId ?? null,
+    params.restaurantId ?? null,
     params.userAgent?.slice(0, 300) ?? null,
     String(SESSION_DAYS),
   ];
@@ -168,32 +177,24 @@ export async function createStaffSessionIfCurrent(params: {
   });
 }
 
+/**
+ * Opens a customer session for an account that has just signed in.
+ *
+ * The session carries the account, not a restaurant: one login follows the
+ * person to any restaurant on the platform. Restaurant-scoped profile rows are
+ * resolved per request (see `lib/customer-accounts.ts`).
+ */
 export async function startCustomerSession(params: {
-  restaurantId: string;
-  customerId: string;
+  customerAccountId: string;
   userAgent?: string;
 }): Promise<void> {
   const store = await cookies();
   const token = await createSession({
     subjectType: 'customer',
-    restaurantId: params.restaurantId,
-    customerId: params.customerId,
+    customerAccountId: params.customerAccountId,
     userAgent: params.userAgent,
   });
   await writeSessionCookie(store as unknown as CookieJar, CUSTOMER_COOKIE, token);
-}
-
-/** Guest sessions let anonymous visitors message, reserve and track orders. */
-export async function startGuestSession(restaurantId: string): Promise<string> {
-  const store = await cookies();
-  const guestToken = newToken();
-  const token = await createSession({
-    subjectType: 'guest',
-    restaurantId,
-    guestToken,
-  });
-  await writeSessionCookie(store as unknown as CookieJar, GUEST_COOKIE, token);
-  return guestToken;
 }
 
 export async function endSession(cookieName: string): Promise<void> {
@@ -283,11 +284,10 @@ async function readSession(cookieName: string) {
     id: string;
     subject_type: string;
     staff_user_id: string | null;
-    customer_id: string | null;
-    restaurant_id: string;
-    guest_token: string | null;
+    customer_account_id: string | null;
+    restaurant_id: string | null;
   }>(
-    `select id, subject_type, staff_user_id, customer_id, restaurant_id, guest_token
+    `select id, subject_type, staff_user_id, customer_account_id, restaurant_id
        from sessions
       where token_hash = $1 and expires_at > now()`,
     [hashToken(token)],
@@ -333,121 +333,36 @@ export async function getStaffSession(): Promise<StaffSession | null> {
   };
 }
 
+/**
+ * Resolves the signed-in customer account.
+ *
+ * Disabled accounts are refused here rather than only at sign-in, so disabling
+ * someone takes effect on their next request instead of in thirty days.
+ */
 export async function getCustomerSession(): Promise<CustomerSession | null> {
   const session = await readSession(CUSTOMER_COOKIE);
-  if (!session?.customer_id) return null;
-  const customer = await queryOne<{ id: string; restaurant_id: string; email: string; name: string }>(
-    `select id, restaurant_id, email, name from customers where id = $1`,
-    [session.customer_id],
+  if (!session?.customer_account_id) return null;
+  const account = await queryOne<{
+    id: string;
+    email: string;
+    name: string;
+    phone: string | null;
+    status: string;
+  }>(
+    `select a.id, a.email, a.name, a.phone, a.status
+       from sessions s
+       join customer_accounts a on a.id = s.customer_account_id
+      where s.id = $1`,
+    [session.id],
   );
-  if (!customer) return null;
+  if (!account || account.status !== 'active') return null;
   return {
     sessionId: session.id,
-    customerId: customer.id,
-    restaurantId: customer.restaurant_id,
-    email: customer.email,
-    name: customer.name,
+    accountId: account.id,
+    email: account.email,
+    name: account.name,
+    phone: account.phone,
   };
-}
-
-export async function getGuestToken(): Promise<string | null> {
-  const session = await readSession(GUEST_COOKIE);
-  return session?.guest_token ?? null;
-}
-
-/**
- * Resolves the acting customer identity for a write operation, minting a guest
- * session when the visitor has none so their submission stays claimable later.
- */
-export async function ensureCustomerIdentity(
-  /** Tenant the submission belongs to; a fresh guest session is scoped to it. */
-  restaurantId?: string,
-): Promise<{
-  customerId: string | null;
-  guestToken: string | null;
-  name: string | null;
-  email: string | null;
-}> {
-  const customer = await getCustomerSession();
-  if (customer) {
-    return { customerId: customer.customerId, guestToken: null, name: customer.name, email: customer.email };
-  }
-  const existing = await getGuestToken();
-  if (existing) return { customerId: null, guestToken: existing, name: null, email: null };
-
-  const session = await readSession(GUEST_COOKIE);
-  const resolved = restaurantId ?? session?.restaurant_id ?? (await currentRestaurantId());
-  return { customerId: null, guestToken: await startGuestSession(resolved), name: null, email: null };
-}
-
-async function currentRestaurantId(): Promise<string> {
-  const { getCurrentRestaurant } = await import('./restaurant');
-  const restaurant = await getCurrentRestaurant();
-  return restaurant.id;
-}
-
-/**
- * Hands a browser guest's history to the account that just signed in or up.
- * Everything they did anonymously (threads, bookings, orders) follows them, so
- * signing up does not lose the conversation they were having at the table.
- * Runs in one transaction: either the whole history moves or none of it does.
- */
-export async function claimGuestHistory(params: {
-  restaurantId: string;
-  guestToken: string;
-  customerId: string;
-}): Promise<{ conversations: number; reservations: number; orders: number }> {
-  const { withTransaction } = await import('./db');
-  return withTransaction(async (client) => {
-    const conversations = await client.query(
-      `update conversations
-          set customer_id = $3, guest_session_token = null
-        where restaurant_id = $1 and guest_session_token = $2
-          and (customer_id is null or customer_id = $3)`,
-      [params.restaurantId, params.guestToken, params.customerId],
-    );
-    const reservations = await client.query(
-      `update reservations
-          set customer_id = $3, guest_session_token = null
-        where restaurant_id = $1 and guest_session_token = $2
-          and (customer_id is null or customer_id = $3)`,
-      [params.restaurantId, params.guestToken, params.customerId],
-    );
-    const orders = await client.query(
-      `update orders
-          set customer_id = $3, guest_session_token = null
-        where restaurant_id = $1 and guest_session_token = $2
-          and (customer_id is null or customer_id = $3)`,
-      [params.restaurantId, params.guestToken, params.customerId],
-    );
-    return {
-      conversations: conversations.rowCount ?? 0,
-      reservations: reservations.rowCount ?? 0,
-      orders: orders.rowCount ?? 0,
-    };
-  });
-}
-
-export type Viewer = {
-  kind: 'staff' | 'customer' | 'guest' | 'anonymous';
-  restaurantId?: string;
-  staff?: StaffSession;
-  customer?: CustomerSession;
-  guestToken?: string;
-};
-
-/** Resolves whoever is making the request, in priority order. */
-export async function getViewer(): Promise<Viewer> {
-  const staff = await getStaffSession();
-  if (staff) return { kind: 'staff', restaurantId: staff.restaurantId, staff };
-  const customer = await getCustomerSession();
-  if (customer) return { kind: 'customer', restaurantId: customer.restaurantId, customer };
-  const guestToken = await getGuestToken();
-  if (guestToken) {
-    const session = await readSession(GUEST_COOKIE);
-    return { kind: 'guest', restaurantId: session?.restaurant_id, guestToken };
-  }
-  return { kind: 'anonymous' };
 }
 
 export class HttpError extends Error {
@@ -460,11 +375,34 @@ export class HttpError extends Error {
   }
 }
 
-/** Requires an active staff session with one of the given roles. */
-export async function requireStaff(roles?: StaffRole[]): Promise<StaffSession> {
+/**
+ * What a role may do, as opposed to who they are.
+ *
+ * Routes ask for a capability rather than listing roles, so adding a role does
+ * not mean auditing every route that might have forgotten to include it. The
+ * shared `workspace` login gets the floor and kitchen capabilities and nothing
+ * administrative, which is what keeps a tablet on the pass from being able to
+ * edit the menu or add staff.
+ */
+export type StaffCapability = 'messages' | 'reservations' | 'orders' | 'kitchen' | 'admin';
+
+const ROLE_CAPABILITIES: Record<StaffRole, readonly StaffCapability[]> = {
+  manager: ['messages', 'reservations', 'orders', 'kitchen', 'admin'],
+  workspace: ['messages', 'reservations', 'orders', 'kitchen'],
+  waiter: ['messages', 'reservations', 'orders', 'kitchen'],
+  kitchen: ['orders', 'kitchen'],
+};
+
+export function staffCan(role: StaffRole, capability: StaffCapability): boolean {
+  return ROLE_CAPABILITIES[role]?.includes(capability) ?? false;
+}
+
+/** Requires an active staff session holding every listed capability. */
+export async function requireStaff(capabilities?: StaffCapability[]): Promise<StaffSession> {
   const staff = await getStaffSession();
   if (!staff) throw new HttpError(401, 'Sign in to the staff dashboard to continue.', 'unauthenticated');
-  if (roles && !roles.includes(staff.role)) {
+  const missing = capabilities?.filter((capability) => !staffCan(staff.role, capability)) ?? [];
+  if (missing.length) {
     throw new HttpError(403, 'Your role does not have access to this action.', 'forbidden');
   }
   return staff;

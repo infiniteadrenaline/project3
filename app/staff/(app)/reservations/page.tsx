@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Reservations' };
 
 export default async function StaffReservationsPage() {
-  await requireStaffPage(['waiter', 'manager']);
+  await requireStaffPage(['reservations']);
 
   return (
     <ToastProvider>

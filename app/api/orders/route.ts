@@ -1,38 +1,27 @@
-import { ensureCustomerIdentity, getCustomerSession, getGuestToken, HttpError } from '@/lib/auth';
+import { requireCustomer } from '@/lib/auth';
 import { ok, readJson, route, rateLimit, clientIp } from '@/lib/api';
 import { restaurantFromRequest } from '@/lib/restaurant';
-import { createOrder, listOrdersForViewer, getOrderByToken } from '@/lib/orders';
+import { customerProfileFor } from '@/lib/customer-accounts';
+import { createOrder, listOrdersForViewer } from '@/lib/orders';
 import { orderSchema } from '@/lib/validation';
-import { newToken } from '@/lib/auth';
+import { HttpError, newToken } from '@/lib/auth';
 import { queryOne } from '@/lib/db';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Order history for this browser, plus a single order when ?token= is given. */
+/** The signed-in customer's orders at this restaurant. */
 export const GET = route(async (req) => {
   const restaurant = await restaurantFromRequest(req);
-  const token = new URL(req.url).searchParams.get('token');
-  if (token) {
-    const order = await getOrderByToken(restaurant.id, token);
-    if (!order) throw new HttpError(404, 'Order not found.', 'not_found');
-    return ok({ order });
-  }
+  const customer = await requireCustomer();
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
 
-  const customer = await getCustomerSession();
-  const guestToken = customer ? undefined : ((await getGuestToken()) ?? undefined);
-  if (!customer && !guestToken) return ok({ orders: [] });
-
-  const orders = await listOrdersForViewer({
-    restaurantId: restaurant.id,
-    customerId: customer?.customerId,
-    guestToken: guestToken,
-  });
+  const orders = await listOrdersForViewer({ restaurantId: restaurant.id, customerId: profile.id });
   return ok({ orders });
 });
 
 export const POST = route(async (req) => {
-  // Guests on the restaurant's own wifi share one address, so the per-device
+  // Diners on the restaurant's own wifi share one address, so the per-account
   // bucket does the real work and the IP bucket is only a flood backstop.
   rateLimit(`order:ip:${clientIp(req)}`, 120, 10 * 60_000);
   const restaurant = await restaurantFromRequest(req);
@@ -40,6 +29,7 @@ export const POST = route(async (req) => {
     throw new HttpError(503, 'Online ordering is paused right now. Please message us to order.', 'ordering_paused');
   }
 
+  const customer = await requireCustomer();
   const body = orderSchema.parse(await readJson(req));
 
   if (body.channel === 'dine_in' && !body.tableToken && !body.tableLabel) {
@@ -68,18 +58,17 @@ export const POST = route(async (req) => {
     tableLabel = table.label;
   }
 
-  const identity = await ensureCustomerIdentity(restaurant.id);
-  rateLimit(`order:guest:${identity.customerId ?? identity.guestToken}`, 12, 10 * 60_000);
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
+  rateLimit(`order:customer:${profile.id}`, 12, 10 * 60_000);
 
   const order = await createOrder({
     restaurantId: restaurant.id,
-    customerId: identity.customerId,
-    guestToken: identity.guestToken,
+    customerId: profile.id,
     accessToken: newToken(),
     tableId,
     reservationId: body.reservationId ?? null,
     timeZone: restaurant.timezone,
-    input: { ...body, tableLabel: tableLabel ?? undefined },
+    input: { ...body, guestName: customer.name, guestEmail: customer.email, guestPhone: customer.phone ?? undefined, tableLabel: tableLabel ?? undefined },
   });
 
   return ok({ order }, { status: 201 });

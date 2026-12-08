@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getSiteContext } from '@/lib/site';
+import { requireCustomerPage } from '@/lib/customer-guard';
 import { ToastProvider } from '@/components/ui/Toast';
 import { ReserveClient } from './ReserveClient';
 
@@ -18,6 +19,9 @@ export default async function ReservePage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const [{ slug }, search] = await Promise.all([params, searchParams]);
+  const customer = await requireCustomerPage(
+    `/r/${slug}/reserve${search.date ? `?date=${search.date}` : ''}`,
+  );
   const { restaurant, hours, todayISO } = await getSiteContext(slug);
 
   return (
@@ -30,6 +34,7 @@ export default async function ReservePage({
         hours={hours}
         initialDate={search.date}
         today={todayISO}
+        customer={customer}
       />
     </ToastProvider>
   );

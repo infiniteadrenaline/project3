@@ -1,6 +1,7 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { queryOne } from '@/lib/db';
 import { getSiteContext } from '@/lib/site';
+import { getCustomerSession } from '@/lib/auth';
 import { OrderPageClient } from '../../order/OrderPageClient';
 import { CartProvider } from '@/components/customer/CartProvider';
 import { RememberTable } from '@/components/customer/RememberTable';
@@ -19,6 +20,13 @@ export default async function TableEntryPage({
 }) {
   const { slug, token } = await params;
   const { restaurant } = await getSiteContext(slug);
+
+  // A printed code cannot know who is scanning it, so this is the one customer
+  // page that must resolve the table before it knows the person. Scanning goes
+  // to sign-in with the table link preserved, which lands them straight back
+  // here with the table still set.
+  const customer = await getCustomerSession();
+  if (!customer) redirect(`/login/customer?next=${encodeURIComponent(`/r/${slug}/t/${token}`)}`);
 
   const table = await queryOne<{ id: string; label: string; zone: string | null }>(
     'select id, label, zone from tables where restaurant_id = $1 and qr_token = $2 and is_active',
@@ -52,6 +60,7 @@ export default async function TableEntryPage({
           timezone={restaurant.timezone}
           openingTime={null}
           closingTime={null}
+          customer={customer}
         />
       </CartProvider>
     </ToastProvider>

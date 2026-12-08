@@ -74,31 +74,13 @@ export async function getReservationById(restaurantId: string, id: string): Prom
   return queryOne<ReservationRow>(`${RESERVATION_SELECT} where r.restaurant_id = $1 and r.id = $2`, [restaurantId, id]);
 }
 
-export async function getReservationByToken(restaurantId: string, token: string): Promise<ReservationRow | null> {
-  return queryOne<ReservationRow>(`${RESERVATION_SELECT} where r.restaurant_id = $1 and r.access_token = $2`, [
-    restaurantId,
-    token,
-  ]);
-}
-
 export async function listReservationsForViewer(viewer: {
   restaurantId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
 }): Promise<ReservationRow[]> {
-  const conditions: string[] = [];
-  const params: unknown[] = [viewer.restaurantId];
-  if (viewer.customerId) {
-    params.push(viewer.customerId);
-    conditions.push(`r.customer_id = $${params.length}`);
-  }
-  if (viewer.guestToken) {
-    params.push(viewer.guestToken);
-    conditions.push(`r.guest_session_token = $${params.length}`);
-  }
-  if (!conditions.length) return [];
+  const params: unknown[] = [viewer.restaurantId, viewer.customerId];
   return query<ReservationRow>(
-    `${RESERVATION_SELECT} where r.restaurant_id = $1 and (${conditions.join(' or ')})
+    `${RESERVATION_SELECT} where r.restaurant_id = $1 and r.customer_id = $2
      order by r.reservation_date desc, r.reservation_time desc limit 50`,
     params,
   );
@@ -147,22 +129,21 @@ export function validateReservationTiming(
  */
 export async function createReservation(params: {
   restaurantId: string;
+  /** Null only for a booking a staff member took by phone for a non-customer. */
   customerId?: string | null;
-  guestToken?: string | null;
   input: z.infer<typeof reservationSchema>;
 }): Promise<ReservationRow> {
   const token = newToken();
   const status = 'pending';
   const row = await withTransaction(async (client) => {
     const inserted = await client.query<{ id: string }>(
-      `insert into reservations (restaurant_id, customer_id, guest_session_token, guest_name, guest_email,
+      `insert into reservations (restaurant_id, customer_id, guest_name, guest_email,
                                  guest_phone, party_size, reservation_date, reservation_time, notes, status,
                                  access_token, decided_at, staff_note)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
       [
         params.restaurantId,
         params.customerId ?? null,
-        params.guestToken ?? null,
         params.input.guestName,
         params.input.guestEmail,
         params.input.guestPhone ?? null,
@@ -280,17 +261,15 @@ export async function transitionReservation(params: {
 }
 
 /** Customer-initiated cancellation, authorised by session or by possession of the token. */
-export async function cancelReservationAsGuest(params: {
+export async function cancelReservationAsCustomer(params: {
   restaurantId: string;
   reservationId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
 }): Promise<ReservationRow> {
   const owned = await queryOne<{ id: string; status: ReservationStatus }>(
     `select id, status from reservations
-      where restaurant_id = $1 and id = $2
-        and (($3::uuid is not null and customer_id = $3::uuid) or ($4::text is not null and guest_session_token = $4))`,
-    [params.restaurantId, params.reservationId, params.customerId ?? null, params.guestToken ?? null],
+      where restaurant_id = $1 and id = $2 and customer_id = $3`,
+    [params.restaurantId, params.reservationId, params.customerId],
   );
   if (!owned) throw new HttpError(404, 'Reservation not found.', 'not_found');
   if (!['pending', 'confirmed'].includes(owned.status)) {

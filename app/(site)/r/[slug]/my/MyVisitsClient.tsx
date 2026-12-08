@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage, guestApi } from '@/lib/client';
+import { api, errorMessage, siteApi } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { StatusBadge, channelLabel } from '@/components/ui/StatusBadge';
 import { clsx } from '@/lib/clsx';
@@ -47,11 +47,9 @@ const ORDER_STEPS = ['submitted', 'accepted', 'preparing', 'ready', 'completed']
 
 export function MyVisitsClient({
   restaurantSlug,
-  initialOrderToken,
   timezone,
 }: {
   restaurantSlug: string;
-  initialOrderToken?: string;
   /** The restaurant's IANA zone: every instant below is shown on its clock. */
   timezone: string;
 }) {
@@ -71,19 +69,12 @@ export function MyVisitsClient({
 
   const load = useCallback(async () => {
     const [orderData, reservationData] = await Promise.all([
-      api<{ orders: Order[] }>(guestApi(restaurantSlug, '/api/orders')),
-      api<{ reservations: Reservation[] }>(guestApi(restaurantSlug, '/api/reservations')),
+      api<{ orders: Order[] }>(siteApi(restaurantSlug, '/api/orders')),
+      api<{ reservations: Reservation[] }>(siteApi(restaurantSlug, '/api/reservations')),
     ]);
-    let all = orderData.orders;
-    if (initialOrderToken && !all.some((order) => order.id === initialOrderToken)) {
-      const single = await api<{ order: Order }>(
-        guestApi(restaurantSlug, '/api/orders', { token: initialOrderToken }),
-      ).catch(() => null);
-      if (single) all = [single.order, ...all];
-    }
-    setOrders(all);
+    setOrders(orderData.orders);
     setReservations(reservationData.reservations);
-  }, [initialOrderToken]);
+  }, [restaurantSlug]);
 
   useEffect(() => {
     load()
@@ -101,7 +92,7 @@ export function MyVisitsClient({
   const cancelReservation = async (id: string) => {
     setBusy(id);
     try {
-      await api(guestApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
+      await api(siteApi(restaurantSlug, '/api/reservations', { id }), { method: 'PATCH', body: { action: 'cancel' } });
       toast.push('Reservation cancelled', 'info');
       await load();
     } catch (error) {

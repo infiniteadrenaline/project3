@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { clsx } from '@/lib/clsx';
+import { api } from '@/lib/client';
 
 const LINKS = [
   { path: '/menu', label: 'Menu' },
@@ -21,6 +22,7 @@ export function SiteHeader({
   logoUrl,
   isOpen,
   statusLabel,
+  customer,
 }: {
   slug: string;
   name: string;
@@ -28,10 +30,21 @@ export function SiteHeader({
   logoUrl?: string | null;
   isOpen: boolean;
   statusLabel: string;
+  /** Null for a visitor browsing the menu without an account. */
+  customer?: { name: string } | null;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const signOut = async () => {
+    setSigningOut(true);
+    await api('/api/auth/customer/logout', { method: 'POST' }).catch(() => undefined);
+    // Full reload rather than a client transition: every gated page needs the
+    // server to see the cleared cookie, not a cached client render.
+    window.location.assign(base);
+  };
 
   return (
     <header className="site-surface sticky top-0 z-40 border-b backdrop-blur-md">
@@ -97,6 +110,25 @@ export function SiteHeader({
             Message us
           </Link>
 
+          {customer ? (
+            <button
+              type="button"
+              onClick={signOut}
+              disabled={signingOut}
+              title={`Sign out ${customer.name}`}
+              className="site-hover hidden rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium disabled:opacity-50 sm:inline-flex"
+            >
+              {signingOut ? 'Signing out…' : customer.name.split(' ')[0]}
+            </button>
+          ) : (
+            <Link
+              href={`/login/customer?next=${encodeURIComponent(pathname)}`}
+              className="site-hover inline-flex h-9 items-center rounded-full px-3 text-[13px] font-medium"
+            >
+              Sign in
+            </Link>
+          )}
+
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
@@ -124,6 +156,24 @@ export function SiteHeader({
                 {link.label}
               </Link>
             ))}
+            {customer ? (
+              <button
+                type="button"
+                onClick={signOut}
+                disabled={signingOut}
+                className="site-hover rounded-lg px-3 py-2.5 text-left text-sm font-medium disabled:opacity-50"
+              >
+                {signingOut ? 'Signing out…' : `Sign out (${customer.name})`}
+              </button>
+            ) : (
+              <Link
+                href={`/login/customer?next=${encodeURIComponent(pathname)}`}
+                onClick={() => setMenuOpen(false)}
+                className="site-hover rounded-lg px-3 py-2.5 text-sm font-medium"
+              >
+                Sign in
+              </Link>
+            )}
           </nav>
         </div>
       ) : null}

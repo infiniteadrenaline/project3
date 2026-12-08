@@ -92,6 +92,24 @@ function cookieHeader(call: { __jar: Map<string, string> }): string {
   return [...call.__jar].map(([key, value]) => `${key}=${value}`).join('; ');
 }
 
+/**
+ * A signed-in customer, because every customer write now belongs to an account.
+ *
+ * Each call registers a fresh address so one test's threads and bookings never
+ * appear in another's list, and the platform account is what makes the rows
+ * durable across requests instead of a browser-scoped guest token.
+ */
+let customerSeq = 0;
+async function customerSession(prefix = 'customer') {
+  const call = session();
+  const email = `${prefix}-${stamp}-${customerSeq++}@example.com`;
+  const result = await call('/api/auth/customer/signup', {
+    body: { name: 'Test Customer', email, password: 'CustomerPass123' },
+  });
+  assert.equal(result.status, 201, `customer signup failed: ${JSON.stringify(result.data)}`);
+  return Object.assign(call, { __email: email });
+}
+
 async function staffSession(credentials: { email: string; password: string }) {
   const call = session();
   const result = await call('/api/auth/staff/login', { body: credentials });
@@ -165,13 +183,9 @@ test('menu items expose the fields the customer UI needs', async () => {
 });
 
 test('customer and staff can hold a two-way conversation', async () => {
-  const customer = session();
+  const customer = await customerSession('guest');
   const created = await customer('/api/conversations', {
-    body: {
-      guestName: 'Test Guest',
-      guestEmail: `guest-${stamp}@example.com`,
-      body: 'Do you have a table for two in 30 minutes?',
-    },
+    body: { body: 'Do you have a table for two in 30 minutes?' },
   });
   assert.equal(created.status, 201);
   const conversationId = created.data.conversationId;
@@ -216,30 +230,27 @@ test('customer and staff can hold a two-way conversation', async () => {
   );
 });
 
-test('a different guest cannot read someone else\'s conversation', async () => {
-  const owner = session();
-  const created = await owner('/api/conversations', {
-    body: { guestName: 'Owner', guestEmail: `owner-${stamp}@example.com`, body: 'Private question' },
-  });
-  const intruder = session();
-  await intruder('/api/conversations', {
-    body: { guestName: 'Nosey', guestEmail: `nosey-${stamp}@example.com`, body: 'Hello' },
-  });
+test("a different customer cannot read someone else's conversation", async () => {
+  const owner = await customerSession('owner');
+  const created = await owner('/api/conversations', { body: { body: 'Private question' } });
+  const intruder = await customerSession('nosey');
+  await intruder('/api/conversations', { body: { body: 'Hello' } });
 
+  // A thread belonging to another account is indistinguishable from one that
+  // does not exist, so the refusal is a 404 rather than a 403 that would
+  // confirm the id is real.
   const attempt = await intruder(`/api/conversations/${created.data.conversationId}/messages`);
-  assert.equal(attempt.status, 403);
+  assert.equal(attempt.status, 404);
 });
 
 test('reservation request is created, confirmed and visible to the customer', async () => {
-  const customer = session();
+  const customer = await customerSession('res');
   const date = new Date();
   date.setDate(date.getDate() + 3);
   const isoDate = date.toISOString().slice(0, 10);
 
   const created = await customer('/api/reservations', {
     body: {
-      guestName: 'Reservation Tester',
-      guestEmail: `res-${stamp}@example.com`,
       guestPhone: '503-555-0100',
       partySize: 3,
       date: isoDate,
@@ -273,13 +284,11 @@ test('reservation request is created, confirmed and visible to the customer', as
 });
 
 test('reservation rejection requires a reason and blocks further transitions', async () => {
-  const customer = session();
+  const customer = await customerSession('reject');
   const date = new Date();
   date.setDate(date.getDate() + 4);
   const created = await customer('/api/reservations', {
     body: {
-      guestName: 'Reject Tester',
-      guestEmail: `reject-${stamp}@example.com`,
       partySize: 2,
       date: date.toISOString().slice(0, 10),
       time: '20:00',
@@ -301,14 +310,12 @@ test('reservation rejection requires a reason and blocks further transitions', a
 });
 
 test('advance order: server prices it, kitchen cooks it, guest sees each step', async () => {
-  const customer = session();
+  const customer = await customerSession('order');
   const item = await orderableItem(customer);
 
   const placed = await customer('/api/orders', {
     body: {
       channel: 'advance',
-      guestName: 'Order Tester',
-      guestEmail: `order-${stamp}@example.com`,
       guestPhone: '503-555-0111',
       arrivalTime: '19:30',
       notes: 'Anniversary',
@@ -336,8 +343,6 @@ test('advance order: server prices it, kitchen cooks it, guest sees each step', 
   const tampered = await customer('/api/orders', {
     body: {
       channel: 'takeaway',
-      guestName: 'Tamper',
-      guestEmail: `tamper-${stamp}@example.com`,
       subtotalCents: 1,
       items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }],
     },
@@ -378,12 +383,11 @@ test('dine-in order through a table QR token is tagged with the table', async ()
   const table = tables.data.tables.find((entry: any) => entry.is_active);
   assert.ok(table, 'seed data should include an active table');
 
-  const customer = session();
+  const customer = await customerSession('seated');
   const item = await orderableItem(customer);
   const placed = await customer('/api/orders', {
     body: {
       channel: 'dine_in',
-      guestName: 'Seated Tester',
       guestPhone: '503-555-0122',
       tableToken: table.qr_token,
       items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }],
@@ -399,13 +403,11 @@ test('dine-in order through a table QR token is tagged with the table', async ()
 test('order number allocation stays unique under concurrent submissions', async () => {
   const item = await orderableItem(session());
   const attempts = await Promise.all(
-    Array.from({ length: 5 }, (_, index) => {
-      const customer = session();
+    Array.from({ length: 5 }, async (_, index) => {
+      const customer = await customerSession(`concurrent-${index}`);
       return customer('/api/orders', {
         body: {
           channel: 'takeaway',
-          guestName: `Concurrent ${index}`,
-          guestEmail: `concurrent-${index}-${stamp}@example.com`,
           items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }],
         },
       });
@@ -418,11 +420,10 @@ test('order number allocation stays unique under concurrent submissions', async 
 });
 
 test('unpriced or unknown menu items are rejected', async () => {
-  const customer = session();
+  const customer = await customerSession('bad');
   const bad = await customer('/api/orders', {
     body: {
       channel: 'takeaway',
-      guestName: 'Bad Order',
       guestPhone: '503-555-0133',
       items: [{ menuItemId: '00000000-0000-4000-8000-000000000000', quantity: 1 }],
     },
@@ -578,29 +579,26 @@ test('settings changes reach the public site', async () => {
 
 test('unauthenticated writes are rejected', async () => {
   const anonymous = session();
-  assert.equal((await anonymous('/api/orders', { body: { channel: 'takeaway' } })).status, 422);
+  // Ordering needs an account now, so the refusal comes before validation.
+  assert.equal((await anonymous('/api/orders', { body: { channel: 'takeaway' } })).status, 401);
 
   const dish = await anonymous(`${MANAGER_BASE}/menu/items`, { body: { name: 'nope' } });
   assert.equal(dish.status, 401);
 });
 
-test('the customer event feed never reveals other guests\' activity', async () => {
-  const first = session();
-  const createdFirst = await first('/api/conversations', {
-    body: { guestName: 'Alpha', guestEmail: `alpha-${stamp}@example.com`, body: 'Table for four?' },
-  });
+test("the customer event feed never reveals another customer's activity", async () => {
+  const first = await customerSession('alpha');
+  const createdFirst = await first('/api/conversations', { body: { body: 'Table for four?' } });
   const feed = await first('/api/events?scope=customer&since=0');
   assert.equal(feed.status, 200);
   assert.ok(feed.data.events.every((event: any) => event.entity_id === createdFirst.data.conversationId));
 
-  const second = session();
-  const createdSecond = await second('/api/conversations', {
-    body: { guestName: 'Beta', guestEmail: `beta-${stamp}@example.com`, body: 'Different question' },
-  });
+  const second = await customerSession('beta');
+  const createdSecond = await second('/api/conversations', { body: { body: 'Different question' } });
   const otherFeed = await second('/api/events?scope=customer&since=0');
   const ids = otherFeed.data.events.map((event: any) => event.entity_id);
   assert.ok(ids.includes(createdSecond.data.conversationId));
-  assert.ok(!ids.includes(createdFirst.data.conversationId), 'guest must not see the other thread');
+  assert.ok(!ids.includes(createdFirst.data.conversationId), 'a customer must not see another thread');
 });
 
 test('staff event feed requires a session', async () => {
@@ -617,10 +615,8 @@ test('kitchen accounts cannot reach guest conversations or bookings', async () =
   assert.equal((await kitchen('/api/staff/conversations')).status, 403, 'kitchen cannot list guest threads');
   assert.equal((await kitchen('/api/staff/reservations')).status, 403, 'kitchen cannot list bookings');
 
-  const guest = session();
-  const created = await guest('/api/conversations', {
-    body: { guestName: 'Kitchen Scope', guestEmail: `scope-${stamp}@example.com`, body: 'Table for two?' },
-  });
+  const guest = await customerSession('scope');
+  const created = await guest('/api/conversations', { body: { body: 'Table for two?' } });
   const thread = await kitchen(`/api/staff/conversations/${created.data.conversationId}`);
   assert.equal(thread.status, 403, 'kitchen cannot read a guest thread by id');
   const reply = await kitchen(`/api/staff/conversations/${created.data.conversationId}`, {
@@ -643,10 +639,8 @@ test('kitchen accounts cannot reach guest conversations or bookings', async () =
 });
 
 test('claiming a conversation is exclusive, and a manager can take it over', async () => {
-  const guest = session();
-  const created = await guest('/api/conversations', {
-    body: { guestName: 'Claim Test', guestEmail: `claim-${stamp}@example.com`, body: 'Hello there' },
-  });
+  const guest = await customerSession('claim');
+  const created = await guest('/api/conversations', { body: { body: 'Hello there' } });
   const id = created.data.conversationId;
 
   const waiter = await staffSession(WAITER);
@@ -674,10 +668,8 @@ test('claiming a conversation is exclusive, and a manager can take it over', asy
 });
 
 test('replying claims the thread, and a bystander cannot answer over the owner', async () => {
-  const guest = session();
-  const created = await guest('/api/conversations', {
-    body: { guestName: 'Reply Owner', guestEmail: `reply-${stamp}@example.com`, body: 'Are you open late?' },
-  });
+  const guest = await customerSession('reply');
+  const created = await guest('/api/conversations', { body: { body: 'Are you open late?' } });
   const id = created.data.conversationId;
 
   // The first reply takes the guest without an explicit claim.
@@ -708,10 +700,8 @@ test('replying claims the thread, and a bystander cannot answer over the owner',
 });
 
 test('only a manager can take over a thread, and the owner can release it', async () => {
-  const guest = session();
-  const created = await guest('/api/conversations', {
-    body: { guestName: 'Claim Test', guestEmail: `claim-${stamp}@example.com`, body: 'Hello there' },
-  });
+  const guest = await customerSession('claim2');
+  const created = await guest('/api/conversations', { body: { body: 'Hello there' } });
   const id = created.data.conversationId;
 
   const owner = await staffSession(WAITER);
@@ -753,42 +743,151 @@ test('only a manager can take over a thread, and the owner can release it', asyn
   assert.equal(reclaimed.status, 200, 'a released thread is available again');
 });
 
-test('guest history follows the visitor into a new account', async () => {
-  const visitor = session();
-  const email = `convert-${stamp}@example.com`;
-  const created = await visitor('/api/conversations', {
-    body: { guestName: 'Converting Guest', guestEmail: email, body: 'I would like a table on Friday.' },
-  });
-  const id = created.data.conversationId;
+test('one account works at every restaurant, with a separate profile at each', async () => {
+  const email = `platform-${stamp}@example.com`;
+  const password = 'PlatformPass123';
 
-  const booking = await visitor('/api/reservations', {
-    body: {
-      guestName: 'Converting Guest',
-      guestEmail: email,
-      guestPhone: '503-555-0177',
-      date: openDate(),
-      time: '19:00',
-      partySize: 2,
-      notes: 'Window seat if possible.',
-    },
+  const first = session();
+  const signup = await first('/api/auth/customer/signup', {
+    body: { name: 'Platform Customer', email, password },
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.data));
+  const accountId = signup.data.customer.id;
+
+  const booking = await first('/api/reservations', {
+    body: { date: openDate(), time: '19:00', partySize: 2, notes: 'Window seat if possible.' },
   });
   assert.equal(booking.status, 201, JSON.stringify(booking.data));
 
-  const signup = await visitor('/api/auth/customer/signup', {
-    body: { name: 'Converting Guest', email, password: 'a-good-password' },
+  // A second restaurant on the same deployment. The account must reach it
+  // without registering again, and its bookings there must stay its own.
+  const owner = session();
+  const ownerEmail = `platform-owner-${stamp}@example.com`;
+  await owner('/api/auth/owner/register', {
+    body: { name: 'Platform Owner', email: ownerEmail, password, confirmPassword: password },
   });
-  assert.equal(signup.status, 201, JSON.stringify(signup.data));
+  const slug = `platform-${stamp}`;
+  const restaurant = await owner('/api/owner/restaurants', {
+    body: { name: 'Second Kitchen', slug, timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(restaurant.status, 201, JSON.stringify(restaurant.data));
 
-  // The thread is still readable, now through the account rather than the token.
-  const thread = await visitor(`/api/conversations/${id}/messages`);
-  assert.equal(thread.status, 200, 'the thread survived signup');
-  assert.equal(thread.data.messages[0].body, 'I would like a table on Friday.');
+  const elsewhere = await first(`/api/reservations?slug=${slug}`);
+  assert.equal(elsewhere.status, 200);
+  assert.deepEqual(elsewhere.data.reservations, [], 'the new restaurant starts with no history for them');
 
-  const mine = await visitor('/api/reservations');
+  // Signing in from a fresh browser reaches the same account and the same rows.
+  const second = session();
+  const login = await second('/api/auth/customer/login', { body: { email, password } });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  assert.equal(login.data.customer.id, accountId, 'the same person is one account');
+
+  const mine = await second('/api/reservations');
   assert.ok(
     mine.data.reservations.some((row: any) => row.id === booking.data.reservation.id),
-    'the booking made as a guest belongs to the account now',
+    'the booking is still theirs from another device',
   );
+
+  // One profile per restaurant, both pointing at the single account.
+  const profiles = await sqlRows(
+    'select restaurant_id, account_id from customers where account_id = $1',
+    [accountId],
+  );
+  assert.equal(profiles.length, 2, 'a profile exists at each restaurant the account used');
+  assert.ok(profiles.every((row) => row.account_id === accountId));
+});
+
+test('a customer cannot sign up twice with the same email', async () => {
+  const email = `duplicate-${stamp}@example.com`;
+  const first = session();
+  assert.equal(
+    (await first('/api/auth/customer/signup', { body: { name: 'First', email, password: 'DuplicatePass123' } }))
+      .status,
+    201,
+  );
+
+  const second = session();
+  const again = await second('/api/auth/customer/signup', {
+    body: { name: 'Second', email, password: 'DuplicatePass123' },
+  });
+  assert.equal(again.status, 409, 'the second signup must be refused');
+  assert.equal(again.data.error?.code ?? again.data.code, 'email_taken');
+});
+
+test('a wrong password is refused without revealing whether the account exists', async () => {
+  const email = `mismatch-${stamp}@example.com`;
+  const first = session();
+  await first('/api/auth/customer/signup', { body: { name: 'Real Person', email, password: 'CorrectPass123' } });
+
+  const wrong = await session()('/api/auth/customer/login', { body: { email, password: 'WrongPass123' } });
+  const unknown = await session()('/api/auth/customer/login', {
+    body: { email: `nobody-${stamp}@example.com`, password: 'WrongPass123' },
+  });
+
+  assert.equal(wrong.status, 401);
+  assert.equal(unknown.status, 401);
+  assert.equal(wrong.data.error?.message, unknown.data.error?.message, 'both refusals read the same');
+});
+
+test('a workspace login runs the floor and the kitchen but not administration', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const email = `workspace-${stamp}@example.com`;
+  const password = 'WorkspacePass123';
+
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Floor Tablet', email, password, role: 'workspace' },
+  });
+  // The seeded restaurant is shared with every other test, and the one-workspace
+  // index is per restaurant, so this row must go before the suite can run again.
+  t.after(async () => {
+    await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // One shared login per restaurant: a second would make "who is on the tablet?"
+  // unanswerable, and the database index refuses it too.
+  const duplicate = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Second Tablet', email: `workspace2-${stamp}@example.com`, password, role: 'workspace' },
+  });
+  assert.equal(duplicate.status, 409, 'a restaurant may have only one workspace login');
+  assert.equal(duplicate.data.error?.code, 'workspace_exists');
+
+  const workspace = await staffSession({ email, password });
+
+  // Operational boards: allowed.
+  assert.equal((await workspace('/api/staff/dashboard')).status, 200);
+  assert.equal((await workspace('/api/staff/conversations')).status, 200);
+  assert.equal((await workspace('/api/staff/reservations')).status, 200);
+  assert.equal((await workspace('/api/staff/orders')).status, 200);
+
+  // Administration: refused. The tablet at the pass must not edit the menu or
+  // add staff.
+  assert.equal(
+    (await workspace(`${MANAGER_BASE}/menu/items`, { body: { name: 'Not allowed' } })).status,
+    403,
+    'no menu administration',
+  );
+  assert.equal(
+    (
+      await workspace(`${MANAGER_BASE}/staff`, {
+        body: { name: 'Not allowed', email: `nope-${stamp}@example.com`, password: 'NopePass123', role: 'waiter' },
+      })
+    ).status,
+    403,
+    'no team administration',
+  );
+
+  // And it can move an order through the pass, which a shared device must.
+  const customer = await customerSession('workspace-order');
+  const item = await orderableItem(customer);
+  const placed = await customer('/api/orders', {
+    body: { channel: 'takeaway', items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }] },
+  });
+  assert.equal(placed.status, 201, JSON.stringify(placed.data));
+  const id = placed.data.order.id;
+  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'accept' } })).status, 200);
+  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'start_preparing' } })).status, 200);
+  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'mark_ready' } })).status, 200);
 });
 
 test('role-restricted pages redirect instead of erroring', async () => {
@@ -835,58 +934,50 @@ test('each restaurant has its own storefront at /r/<slug>', async () => {
   assert.doesNotMatch(html, /href="\/r\/(?!osteria-lumina)[^"]+"/, 'no link may point at another restaurant');
 });
 
-test('a guest thread is readable only by the guest who started it', async () => {
-  const guestA = session();
-  const guestB = session();
-
-  const started = await guestA(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: {
-      guestName: 'Ada Test',
-      guestEmail: `ada-${stamp}@example.com`,
-      body: 'Do you have a table for two in 30 minutes?',
-    },
+test("a customer's thread is readable only by that account", async () => {
+  const author = await customerSession('ada');
+  const started = await author(`/api/conversations?slug=${SEEDED_SLUG}`, {
+    body: { body: 'Do you have a table for two in 30 minutes?' },
   });
   assert.equal(started.status, 201, JSON.stringify(started.data));
   const conversationId = started.data.conversationId;
 
   // The author keeps access.
-  const own = await guestA(`/api/conversations?slug=${SEEDED_SLUG}`);
+  const own = await author(`/api/conversations?slug=${SEEDED_SLUG}`);
   assert.equal(own.status, 200);
   assert.ok(
     own.data.conversations.some((conversation: { id: string }) => conversation.id === conversationId),
     'the thread appears in the author’s list',
   );
-  const messages = await guestA(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
-  assert.equal(messages.status, 200);
+  assert.equal((await author(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`)).status, 200);
 
-  // Give guest B a legitimate session at this same restaurant, so the refusal
-  // below is about ownership rather than "not signed in".
-  const bThread = await guestB(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: { guestName: 'Grace Test', guestEmail: `grace-${stamp}@example.com`, body: 'Is the kitchen open late?' },
+  // A second signed-in customer at the same restaurant, so the refusal below is
+  // about ownership rather than "not signed in".
+  const other = await customerSession('grace');
+  const bThread = await other(`/api/conversations?slug=${SEEDED_SLUG}`, {
+    body: { body: 'Is the kitchen open late?' },
   });
   assert.equal(bThread.status, 201, JSON.stringify(bThread.data));
 
-  // A different guest at the same restaurant must not see it.
-  const other = await guestB(`/api/conversations?slug=${SEEDED_SLUG}`);
-  assert.equal(other.status, 200);
+  const otherList = await other(`/api/conversations?slug=${SEEDED_SLUG}`);
   assert.ok(
-    !other.data.conversations.some((conversation: { id: string }) => conversation.id === conversationId),
-    'another guest’s thread stays out of the list',
+    !otherList.data.conversations.some((conversation: { id: string }) => conversation.id === conversationId),
+    'another customer’s thread stays out of the list',
   );
-  const peek = await guestB(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
-  assert.equal(peek.status, 403, 'reading the id directly is refused too');
+  const peek = await other(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  assert.equal(peek.status, 404, 'reading the id directly misses rather than confirms it exists');
 
-  const inject = await guestB(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`, {
+  const inject = await other(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`, {
     body: { body: 'injected' },
   });
-  assert.equal(inject.status, 403, 'writing into it is refused as well');
+  assert.equal(inject.status, 404, 'writing into it is refused as well');
 
   // Anonymous callers get nothing at all.
   const anonymous = await fetch(`${BASE}/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
   assert.equal(anonymous.status, 401);
 
   // The thread is untouched by the attempts.
-  const after = await guestA(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
+  const after = await author(`/api/conversations/${conversationId}/messages?slug=${SEEDED_SLUG}`);
   assert.deepEqual(
     after.data.messages.map((message: { body: string }) => message.body),
     ['Do you have a table for two in 30 minutes?'],
@@ -894,9 +985,9 @@ test('a guest thread is readable only by the guest who started it', async () => 
 });
 
 test('the same conversation id is invisible through another restaurant', async () => {
-  const guest = session();
+  const guest = await customerSession('tenant');
   const started = await guest(`/api/conversations?slug=${SEEDED_SLUG}`, {
-    body: { guestName: 'Ada Test', guestEmail: `ada-${stamp}@example.com`, body: 'Table for two?' },
+    body: { body: 'Table for two?' },
   });
   assert.equal(started.status, 201, JSON.stringify(started.data));
 
@@ -1739,9 +1830,15 @@ test('the theme is applied to every customer page', async () => {
   const painted = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: darkTheme });
   assert.equal(painted.status, 200, JSON.stringify(painted.data));
 
+  // The menu is public; the transactional pages now require an account, so the
+  // theme has to be checked as a signed-in customer rather than anonymously.
+  const customer = await customerSession('theme');
   const pages = ['', '/menu', '/reserve', '/order', '/chat', '/my'];
   for (const page of pages) {
-    const response = await fetch(`${BASE}/r/${SEEDED_SLUG}${page}`);
+    const response = await fetch(`${BASE}/r/${SEEDED_SLUG}${page}`, {
+      headers: { cookie: cookieHeader(customer) },
+      redirect: 'manual',
+    });
     assert.equal(response.status, 200, `${page || '/'} should render`);
     const html = await response.text();
     assert.match(html, /class="[^"]*site-scope/, `${page || '/'} is inside the theme scope`);
@@ -1755,7 +1852,9 @@ test('the theme is applied to every customer page', async () => {
 
   // The button colour is the owner's, and the label on it is chosen for
   // contrast rather than left as a fixed white.
-  const chat = await (await fetch(`${BASE}/r/${SEEDED_SLUG}/chat`)).text();
+  const chat = await (
+    await fetch(`${BASE}/r/${SEEDED_SLUG}/chat`, { headers: { cookie: cookieHeader(customer) } })
+  ).text();
   assert.match(chat, /--site-button:#e8c468/, 'the button colour is the owner\'s');
   assert.match(chat, /--site-button-text:#1a1a1a/, 'a light button gets a dark label');
 
@@ -3210,7 +3309,7 @@ test('the order page offers arrival slots on the restaurant clock', async () => 
   // in another zone was offered times that had already passed at the restaurant.
   // The slots are now computed server-side from the restaurant's zone; this
   // checks the page carries the zone through to the client component.
-  const call = session();
+  const call = await customerSession('tz');
   const { timezone } = await sqlRows('select timezone from restaurants where slug = $1', ['osteria-lumina']).then(
     (rows) => rows[0] as { timezone: string },
   );

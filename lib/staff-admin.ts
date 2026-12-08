@@ -37,9 +37,30 @@ export async function createStaff(restaurantId: string, auditActor: AuditActor, 
     await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.created', entityId: rows[0].id });
     return { id: rows[0].id };
   } catch (error) {
-    if (isUniqueViolation(error)) throw new HttpError(409, 'That email already has an account.', 'email_taken');
+    if (isUniqueViolation(error)) {
+      // A unique violation here is either the email or the one-workspace index;
+      // say which, because "that email already has an account" is misleading
+      // when the manager is trying to add a second shared login.
+      if (await workspaceExists(restaurantId)) {
+        throw new HttpError(
+          409,
+          'This restaurant already has a workspace login. Change its password instead of adding another.',
+          'workspace_exists',
+        );
+      }
+      throw new HttpError(409, 'That email already has an account.', 'email_taken');
+    }
     throw error;
   }
+}
+
+/** True when the restaurant already has a shared workspace account. */
+export async function workspaceExists(restaurantId: string): Promise<boolean> {
+  const row = await queryOne<{ id: string }>(
+    `select id from staff_users where restaurant_id = $1 and role = 'workspace' limit 1`,
+    [restaurantId],
+  );
+  return Boolean(row);
 }
 
 /**
@@ -124,6 +145,17 @@ export async function updateStaff(
     if (Number(managers[0]?.count ?? 0) === 0) {
       throw new HttpError(422, 'At least one active manager must remain.', 'last_manager');
     }
+  }
+
+  // Promoting a second account to workspace would break the one-tablet-one-login
+  // invariant the database also enforces; refuse with an explanation rather than
+  // letting the unique index surface as a generic conflict.
+  if (input.role === 'workspace' && target.role !== 'workspace' && (await workspaceExists(restaurantId))) {
+    throw new HttpError(
+      409,
+      'This restaurant already has a workspace login. Demote or delete it first.',
+      'workspace_exists',
+    );
   }
 
   const passwordHash = input.password ? await hashPassword(input.password) : null;
