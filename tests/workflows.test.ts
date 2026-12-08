@@ -908,6 +908,38 @@ test('role-restricted pages redirect instead of erroring', async () => {
   assert.equal((await waiter('/staff/reservations')).status, 200);
 });
 
+test('the kitchen board closes a collected order only for floor-capable roles', async () => {
+  // The kitchen board is one screen used by two kinds of account. A pure
+  // kitchen login can cook but must not hand a plate over; the shared workspace
+  // login and the floor can. The flag is computed on the server, so it is
+  // visible in the rendered payload and cannot be flipped from the client.
+  const flag = (html: string): string | undefined => html.match(/canComplete\\?"?\s*:\s*(true|false)/)?.[1];
+
+  const kitchen = await staffSession(KITCHEN);
+  assert.equal(flag(String((await kitchen('/staff/kitchen')).data)), 'false', 'kitchen cannot complete orders');
+
+  const waiter = await staffSession(WAITER);
+  assert.equal(flag(String((await waiter('/staff/kitchen')).data)), 'true', 'the floor can complete orders');
+
+  // And the API agrees with the flag: a kitchen account is refused `complete`.
+  const manager = await staffSession(MANAGER);
+  const customer = await customerSession('kitchen-close');
+  const item = await orderableItem(customer);
+  const placed = await customer('/api/orders', {
+    body: { channel: 'takeaway', items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }] },
+  });
+  const id = placed.data.order.id;
+  for (const action of ['accept', 'start_preparing', 'mark_ready']) {
+    assert.equal((await manager(`/api/staff/orders/${id}`, { body: { action } })).status, 200);
+  }
+  assert.equal(
+    (await kitchen(`/api/staff/orders/${id}`, { body: { action: 'complete' } })).status,
+    403,
+    'kitchen cannot complete at the API either',
+  );
+  assert.equal((await manager(`/api/staff/orders/${id}`, { body: { action: 'complete' } })).status, 200);
+});
+
 /* ------------------------------------------------------------------------- *
  * Platform landing page, owner accounts and restaurant provisioning.
  * ------------------------------------------------------------------------- */
@@ -917,10 +949,143 @@ test('platform landing page renders without any restaurant dependency', async ()
   assert.equal(response.status, 200, 'the landing page must render on a bare deployment');
   const html = await response.text();
   assert.match(html, /Restaurant platform/i);
-  // Three identities, three doors.
+  // The three identities are discovered through one gateway, so the landing
+  // page offers a single sign-in door instead of two role-specific ones.
   assert.match(html, /\/restaurant/);
-  assert.match(html, /\/staff\/login/);
+  assert.match(html, /href="\/login"/);
   assert.match(html, /\/owner/);
+});
+
+test('the login gateway offers all three experiences and preserves next', async () => {
+  const response = await fetch(`${BASE}/login?next=%2Fstaff%2Forders`, { redirect: 'manual' });
+  assert.equal(response.status, 200, 'the gateway renders for an anonymous visitor');
+  const html = await response.text();
+
+  // Three doors, each to its own sign-in — never one door that guesses.
+  assert.match(html, /Customer/);
+  assert.match(html, /Staff workspace/);
+  assert.match(html, /Restaurant owner/);
+  assert.match(html, /\/login\/customer/);
+  assert.match(html, /\/staff\/login/);
+  assert.match(html, /\/owner\/login/);
+
+  // The page a worker was blocked from survives the extra hop.
+  assert.match(html, /\/staff\/login\?next=%2Fstaff%2Forders/);
+
+  // The gateway routes; it must not authenticate anyone itself.
+  assert.doesNotMatch(html, /\/api\/auth\//);
+});
+
+test('a signed-in customer sees the gateway reflect their session', async () => {
+  const customer = await customerSession('gateway');
+  const response = await fetch(`${BASE}/login`, {
+    headers: { cookie: cookieHeader(customer) },
+    redirect: 'manual',
+  });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Signed in/);
+  assert.match(html, /Continue browsing/);
+});
+
+test('the complete journey: customer orders, workspace runs it, owner is separate', async (t) => {
+  // The proof the product actually works as one connected thing, driven only
+  // through the HTTP routes the browser uses. Nothing here is mocked.
+  const manager = await staffSession(MANAGER);
+
+  // 1. The owner creates the restaurant's single shared workspace login.
+  const email = `journey-ws-${stamp}@example.com`;
+  const password = 'JourneyPass123';
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Journey Tablet', email, password, role: 'workspace' },
+  });
+  t.after(async () => {
+    await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // 2. A customer registers and enters the restaurant.
+  const customer = await customerSession('journey');
+  const entered = await customer(`/api/menu`);
+  assert.equal(entered.status, 200);
+
+  // 3. They message the floor; the message belongs to their account.
+  const thread = await customer('/api/conversations', {
+    body: { subject: 'Table for two?', body: 'Are you free at 19:30 tonight for two?' },
+  });
+  assert.equal(thread.status, 201, JSON.stringify(thread.data));
+
+  // 4. They place an order.
+  const item = await orderableItem(customer);
+  const placed = await customer('/api/orders', {
+    body: { channel: 'advance', arrivalTime: '19:30', items: [{ menuItemId: item.id, quantity: 2, optionIds: item.optionIds }] },
+  });
+  assert.equal(placed.status, 201, JSON.stringify(placed.data));
+  const orderId = placed.data.order.id;
+
+  // 5. The workspace — not a manager account — sees both, and works the order.
+  const workspace = await staffSession({ email, password });
+
+  const inbox = await workspace('/api/staff/conversations');
+  assert.equal(inbox.status, 200);
+  assert.ok(
+    inbox.data.conversations.some((c: any) => c.id === thread.data.conversationId),
+    'the customer message reaches the shared workspace',
+  );
+
+  const board = await workspace('/api/staff/orders');
+  assert.equal(board.status, 200);
+  assert.ok(
+    board.data.orders.some((o: any) => o.id === orderId),
+    'the customer order reaches the shared workspace',
+  );
+
+  // 6. The kitchen processes it, and the customer follows every step.
+  for (const action of ['accept', 'start_preparing', 'mark_ready', 'complete']) {
+    const step = await workspace(`/api/staff/orders/${orderId}`, { body: { action } });
+    assert.equal(step.status, 200, `${action} should succeed for the workspace: ${JSON.stringify(step.data)}`);
+  }
+  const history = await customer('/api/orders');
+  assert.equal(
+    history.data.orders.find((o: any) => o.id === orderId).status,
+    'completed',
+    'the customer sees the finished order',
+  );
+
+  // 7. The workspace cannot reach owner-only administration.
+  assert.equal((await workspace(`${MANAGER_BASE}/menu/items`, { body: { name: 'Nope' } })).status, 403);
+});
+
+test('a second customer on the same device cannot see the first one’s activity', async () => {
+  // Same browser, different person: the cookie is replaced, and nothing from
+  // the first account may leak into the second. This is the exact scenario of
+  // a shared family tablet, so it must hold at the query level, not the UI.
+  const first = await customerSession('device-a');
+  const item = await orderableItem(first);
+  const thread = await first('/api/conversations', { body: { subject: 'Private', body: 'Only for me.' } });
+  const order = await first('/api/orders', {
+    body: { channel: 'takeaway', items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }] },
+  });
+  assert.equal(thread.status, 201);
+  assert.equal(order.status, 201);
+
+  // A different account, signing in on the same jar (its cookies overwrite).
+  const second = await customerSession('device-b');
+
+  const conversations = await second('/api/conversations');
+  assert.ok(
+    !conversations.data.conversations.some((c: any) => c.id === thread.data.conversationId),
+    'the second customer must not see the first customer’s thread',
+  );
+  const orders = await second('/api/orders');
+  assert.ok(
+    !orders.data.orders.some((o: any) => o.id === order.data.order.id),
+    'the second customer must not see the first customer’s order',
+  );
+
+  // And the first account's private rows cannot be read by id either.
+  const direct = await second(`/api/conversations/${thread.data.conversationId}/messages`);
+  assert.ok(direct.status === 403 || direct.status === 404, 'a thread is not readable by id across accounts');
 });
 
 test('each restaurant has its own storefront at /r/<slug>', async () => {

@@ -31,11 +31,10 @@ export default async function PlatformLandingPage() {
               <Link href="/owner" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
                 Your restaurants
               </Link>
-            ) : (
-              <Link href="/owner/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
-                Owner sign in
-              </Link>
-            )}
+            ) : null}
+            <Link href="/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
+              Sign in
+            </Link>
             <Link
               href="/restaurant"
               className="rounded-lg bg-ink-900 px-3.5 py-2 text-cream-50 hover:bg-ink-700"
@@ -97,7 +96,7 @@ export default async function PlatformLandingPage() {
               {
                 title: 'For the floor',
                 body: 'Waiters and managers see new messages, pending reservations and incoming orders in one board, and answer guests without leaving it.',
-                href: '/staff/login',
+                href: '/login',
                 cta: 'Staff sign in',
               },
               {
@@ -148,11 +147,8 @@ export default async function PlatformLandingPage() {
           <Link href="/restaurant" className="hover:text-terracotta-600">
             Restaurants
           </Link>
-          <Link href="/staff/login" className="hover:text-terracotta-600">
-            Staff sign in
-          </Link>
-          <Link href="/owner/login" className="hover:text-terracotta-600">
-            Owner sign in
+          <Link href="/login" className="hover:text-terracotta-600">
+            Sign in
           </Link>
         </div>
       </footer>

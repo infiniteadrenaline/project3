@@ -217,7 +217,15 @@ dish never rewrites an order that already happened.
 
 ## Application routes
 
-Platform: `/` (landing page, no tenant data).
+Platform: `/` (landing page, no tenant data), `/login` (the sign-in gateway).
+
+`/login` is a router, not an authenticator: it offers the three identities —
+customer, staff workspace, owner — and sends each to its own sign-in page. Each
+experience keeps a separate session cookie, so the gateway cannot merge them,
+and it never posts credentials itself. It exists because the staff door used to
+be reachable only from a storefront footer and the owner door only from the
+landing page; both are now one link away. A `?next=` value is forwarded to each
+door so a blocked worker still lands on the page they asked for.
 
 Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
 `/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, and
