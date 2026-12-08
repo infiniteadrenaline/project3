@@ -1,7 +1,12 @@
 # Restaurant platform — customer & operations app
 
-A working restaurant application, deployed first for Osteria Lumina and built as
+A working restaurant application, deployed first for one restaurant and built as
 a platform so a second restaurant is a row in the database rather than a fork.
+
+The repository ships with **no restaurant data**. A fresh deployment has an empty
+database: no menu, no tables, no staff accounts, no demo business. The first
+restaurant is created by its owner through the product, which is the only way a
+restaurant can appear.
 
 There are three audiences, each with its own front door:
 
@@ -41,7 +46,7 @@ defaults to `unpaid`; nothing in the app ever claims money changed hands.
 ```bash
 npm install
 cp .env.example .env.local     # then set DATABASE_URL
-npm run db:reset               # migrate + seed the demo restaurant
+npm run db:migrate             # create the schema; creates no data
 npm run dev                    # http://localhost:3000
 npm test                       # workflow tests, needs a running server
 ```
@@ -49,22 +54,29 @@ npm test                       # workflow tests, needs a running server
 Then open:
 
 - `http://localhost:3000/` — the platform landing page
-- `http://localhost:3000/r/osteria-lumina` — the customer site for the seeded restaurant
+- `http://localhost:3000/restaurant` — the customer directory, empty on a new database
 - `http://localhost:3000/login/customer` — customer sign-in / sign-up
 - `http://localhost:3000/staff/login` — the operations console
-- `http://localhost:3000/owner/register` — create an owner and a second restaurant
+- `http://localhost:3000/owner/register` — create the first owner and restaurant
 
-Seeded accounts (password `Lumina!2026`):
+### Creating the first restaurant
 
-| Email | Role |
-| --- | --- |
-| `manager@osterialumina.com` | manager |
-| `waiter@osterialumina.com` | waiter |
-| `kitchen@osterialumina.com` | kitchen |
+There is no seed script, and there are no default accounts. Setup is three steps
+through the UI, and every one of them is a normal, authorised action:
 
-All three use `Lumina!2026` unless you set `SEED_MANAGER_PASSWORD`, which
-overrides **only** the manager. `db:seed` prints the credentials it actually
-used, so the seed output is the authoritative record for your deployment.
+1. Register at `/owner/register`. This creates a platform account.
+2. Create the restaurant at `/owner` (or `/owner/new`): a name, a URL slug, a
+   city and a timezone. This also creates the owner's manager account, using the
+   same email and password, so one set of credentials opens both the owner and
+   the staff surfaces.
+3. Sign in to `/manager` as that manager and fill in the restaurant: hours, menu,
+   tables, and any additional staff.
+
+Until step 2 is done the deployment is honestly empty: `/restaurant` says there
+are no restaurants yet, and nothing pretends otherwise.
+
+`npm run db:reset` drops the schema and re-applies every migration. It creates no
+data either, so it is the way to get back to a clean, empty deployment.
 
 `npm test` needs a server to drive, and that server must have `RATE_LIMIT_DISABLED=1`
 in its own environment: the suite signs in dozens of times from one IP and the
@@ -80,9 +92,11 @@ terminal, or `npm run build && RATE_LIMIT_DISABLED=1 npm run start`, then
 | `DATABASE_SSL` | no | `require` for managed Postgres. Defaults to on when `NODE_ENV=production`. |
 | `APP_URL` | recommended | Absolute origin used in QR codes and links. Falls back to the request host. |
 | `IMAGE_HOSTS` | no | Comma-separated hosts allowed for menu and hero images. Defaults to `images.unsplash.com`. Manager forms reject any other host, so the optimizer and the validator never disagree. |
-| `RESTAURANT_SLUG` | seed only | Names the demonstration restaurant `db:seed` creates. The running app never reads it: every request names its restaurant by slug, so no deployment-wide default exists. |
-| `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` | seed only | Bootstrap manager for `db:seed`. |
 | `RATE_LIMIT_DISABLED` | no | Set to `1` in test environments only. |
+
+There are no restaurant-specific variables. Every request names its restaurant by
+slug in the URL, so no deployment-wide default exists and nothing has to be
+configured before the first owner registers.
 
 Session cookies are `httpOnly`, `sameSite=lax`, and `secure` in production.
 
@@ -107,8 +121,7 @@ lib/
   validation.ts      Zod schemas shared by every write path
   db.ts              pooled pg client + transactions
 db/
-  migrations/        SQL schema
-  seed.ts            demo restaurant, menu, tables, staff
+  migrations/        SQL schema only; no migration inserts a restaurant
 tests/
   workflows.test.ts  end-to-end HTTP tests against a real database
 ```
@@ -549,18 +562,19 @@ commits first and the login is refused with `password_changed`, or the login
 commits first and the reset then deletes the session it created. A disabled
 account is refused on the same re-read.
 
-### Demo data
+### No seeded data
 
-The seeded restaurant carries `restaurants.is_demo = true`. Public directory
-queries (`listPublicRestaurants`) exclude it, so a real deployment that has been
-provisioned with its own restaurant never advertises the sample. When the
-directory has no real restaurants at all, it renders the demo entry under a
-"Sample restaurant — not a real business" heading instead of pretending the
-deployment is empty. `getDemoRestaurant` is the single place that decides which
-row that is, and the page only calls it on that empty path — so once a real
-restaurant exists, the sample is not rendered at all, not merely relabelled. Its
-storefront still resolves by direct link, because a demonstration URL may already
-have been shared.
+There is no demo or sample restaurant anywhere in the codebase or the schema.
+Earlier versions seeded a fictional restaurant on `db:seed` and flagged it with a
+`restaurants.is_demo` column; both are gone. Migration
+`013_remove_demo_restaurant.sql` deleted that one row by slug and email and
+dropped the column, and it is written to leave every owner-created restaurant
+untouched.
+
+The public directory therefore lists exactly what exists. On a new deployment it
+is empty and says so, and the only way a restaurant appears is an owner creating
+one through `/owner`. Nothing filters rows by a "demo" flag, because there is no
+such flag to filter on.
 
 ## Reservation workflow
 
@@ -582,7 +596,7 @@ and waits for a person, because the app cannot see the room. There is no setting
 to turn auto-confirmation on.
 
 Dates and times are **restaurant wall-clock**, not the server's. `restaurants.timezone`
-holds an IANA zone (`America/Los_Angeles` for the seed data) and `lib/timezone.ts`
+holds an IANA zone (set when the restaurant is created, e.g. `America/Los_Angeles`) and `lib/timezone.ts`
 converts between that wall clock and real instants. Without it, a 19:30 booking
 would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
 in UTC. The same helper decides "today" for the homepage hours and the booking
@@ -684,28 +698,26 @@ build-time data access. The runtime needs Postgres and four settings.
    | --- | --- |
    | `DATABASE_URL` | pooled Postgres connection string |
    | `DATABASE_SSL` | `require` |
-   | `APP_URL` | the real deployment origin, e.g. `https://osteria-lumina.vercel.app` |
-   | `RESTAURANT_SLUG` | optional; only used by `db:seed` to name the demo restaurant |
+   | `APP_URL` | the real deployment origin, e.g. `https://your-restaurant.vercel.app` |
    | `IMAGE_HOSTS` | comma-separated image hosts, e.g. `images.unsplash.com` |
    | `PGPOOL_MAX` | `3` (see the connection note below) |
 
-   `SEED_MANAGER_EMAIL` and `SEED_MANAGER_PASSWORD` are only read by `db:seed`,
-   not by the running app.
+   That is the whole list. There is no restaurant slug or seed credential to set:
+   the first restaurant and its manager are created through the app.
 
-3. Apply the schema and seed once, from your machine, against the production
-   database. `db:migrate` applies every file in `db/migrations` in order and
-   records a checksum in `schema_migrations`; re-running it is a no-op, and
-   editing an applied file is refused rather than silently ignored:
+3. Apply the schema once, from your machine, against the production database.
+   `db:migrate` applies every file in `db/migrations` in order and records a
+   checksum in `schema_migrations`; re-running it is a no-op, and editing an
+   applied file is refused rather than silently ignored. It creates the schema
+   and no data:
 
    ```bash
    DATABASE_URL='postgresql://…' DATABASE_SSL=require npm run db:migrate
-   DATABASE_URL='postgresql://…' DATABASE_SSL=require \
-     SEED_MANAGER_EMAIL=you@restaurant.com SEED_MANAGER_PASSWORD='a-real-password' \
-     npm run db:seed
    ```
 
-4. Deploy, then sign in at `/staff/login` and open `/manager` to replace the
-   seeded details, hours, menu, tables and staff accounts.
+4. Deploy, then register at `/owner/register` and create the restaurant at
+   `/owner`. Sign in to `/manager` and add hours, menu, tables and staff. This is
+   the same flow a second restaurant would use later.
 
 Print table QR codes from `/manager/<slug>/tables`. Each code points at `/r/<slug>/t/<token>`,
 so a customer who scans it orders to the right table without typing a number.
@@ -747,8 +759,9 @@ own branding at `/r/<slug>` with no link escaping the prefix, unknown slugs 404i
 old `/restaurant` links redirecting, public API tenant isolation, owner registration and
 its validation, owner sign-in, restaurant provisioning (including that it is
 empty and that the owner can then reach `/manager/<slug>`), slug uniqueness, and
-that a newly provisioned restaurant sees its own empty menu rather than the
-seeded one.
+that a newly provisioned restaurant sees its own empty menu rather than another
+restaurant's, and that a deployment with no restaurants reports an empty
+directory rather than inventing a sample business.
 
 Two of the tests do not make a request at all, because the defects they guard
 cannot be seen from the server. One checks that every `api()` call in the manager

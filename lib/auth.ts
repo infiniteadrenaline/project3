@@ -5,8 +5,8 @@ import { query, queryOne, withTransaction } from './db';
 import type { PoolClient } from 'pg';
 import { env } from './env';
 
-export const STAFF_COOKIE = 'lumina_staff';
-export const CUSTOMER_COOKIE = 'lumina_customer';
+export const STAFF_COOKIE = 'restaurant_staff';
+export const CUSTOMER_COOKIE = 'restaurant_customer';
 
 const SESSION_DAYS = 30;
 

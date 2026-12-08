@@ -3,7 +3,7 @@ import { env } from './env';
 
 declare global {
   // eslint-disable-next-line no-var
-  var __luminaPool: Pool | undefined;
+  var __restaurantPool: Pool | undefined;
 }
 
 function createPool() {
@@ -18,10 +18,10 @@ function createPool() {
 }
 
 export function getPool(): Pool {
-  if (!globalThis.__luminaPool) {
-    globalThis.__luminaPool = createPool();
+  if (!globalThis.__restaurantPool) {
+    globalThis.__restaurantPool = createPool();
   }
-  return globalThis.__luminaPool;
+  return globalThis.__restaurantPool;
 }
 
 export async function query<T extends QueryResultRow = QueryResultRow>(

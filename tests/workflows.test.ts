@@ -6,7 +6,7 @@
  *
  * Usage: BASE_URL=http://localhost:3000 npm test
  */
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
 import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
@@ -30,12 +30,26 @@ if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(BASE) && proces
   );
 }
 
-const MANAGER = { email: 'manager@osterialumina.com', password: process.env.SEED_MANAGER_PASSWORD ?? 'Lumina!2026' };
-const WAITER = { email: 'waiter@osterialumina.com', password: 'Lumina!2026' };
-const KITCHEN = { email: 'kitchen@osterialumina.com', password: 'Lumina!2026' };
+/**
+ * The fixture restaurant's credentials.
+ *
+ * The suite used to sign in as the accounts `db/seed.ts` created. That seed is
+ * gone, so these point at the restaurant `fixture()` provisions below. Every
+ * address is `@example.com`, which is what `scripts/clear-test-data.ts` matches.
+ */
+/** Unique per run, so fixture slugs and emails never collide between runs. */
+const stamp = Date.now();
 
-/** Display name seeded for the manager account, used to assert thread ownership. */
-const MANAGER_NAME = 'Giulia Ferraro';
+/** The slug every tenant-scoped request in this suite names. */
+const SEEDED_SLUG = `fixture-${stamp}`;
+
+const FIXTURE_PASSWORD = 'FixturePass123';
+const MANAGER = { email: `fixture-owner-${stamp}@example.com`, password: FIXTURE_PASSWORD };
+const WAITER = { email: `fixture-waiter-${stamp}@example.com`, password: FIXTURE_PASSWORD };
+const KITCHEN = { email: `fixture-kitchen-${stamp}@example.com`, password: FIXTURE_PASSWORD };
+
+/** Display name of the fixture owner, used to assert thread ownership. */
+const MANAGER_NAME = 'Fixture Owner';
 
 /**
  * Public endpoints that are scoped to one restaurant. The browser client always
@@ -141,8 +155,138 @@ async function staffSession(credentials: { email: string; password: string }) {
   return call;
 }
 
-/** Manager routes are restaurant-scoped; tests drive the seeded restaurant. */
-const SEEDED_SLUG = process.env.RESTAURANT_SLUG ?? 'osteria-lumina';
+// ---------------------------------------------------------------------------
+// The fixture restaurant.
+//
+// The suite used to run against a demo restaurant created by `db/seed.ts`. That
+// seed is gone — no script may invent a business — so the suite provisions its
+// own restaurant through the same public APIs a real owner uses. Nothing here
+// touches the database directly except the final cleanup, so the fixture also
+// proves that registration, provisioning and menu editing actually work.
+//
+// Every address is `@example.com`, which is what `scripts/clear-test-data.ts`
+// matches on, so the fixture is collected like the rest of the test data.
+// ---------------------------------------------------------------------------
+
+let fixturePromise: Promise<void> | null = null;
+
+/** Idempotent: every test that needs the restaurant awaits the same setup. */
+function fixture(): Promise<void> {
+  fixturePromise ??= provisionFixture();
+  return fixturePromise;
+}
+
+/**
+ * Build the restaurant the whole suite signs in to.
+ *
+ * Tests reach it through the `MANAGER` / `WAITER` / `KITCHEN` credentials and
+ * `SEEDED_SLUG` rather than through a returned handle, because each test opens
+ * its own session anyway.
+ */
+async function provisionFixture(): Promise<void> {
+  const slug = SEEDED_SLUG;
+  const password = FIXTURE_PASSWORD;
+
+  // Owner registration provisions the restaurant and a manager account whose
+  // email and password are the owner's, so one identity covers both surfaces.
+  const owner = session();
+  const registered = await owner('/api/auth/owner/register', {
+    body: { name: 'Fixture Owner', email: `fixture-owner-${stamp}@example.com`, password, confirmPassword: password },
+  });
+  assert.equal(registered.status, 201, `fixture owner registration failed: ${JSON.stringify(registered.data)}`);
+
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Fixture Kitchen', slug, city: 'Testville', timezone: 'America/Los_Angeles' },
+  });
+  assert.equal(created.status, 201, `fixture provisioning failed: ${JSON.stringify(created.data)}`);
+
+  const manager = await staffSession({ email: `fixture-owner-${stamp}@example.com`, password });
+  const base = `/api/manager/${slug}`;
+
+  // Trading hours. Provisioning deliberately leaves every day closed because it
+  // cannot know a real restaurant's week; a fixture does know, so it states one.
+  // Tests that need a closed day assert on the hours endpoint instead.
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+    weekday,
+    isClosed: false,
+    opensAt: '11:00',
+    closesAt: '23:00',
+  }));
+  const wroteHours = await manager(`${base}/hours`, { method: 'PUT', body: { hours } });
+  assert.equal(wroteHours.status, 200, `fixture hours failed: ${JSON.stringify(wroteHours.data)}`);
+
+  const patched = await manager(`${base}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      tagline: 'A fixture restaurant.',
+      cuisine: 'Test',
+      priceRange: '$$',
+      phone: '555-0100',
+      // A storefront hero is part of a configured restaurant, and the theme
+      // tests switch hero styles on this row. Host is allowedImageHosts()' default.
+      heroImageUrl: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=1200&q=80',
+    },
+  });
+  assert.equal(patched.status, 200, `fixture settings failed: ${JSON.stringify(patched.data)}`);
+
+  // Two tables: one to order against, one for the floor-management tests.
+  for (const [label, seats] of [
+    ['T1', 2],
+    ['T2', 4],
+  ] as const) {
+    const table = await manager(`${base}/tables`, { body: { label, zone: 'Dining room', seats } });
+    assert.equal(table.status, 201, `fixture table failed: ${JSON.stringify(table.data)}`);
+  }
+
+  // Menu: one category, one dish, and a required option group. The required
+  // group is what `orderableItem()` depends on, and it keeps the ordering tests
+  // exercising real option validation rather than a bare item.
+  const category = await manager(`${base}/menu/categories`, {
+    body: { name: 'Mains', description: 'Fixture dishes.' },
+  });
+  assert.equal(category.status, 201, `fixture category failed: ${JSON.stringify(category.data)}`);
+
+  const item = await manager(`${base}/menu/items`, {
+    body: {
+      categoryId: category.data.id,
+      name: 'Fixture Pasta',
+      description: 'A dish that exists only for tests.',
+      priceCents: 1800,
+      optionGroups: [
+        {
+          name: 'Portion',
+          minSelect: 1,
+          maxSelect: 1,
+          options: [
+            { name: 'Regular', priceDeltaCents: 0 },
+            { name: 'Large', priceDeltaCents: 500 },
+          ],
+        },
+      ],
+    },
+  });
+  assert.equal(item.status, 201, `fixture menu item failed: ${JSON.stringify(item.data)}`);
+
+  for (const role of ['waiter', 'kitchen'] as const) {
+    const created = await manager(`${base}/staff`, {
+      body: { name: `Fixture ${role}`, email: `fixture-${role}-${stamp}@example.com`, password, role },
+    });
+    assert.equal(created.status, 201, `fixture ${role} failed: ${JSON.stringify(created.data)}`);
+  }
+}
+
+/**
+ * Provision the fixture restaurant before any test runs.
+ *
+ * Node's test runner executes tests sequentially by default, so one `before`
+ * hook is enough; the promise is cached anyway, which makes a stray call safe.
+ * A failure here fails every test with the same message rather than leaving a
+ * confusing pile of 404s.
+ */
+before(async () => {
+  await fixture();
+});
+
 const MANAGER_BASE = `/api/manager/${SEEDED_SLUG}`;
 
 let menuCache: { id: string; optionIds: string[] } | null = null;
@@ -163,8 +307,6 @@ async function orderableItem(call: any) {
   }
   throw new Error('No orderable menu item with required options in seed data.');
 }
-
-const stamp = Date.now();
 
 /** A date a few days ahead, so lead-time and horizon checks both pass. */
 function openDate(daysAhead = 3): string {
@@ -527,8 +669,8 @@ test('managers can create staff, menus and tables that take effect immediately',
     const removedTable = await manager(`${MANAGER_BASE}/tables/${tableId}`, { method: 'DELETE' });
     assert.equal(removedTable.status, 200, 'test table is deleted');
     // DELETE soft-deletes, because orders reference the row. This table sits on
-    // the seeded restaurant, which cleanup refuses to touch, so remove it here
-    // by exact id — the suite must not degrade the real floor plan.
+    // the shared fixture restaurant, which other tests also use, so remove it
+    // here by exact id — the suite must not degrade its own floor plan.
     await sqlRows('delete from tables where id = $1', [tableId]);
   }
   const dishId = dish.data.item?.id ?? dish.data.id;
@@ -861,7 +1003,7 @@ test('a workspace login runs the floor and the kitchen but not administration', 
   const created = await manager(`${MANAGER_BASE}/staff`, {
     body: { name: 'Floor Tablet', email, password, role: 'workspace' },
   });
-  // The seeded restaurant is shared with every other test, and the one-workspace
+  // The fixture restaurant is shared with every other test, and the one-workspace
   // index is per restaurant, so this row must go before the suite can run again.
   t.after(async () => {
     await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
@@ -970,8 +1112,8 @@ test('the kitchen board closes a collected order only for floor-capable roles', 
 
 // ---------------------------------------------------------------------------
 // Customer authentication is a platform service. It must not depend on a
-// restaurant, a restaurant slug, or a seeded demo — a person signs in once and
-// then chooses where to eat.
+// restaurant or a restaurant slug — a person signs in once and then chooses
+// where to eat.
 // ---------------------------------------------------------------------------
 
 test('the customer sign-in page renders with no restaurant coupling', async () => {
@@ -984,9 +1126,9 @@ test('the customer sign-in page renders with no restaurant coupling', async () =
   assert.match(html, /any restaurant on the platform/);
 
   // No storefront links: a login page that links to /r/<slug> would tie the
-  // identity to a tenant that may not exist, and would leak which one is seeded.
+  // identity to a tenant that may not exist, and would leak which one exists.
   assert.doesNotMatch(html, /href="\/r\//, 'no storefront links on the sign-in page');
-  assert.doesNotMatch(html, /Osteria Lumina/i, 'no seeded restaurant branding');
+  assert.doesNotMatch(html, /Fixture Kitchen/i, 'no restaurant branding on the platform sign-in');
   assert.match(html, /href="\/restaurant"/, 'the way onward is the directory');
 });
 
@@ -1180,14 +1322,14 @@ test('a second customer on the same device cannot see the first one’s activity
 });
 
 test('each restaurant has its own storefront at /r/<slug>', async () => {
-  const response = await fetch(`${BASE}/r/osteria-lumina`, { redirect: 'manual' });
+  const response = await fetch(`${BASE}/r/${SEEDED_SLUG}`, { redirect: 'manual' });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /Osteria Lumina/, 'the guest site keeps the restaurant name');
+  assert.match(html, /Fixture Kitchen/, 'the guest site keeps the restaurant name');
   // Every internal link must stay inside this restaurant's prefix.
-  assert.match(html, /href="\/r\/osteria-lumina\/menu"/);
+  assert.match(html, new RegExp(`href="/r/${SEEDED_SLUG}/menu"`));
   assert.doesNotMatch(html, /href="\/menu"/, 'no link may escape the prefix');
-  assert.doesNotMatch(html, /href="\/r\/(?!osteria-lumina)[^"]+"/, 'no link may point at another restaurant');
+  assert.doesNotMatch(html, new RegExp(`href="/r/(?!${SEEDED_SLUG})[^"]+"`), 'no link may point at another restaurant');
 });
 
 test("a customer's thread is readable only by that account", async () => {
@@ -1269,16 +1411,16 @@ test('a provisioned restaurant gets its own public storefront and API', async ()
   assert.equal(created.status, 201, JSON.stringify(created.data));
 
   // The storefront is the point of the application, so a new restaurant must be
-  // reachable and show its own identity rather than the seeded one.
+  // reachable and show its own identity rather than the fixture's.
   const page = await fetch(`${BASE}/r/${slug}`, { redirect: 'manual' });
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /Public Kitchen/);
-  assert.doesNotMatch(html, /Osteria Lumina/, 'the seeded restaurant must not leak in');
+  assert.doesNotMatch(html, /Fixture Kitchen/, 'another restaurant must not leak in');
   assert.match(html, new RegExp(`href="/r/${slug}/menu"`));
 
   // The public API is tenant-scoped too: a new restaurant reads an empty menu,
-  // not the seeded 26 dishes.
+  // not another restaurant's dishes.
   const menu = await fetch(`${BASE}/api/menu?slug=${slug}`);
   assert.equal(menu.status, 200);
   const body = (await menu.json()) as { categories: { items: unknown[] }[] };
@@ -1288,7 +1430,7 @@ test('a provisioned restaurant gets its own public storefront and API', async ()
   assert.equal(details.status, 200);
   assert.equal(((await details.json()) as { restaurant: { slug: string } }).restaurant.slug, slug);
 
-  // An unknown tenant is a plain 404 and never falls back to the seeded one.
+  // An unknown tenant is a plain 404 and never falls back to another one.
   const missing = await fetch(`${BASE}/api/menu?slug=${slug}-nope`);
   assert.equal(missing.status, 404);
 });
@@ -1298,27 +1440,24 @@ test('an unknown restaurant slug is a 404, not another restaurant', async () => 
   assert.equal(response.status, 404);
 });
 
-test('the /restaurant directory lists exactly the real restaurants in the database', async () => {
+test('the /restaurant directory lists exactly the restaurants in the database', async () => {
   // The directory is the customer entry point: it must reflect the restaurants
   // table, not a hardcoded name, and every card must link to that tenant.
   //
-  // "Real" excludes the seeded sample, which is development data rather than a
-  // business. Comparing the rendered links against the table is a stronger
-  // assertion than checking one known name: it catches both a missing
-  // restaurant and a stray one, in either direction.
+  // Comparing the rendered links against the table is a stronger assertion than
+  // checking one known name: it catches both a missing restaurant and a stray
+  // one, in either direction. There is no demo restaurant to filter out any
+  // more — every row in the table is a restaurant someone created.
   const response = await fetch(`${BASE}/restaurant`);
   assert.equal(response.status, 200);
   const html = await response.text();
 
-  const real = await sqlRows(
-    `select slug, name from restaurants where is_demo = false order by slug`,
-    [],
-  );
+  const real = await sqlRows(`select slug, name from restaurants order by slug`, []);
   const listed = [...html.matchAll(/href="\/r\/([^"\/]+)"/g)].map((match) => match[1]);
   assert.deepEqual(
     [...new Set(listed)].sort(),
     real.map((row: { slug: string }) => row.slug),
-    'the directory links exactly the real restaurants',
+    'the directory links exactly the restaurants in the table',
   );
 
   for (const row of real) {
@@ -1330,19 +1469,12 @@ test('the /restaurant directory lists exactly the real restaurants in the databa
     listed.every((slug) => /^[a-z0-9-]+$/.test(slug)),
     `every link is a slug route, got ${listed.join(', ')}`,
   );
-
-  // The sample is not listed, but its storefront still resolves for anyone
-  // holding a printed link or QR code from a demonstration.
-  const demo = await sqlRows(`select slug from restaurants where is_demo = true limit 1`, []);
-  if (demo.length) {
-    assert.ok(!listed.includes(demo[0].slug), 'the sample is not offered as a business');
-    const storefront = await fetch(`${BASE}/r/${demo[0].slug}`, { redirect: 'manual' });
-    assert.equal(storefront.status, 200, 'but a direct link to the sample still works');
-  }
 });
 
 test('the legacy table QR path still forwards to the slug storefront', async () => {
   // Codes printed before per-restaurant URLs encode /restaurant/t/<token>.
+  // The fixture provisions its tables through the manager API, so this exercises
+  // the same token the real manager UI prints.
   // Assert, never skip: a silently skipped test here would let the printed
   // cards rot while the suite stayed green.
   const [table] = await sqlRows(
@@ -1352,7 +1484,7 @@ test('the legacy table QR path still forwards to the slug storefront', async () 
       limit 1`,
     [SEEDED_SLUG],
   );
-  assert.ok(table?.qr_token, `the seeded restaurant ${SEEDED_SLUG} needs an active table with a QR token`);
+  assert.ok(table?.qr_token, `the fixture restaurant ${SEEDED_SLUG} needs an active table with a QR token`);
 
   const response = await fetch(`${BASE}/restaurant/t/${table.qr_token}`, { redirect: 'manual' });
   assert.equal(response.status, 307);
@@ -1504,7 +1636,7 @@ test('creating a restaurant provisions an empty, owner-managed restaurant', asyn
   assert.match(String(page.data), /Provisioned Kitchen/, 'the console shows the new restaurant');
 });
 
-test('a new restaurant is isolated from the seeded one', async () => {
+test('a new restaurant is isolated from every other one', async () => {
   const owner = session();
   const email = `iso-${stamp}@example.com`;
   const password = 'OwnerPass123';
@@ -1522,14 +1654,14 @@ test('a new restaurant is isolated from the seeded one', async () => {
   // while it is being typed, and the server accepts the result.
   assert.equal(created.data.restaurant.slug, slug);
 
-  // The new manager must see their own empty menu, never Osteria's dishes.
+  // The new manager must see their own empty menu, never another's dishes.
   const manager = await staffSession({ email, password });
   const menu = await manager(`/api/manager/${slug}/menu`);
   assert.equal(menu.status, 200);
   const items = menu.data.categories.flatMap((category: { items: unknown[] }) => category.items);
   assert.deepEqual(items, [], 'a provisioned restaurant has no menu of its own');
   const page = await manager('/manager');
-  assert.doesNotMatch(String(page.data), /Diavola/, 'seeded dishes must not leak across restaurants');
+  assert.doesNotMatch(String(page.data), /Fixture Pasta/, 'another restaurant\'s dishes must not leak');
 });
 
 test('an owner cannot manage a restaurant they do not own', async () => {
@@ -1545,8 +1677,8 @@ test('an owner cannot manage a restaurant they do not own', async () => {
   });
   assert.equal(created.status, 201, JSON.stringify(created.data));
 
-  // The signed-in owner holds a platform session, not a staff session for
-  // Osteria. Reading or writing the seeded restaurant must be refused rather
+  // The signed-in owner holds a platform session, not a staff session for this
+  // restaurant. Reading or writing another restaurant must be refused rather
   // than authorised by "this person owns *a* restaurant".
   const read = await owner(`/api/manager/${SEEDED_SLUG}/restaurant`);
   assert.equal(read.status, 403);
@@ -1655,7 +1787,7 @@ test('a shared email asks which restaurant before signing in', async () => {
  * because an unrelated staff cookie is also present.
  */
 test('an owner is not blocked by a staff session from another restaurant', async () => {
-  // The seeded manager is a staff member at Osteria only.
+  // The fixture manager is a staff member at the fixture restaurant only.
   const staffCall = await staffSession(MANAGER);
 
   // A separate owner, with their own restaurant and no staff row anywhere.
@@ -1698,7 +1830,7 @@ test('an owner is not blocked by a staff session from another restaurant', async
     return { status: response.status, data };
   };
 
-  // The staff cookie belongs to Osteria and must still work there.
+  // The staff cookie belongs to the fixture restaurant and must still work there.
   const atSeed = await both(`${MANAGER_BASE}/restaurant`);
   assert.equal(atSeed.status, 200, 'the staff session still works at its own restaurant');
 
@@ -1879,8 +2011,9 @@ test('the cleanup script only deletes restaurants owned by test accounts', async
       'a real restaurant is never selected, even though its slug matches a fixture prefix',
     );
 
-    // The seeded restaurant has no owner account, so the guard excludes it too.
-    assert.ok(!slugs.includes(SEEDED_SLUG), 'the seeded restaurant is never selected');
+    // The fixture restaurant's owner is a test account, so cleanup selects it.
+    // That is the point: a fixture must never outlive the run that made it.
+    assert.ok(slugs.includes(SEEDED_SLUG), 'the fixture restaurant is selected for cleanup');
   } finally {
     // Clean up by exact id. These rows look like real data on purpose, so the
     // pattern-based cleanup must never be able to select them — which also
@@ -2218,7 +2351,7 @@ test('an uploaded image is served publicly and a disguised file is refused', asy
   // the whole form unsavable after an upload.
   const resave = await manager(`${MANAGER_BASE}/restaurant`, {
     method: 'PATCH',
-    body: { name: 'Osteria Lumina', logoUrl: `/api/assets/${asset.restaurant_id}/logo` },
+    body: { name: 'Fixture Kitchen', logoUrl: `/api/assets/${asset.restaurant_id}/logo` },
   });
   assert.equal(resave.status, 200, `saving a form with an uploaded logo must work: ${JSON.stringify(resave.data)}`);
 
@@ -2842,39 +2975,45 @@ test('a manager resetting their own password keeps the session they are using', 
 });
 
 // ---------------------------------------------------------------------------
-// The public directory. The seeded sample is development data, but it is not a
-// business: a guest browsing the directory must never be offered it as one.
+// The public directory. Nothing in this repository invents a business, so every
+// restaurant a guest can browse was created by a real owner.
 // ---------------------------------------------------------------------------
 
-test('the directory hides the sample restaurant once a real one exists', async () => {
-  // The seed marks its restaurant `is_demo`, and this suite has already created
-  // real restaurants through owner registration. So the directory must list the
-  // genuine ones and leave the sample out entirely — not merely label it.
-  const demo = await sqlRows(`select slug, name from restaurants where is_demo = true limit 1`, []);
-  assert.ok(demo.length > 0, 'the seed must provide a demo restaurant for this test to mean anything');
+test('no script creates a restaurant: the directory only ever shows real ones', async () => {
+  // The regression this guards: a setup step that inserts a fictional
+  // restaurant, which then appears in the directory as a business a guest could
+  // walk into. Migrations are the only thing a deploy runs, so assert they are
+  // schema-only, and assert every visible restaurant has an owner behind it.
+  const { readdir, readFile } = await import('node:fs/promises');
+  const files = (await readdir('db/migrations')).filter((f) => f.endsWith('.sql'));
+  assert.ok(files.length > 0, 'migrations exist');
 
-  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
-
-  for (const row of demo) {
+  for (const file of files) {
+    const sql = await readFile(`db/migrations/${file}`, 'utf8');
+    // Strip comments so prose describing the old demo does not trip this.
+    const code = sql
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
     assert.ok(
-      !html.includes(`href="/r/${row.slug}"`),
-      `the sample ${row.slug} must not be linked from the directory`,
+      !/insert\s+into\s+restaurants/i.test(code),
+      `${file} must not insert a restaurant; setup is done by a real owner`,
     );
   }
-  // The whole "sample" block, heading included, is gone from the populated list.
-  assert.ok(
-    !/Sample restaurant/i.test(html),
-    'no sample-restaurant section is rendered while real restaurants exist',
-  );
 
-  // At least one genuine restaurant is listed, so the assertions above are not
-  // passing on an empty page.
-  const real = await sqlRows(`select slug from restaurants where is_demo = false order by slug limit 1`, []);
-  assert.ok(real.length > 0, 'a real restaurant exists for this test');
-  assert.ok(html.includes(`href="/r/${real[0].slug}"`), 'the real restaurant is listed');
+  // Every listed restaurant is reachable and named. There is no demo row to
+  // exclude any more, so this also fails if one ever comes back.
+  const html = await fetch(`${BASE}/restaurant`).then((r) => r.text());
+  assert.ok(!/Sample restaurant/i.test(html), 'no sample-restaurant section is rendered');
+
+  const rows = await sqlRows(`select slug, name from restaurants order by slug`, []);
+  assert.ok(rows.length > 0, 'the suite provisioned at least one restaurant');
+  for (const row of rows) {
+    assert.ok(html.includes(`href="/r/${row.slug}"`), `${row.slug} is listed`);
+  }
 });
 
-test('an empty deployment offers the sample, a populated one never does', async () => {
+test('an empty deployment shows nothing rather than a sample business', async () => {
   // The directory's branch decision, exercised directly. Going through HTTP
   // cannot cover the empty case reliably: it needs a database with no real
   // restaurants, and the rest of this suite is busy creating them, so a
@@ -2895,8 +3034,8 @@ test('an empty deployment offers the sample, a populated one never does', async 
   });
   const real = entry('a-real-restaurant');
 
-  // An empty deployment has nothing to show. There is no sample to fall back
-  // on: a fictional business on a real directory is a trap for a guest.
+  // An empty deployment has nothing to show, and offers nothing in its place:
+  // a fictional business on a real directory is a trap for a guest.
   assert.deepEqual(directoryView([]), { kind: 'empty' });
 
   const populated = directoryView([real]);
@@ -2937,7 +3076,7 @@ test('a deployment with no restaurants has no tenant and no sample business', as
   // migrated fresh, is used. The code under test is the real code — only the
   // database is swapped.
   const admin = process.env.DATABASE_URL!;
-  const scratchName = `lumina_iso_${Date.now()}`;
+  const scratchName = `restaurant_iso_${Date.now()}`;
   const scratchUrl = admin.replace(/\/[^/]+$/, `/${scratchName}`);
 
   const { Pool } = await import('pg');
@@ -2965,9 +3104,9 @@ test('a deployment with no restaurants has no tenant and no sample business', as
       // `getPool` caches globally, so the cached pool and the URL are swapped
       // for the duration of this test and restored afterwards.
       const previousUrl = process.env.DATABASE_URL;
-      const g = globalThis as { __luminaPool?: unknown };
+      const g = globalThis as { __restaurantPool?: unknown };
       process.env.DATABASE_URL = scratchUrl;
-      delete g.__luminaPool;
+      delete g.__restaurantPool;
       try {
         const { listPublicRestaurants, directoryView, resolveRestaurant, isRestaurantConfigured } =
           await import('@/lib/restaurant');
@@ -2990,8 +3129,8 @@ test('a deployment with no restaurants has no tenant and no sample business', as
         // Restore the shared URL and close the scratch pool: `getPool` caches
         // globally, and a live connection would block the drop below.
         process.env.DATABASE_URL = previousUrl;
-        const cached = (globalThis as { __luminaPool?: { end: () => Promise<void> } }).__luminaPool;
-        delete g.__luminaPool;
+        const cached = (globalThis as { __restaurantPool?: { end: () => Promise<void> } }).__restaurantPool;
+        delete g.__restaurantPool;
         if (cached) await cached.end();
       }
     } finally {
@@ -3094,7 +3233,7 @@ test('a session older than the last password change is refused even if its row s
 
   // The row exists, but it predates the credential, so it must not authenticate.
   const stale = await fetch(`${BASE}/api/auth/staff/session`, {
-    headers: { cookie: `lumina_staff=${token}` },
+    headers: { cookie: `restaurant_staff=${token}` },
   }).then((r) => r.json());
   assert.notEqual(stale.kind, 'staff', 'a session older than the password change is refused');
 
@@ -3108,7 +3247,7 @@ test('a session older than the last password change is refused even if its row s
     [afterHash, staff.id, restaurant.id, staff.password_changed_at],
   );
   const fresh = await fetch(`${BASE}/api/auth/staff/session`, {
-    headers: { cookie: `lumina_staff=${afterToken}` },
+    headers: { cookie: `restaurant_staff=${afterToken}` },
   }).then((r) => r.json());
   assert.equal(fresh.kind, 'staff', 'a session created after the change is accepted');
 });
@@ -3281,7 +3420,7 @@ test('classic renders the photograph with nothing drawn over it', async () => {
   const manager = await staffSession(MANAGER);
   const before = await manager(`${MANAGER_BASE}/restaurant`);
   const original = before.data.restaurant;
-  assert.ok(original.hero_image_url, 'the demo restaurant has a hero image to show');
+  assert.ok(original.hero_image_url, 'the fixture restaurant has a hero image to show');
 
   // A strong primary colour makes any tint unmissable in the markup.
   const PINK = '#ff00aa';
@@ -3556,14 +3695,14 @@ test('the order page offers arrival slots on the restaurant clock', async () => 
   // The slots are now computed server-side from the restaurant's zone; this
   // checks the page carries the zone through to the client component.
   const call = await customerSession('tz');
-  const { timezone } = await sqlRows('select timezone from restaurants where slug = $1', ['osteria-lumina']).then(
+  const { timezone } = await sqlRows('select timezone from restaurants where slug = $1', [SEEDED_SLUG]).then(
     (rows) => rows[0] as { timezone: string },
   );
   assert.ok(timezone, 'the restaurant row carries a zone');
 
   // The order page hands that zone to the client component, which is what makes
   // the slot list line up with the restaurant's clock instead of the device's.
-  const orderPage = await call('/r/osteria-lumina/order?channel=advance');
+  const orderPage = await call(`/r/${SEEDED_SLUG}/order?channel=advance`);
   assert.equal(orderPage.status, 200);
   assert.ok(
     String(orderPage.data).includes(timezone),

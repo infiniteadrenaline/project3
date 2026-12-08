@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'lumina.table.v1';
+const STORAGE_KEY = 'restaurant.table.v1';
 
 export type TableContext = { token: string; label: string };
 

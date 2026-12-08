@@ -34,6 +34,11 @@ export const TEST_RESTAURANT_SLUGS = [
   'reorder-%',
   'dirsample-%',
   'test-kitchen',
+  // The suite's own restaurant, provisioned through the owner API at startup.
+  'fixture-%',
+  // The second restaurant in the cross-restaurant account test. Its owner is
+  // `platform-owner-%`; without both patterns it survived every cleanup run.
+  'platform-%',
 ];
 
 /** Staff and owner accounts created by the suite. */
@@ -58,6 +63,8 @@ export const TEST_ACCOUNT_EMAILS = [
   'custom-%@example.com',
   'reorder-%@example.com',
   'dirsample-%@example.com',
+  'fixture-%@example.com',
+  'platform-owner-%@example.com',
 ];
 
 /**

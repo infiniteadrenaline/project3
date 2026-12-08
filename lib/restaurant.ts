@@ -42,10 +42,8 @@ export type Restaurant = {
   menu_layout: string;
   menu_columns: number;
   sections: unknown;
-  /** Platform account that owns this restaurant; null for seed/demo data. */
+  /** Platform account that owns this restaurant; null until an owner claims it. */
   owner_account_id: string | null;
-  /** True only for data created by `db/seed.ts`; hidden from the public directory. */
-  is_demo: boolean;
 };
 
 export type OpeningHour = {
@@ -175,13 +173,11 @@ export function directoryView(restaurants: DirectoryEntry[]): DirectoryView {
 }
 
 /**
- * Every real restaurant that can be visited, for the customer-facing directory.
+ * Every restaurant that can be visited, for the customer-facing directory.
  *
- * Seeded demonstration data is excluded. `db/seed.ts` marks its restaurant
- * `is_demo`, so the directory never offers sample data as a real business; the
- * demo one stays reachable by its own URL for trying the product out. A
- * restaurant created through the product never has the flag, so it is public by
- * construction rather than by remembering to publish it.
+ * Every row is a real business: nothing in the repository creates one except an
+ * owner going through /owner, so there is no sample data to filter out and no
+ * publish step to forget. A restaurant exists because someone registered it.
  *
  * Ordering is by name so the list is stable between requests. Hours are fetched
  * for every restaurant in one query and grouped in memory: asking per
@@ -191,7 +187,6 @@ export function directoryView(restaurants: DirectoryEntry[]): DirectoryView {
 export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
   const restaurants = await query<Restaurant>(
     `select * from restaurants
-      where is_demo = false
       order by lower(name), slug`,
   );
   if (restaurants.length === 0) return [];
