@@ -62,6 +62,12 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
 - **Restaurant wall clock, not server time.** `lib/timezone.ts` converts between
   a named IANA zone (`restaurants.timezone`) and instants. Never build a date
   with `new Date('2026-05-04T19:30')` — Vercel runs UTC and the booking shifts.
+- **Never format a time with `toLocale*`.** It renders the viewer's zone, so the
+  staff board and order history show the wrong hour to anyone outside it. Use
+  `formatInstant(iso, timezone)` for instants and `formatWallClock('19:30')` for
+  stored wall clocks. Likewise never compare dates with SQL `current_date` — it
+  is UTC, which is already tomorrow by 4pm Pacific; pass `todayInZone(timezone)`
+  instead.
 - **`lib/page-guard.ts` redirects, never throws.** Throwing in a server component
   renders Next's 500 error page. A denied role is redirected to a board it can
   use (kitchen → `/staff/kitchen`, others → `/staff`).

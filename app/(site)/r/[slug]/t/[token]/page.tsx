@@ -49,6 +49,7 @@ export default async function TableEntryPage({
           tableToken={token}
           tableLabel={table.label}
           restaurantName={restaurant.name}
+          timezone={restaurant.timezone}
           openingTime={null}
           closingTime={null}
         />

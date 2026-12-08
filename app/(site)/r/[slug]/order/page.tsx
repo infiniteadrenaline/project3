@@ -38,6 +38,7 @@ export default async function OrderPage({
           channel={channel}
           tables={tables}
           restaurantName={restaurant.name}
+          timezone={restaurant.timezone}
           openingTime={today && !today.is_closed ? formatTime(today.opens_at) : null}
           closingTime={today && !today.is_closed ? formatTime(today.closes_at) : null}
         />

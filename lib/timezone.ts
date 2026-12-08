@@ -94,6 +94,50 @@ export function todayInZone(timeZone: string, now = new Date()): string {
 }
 
 /**
+ * Format a restaurant wall clock ("19:30") as "7:30 PM".
+ *
+ * Client components cannot import `lib/site.ts` (it pulls in `next/navigation`),
+ * and `toLocaleTimeString` would render the viewer's zone instead of the
+ * restaurant's, so the label is built from the wall clock directly.
+ */
+export function formatWallClock(time: string): string {
+  const [hour, minute] = time.split(':').map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return time;
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  const display = hour % 12 === 0 ? 12 : hour % 12;
+  return `${display}:${String(minute).padStart(2, '0')} ${suffix}`;
+}
+
+/**
+ * Render an instant (a `timestamptz` from the API) on the restaurant's clock.
+ *
+ * The server stores arrival times as real instants; printing them with
+ * `toLocaleTimeString` would show the guest's device zone, which for someone
+ * booking from another state is a different hour than the one they picked.
+ */
+export function formatInstant(
+  instant: string | Date,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const date = typeof instant === 'string' ? new Date(instant) : instant;
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', { ...options, timeZone: safeTimeZone(timeZone) }).format(date);
+}
+
+/** Minutes since midnight for an "HH:MM" wall clock. */
+export function minutesOfDay(time: string): number {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+/** "HH:MM" for a count of minutes since midnight, wrapping past 24h. */
+export function clockFromMinutes(minutes: number): string {
+  const wrapped = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+}
+
+/**
  * Weekday of a plain calendar date, as 0=Sunday..6=Saturday.
  *
  * A `YYYY-MM-DD` value is a date, not an instant, so its weekday must not depend

@@ -8,6 +8,7 @@ import { StatusBadge, channelLabel } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/Toast';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { Sheet } from '@/components/ui/Sheet';
+import { formatInstant } from '@/lib/timezone';
 
 export type StaffOrder = {
   id: string;
@@ -41,7 +42,14 @@ function elapsed(iso: string): string {
   return minutes < 1 ? 'just now' : `${minutes} min`;
 }
 
-export function OrdersBoard({ role }: { role: 'waiter' | 'kitchen' | 'manager' }) {
+export function OrdersBoard({
+  role,
+  timezone,
+}: {
+  role: 'waiter' | 'kitchen' | 'manager';
+  /** The restaurant's IANA zone: arrivals are shown on its clock, not the device's. */
+  timezone: string;
+}) {
   const toast = useToast();
   const [orders, setOrders] = useState<StaffOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -236,7 +244,7 @@ export function OrdersBoard({ role }: { role: 'waiter' | 'kitchen' | 'manager' }
                 label="Arrival"
                 value={
                   detail.arrival_time
-                    ? new Date(detail.arrival_time).toLocaleString('en-US', {
+                    ? formatInstant(detail.arrival_time, timezone, {
                         weekday: 'short',
                         hour: 'numeric',
                         minute: '2-digit',
@@ -244,7 +252,10 @@ export function OrdersBoard({ role }: { role: 'waiter' | 'kitchen' | 'manager' }
                     : '—'
                 }
               />
-              <Info label="Placed" value={new Date(detail.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} />
+              <Info
+                label="Placed"
+                value={formatInstant(detail.created_at, timezone, { hour: 'numeric', minute: '2-digit' })}
+              />
             </div>
 
             {detail.notes ? (
