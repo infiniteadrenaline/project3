@@ -54,6 +54,16 @@ unless `ALLOW_REMOTE_TESTS=1`.
   seven closed `opening_hours` rows and one manager, nothing else.
 - **Post-login redirects go through `lib/redirects.ts`.** Never trust `?next=`
   directly; the helper enforces same-origin and a path-boundary prefix check.
+- **`/login` is a gateway, not a login.** It renders one door per identity and
+  links to `/login/customer`, `/staff/login` and `/owner/login`. It reads the
+  three sessions only to label each door as already signed in; it must never
+  post credentials or share a cookie between experiences. Anything that needs a
+  single entry point links here instead of to a role-specific page.
+- **`lib/auth.ts` is server-only** (`next/headers`). A client component cannot
+  import `staffCan` or any role helper. Compute the decision in the page and
+  pass a plain boolean prop — the kitchen board takes `canComplete`, for
+  instance. Importing it into a `'use client'` file builds, then 500s at runtime
+  with a "needs next/headers" error.
 - **QR URLs include the slug**: `${appUrl}/r/${slug}/t/${qr_token}`. Printed
   codes from the manager page embed this. Old codes still resolve because
   `app/(site)/restaurant/t/[token]/` looks the token up and forwards.

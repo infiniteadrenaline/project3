@@ -150,6 +150,12 @@ export function StaffShell({
               {ROLE_LABEL[staff.role]}
             </span>
             <span className="hidden text-[13px] text-ink-700 md:inline">{staff.name}</span>
+            <Link
+              href="/login"
+              className="hidden rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-ink-900 sm:inline"
+            >
+              Switch account
+            </Link>
             <button
               type="button"
               onClick={logout}
