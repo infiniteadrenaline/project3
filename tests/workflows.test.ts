@@ -3656,6 +3656,51 @@ test('a missing column is reported as a schema problem, not a generic failure', 
 });
 
 // ---------------------------------------------------------------------------
+// The reset path. `npm run db:reset` drops every table, so it is the one
+// command in the repository that can destroy a live restaurant's data. It used
+// to be `migrate && seed` and therefore non-destructive; now that it resets, it
+// has to refuse anything that is not this machine.
+// ---------------------------------------------------------------------------
+
+test('a schema reset refuses a non-local database', async () => {
+  const { isLoopbackHost, runMigrations } = await import('@/db/migrate');
+
+  // Hosted databases are never loopback, which is the whole safety argument.
+  for (const remote of [
+    'postgresql://user:pw@db.example.neon.tech/restaurant',
+    'postgresql://user:pw@ep-cool-123-pooler.us-east-2.aws.neon.tech/neondb',
+    'postgresql://user:pw@aws-0-us-east-1.pooler.supabase.com:6543/postgres',
+    'postgresql://user:pw@10.0.0.5:5432/restaurant',
+  ]) {
+    assert.equal(isLoopbackHost(remote), false, `${remote} is not this machine`);
+  }
+  for (const local of [
+    'postgresql://u:p@localhost:5432/lumina',
+    'postgresql://u:p@127.0.0.1:5432/lumina',
+    'postgresql://u:p@[::1]:5432/lumina',
+  ]) {
+    assert.equal(isLoopbackHost(local), true, `${local} is this machine`);
+  }
+
+  // A reset against a remote URL must fail before it touches anything, and the
+  // message has to say what was at stake rather than just "forbidden".
+  const previous = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgresql://user:pw@db.example.neon.tech/restaurant';
+  try {
+    await assert.rejects(
+      () => runMigrations({ reset: true }),
+      (error: Error) => /Refusing to reset a non-local database/.test(error.message),
+      'a remote reset is refused',
+    );
+    // A plain migrate is still allowed: it is additive and idempotent, which is
+    // how a deployment applies new migrations to production.
+    assert.equal(isLoopbackHost(process.env.DATABASE_URL!), false);
+  } finally {
+    process.env.DATABASE_URL = previous;
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Timezone: a restaurant's clock is the one that matters, not the viewer's.
 // These three bugs were all the same mistake — reading a device clock where the
 // restaurant's clock was meant — so they are tested as pure functions and then

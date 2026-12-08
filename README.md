@@ -78,6 +78,12 @@ are no restaurants yet, and nothing pretends otherwise.
 `npm run db:reset` drops the schema and re-applies every migration. It creates no
 data either, so it is the way to get back to a clean, empty deployment.
 
+Because it drops every table, `db:reset` refuses a database that is not on this
+machine. A hosted URL (Neon, Supabase, Vercel Postgres) is rejected before
+anything is touched, so a stray `db:reset` cannot empty production. Deployments
+never run it anyway: they run `db:migrate`, which is additive. If you genuinely
+need to reset a disposable remote database, set `ALLOW_REMOTE_RESET=1`.
+
 `npm test` needs a server to drive, and that server must have `RATE_LIMIT_DISABLED=1`
 in its own environment: the suite signs in dozens of times from one IP and the
 limiter would otherwise start answering 429. Either `npm run dev` in another
@@ -714,6 +720,9 @@ build-time data access. The runtime needs Postgres and four settings.
    ```bash
    DATABASE_URL='postgresql://…' DATABASE_SSL=require npm run db:migrate
    ```
+
+   Use `db:migrate` here, never `db:reset`. The reset command drops every table
+   and refuses to run against a non-local host for exactly that reason.
 
 4. Deploy, then register at `/owner/register` and create the restaurant at
    `/owner`. Sign in to `/manager` and add hours, menu, tables and staff. This is

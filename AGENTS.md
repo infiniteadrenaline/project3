@@ -10,7 +10,7 @@ deployment.
 
 ```bash
 npm run db:migrate            # apply db/migrations in order (checksummed, idempotent)
-npm run db:reset              # drop schema and re-apply every migration
+npm run db:reset              # drop schema and re-apply every migration (local only)
 npm run db:doctor             # inspect schema/migration health
 npm run typecheck
 npm run build
@@ -114,6 +114,10 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **Cleaning test data.** `scripts/clear-test-data.ts` matches customers by the
   reserved `@example.com` domain and staff by email pattern, so new tests must add
   their fixtures to those lists or rows survive cleanup.
+- **`db:reset` is destructive and refuses non-local databases.** It runs
+  `drop schema public cascade`, so `assertResetAllowed()` in `db/migrate.ts`
+  rejects any connection string that is not loopback unless
+  `ALLOW_REMOTE_RESET=1` is set. Deployments only ever run `db:migrate`.
 - **There are no default credentials.** A manager's password is whatever the
   owner chose at registration, because provisioning copies the owner's hash. No
   password is documented, generated or defaulted anywhere in the codebase.
