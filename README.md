@@ -51,6 +51,13 @@ npm run dev                    # http://localhost:3000
 npm test                       # workflow tests, needs a running server
 ```
 
+`DATABASE_URL` must point at a reachable Postgres before anything works. With
+no listener on the configured host, every auth call fails identically with an
+opaque `500 internal_error` — `.env.local` defaults to `127.0.0.1:5432`, so a
+stopped or missing local server looks like a broken registration form rather
+than a connection error. Check `npm run db:migrate` first; if it cannot connect,
+the app cannot either.
+
 Then open:
 
 - `http://localhost:3000/` — the platform landing page

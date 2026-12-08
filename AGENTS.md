@@ -174,3 +174,26 @@ unless `ALLOW_REMOTE_TESTS=1`.
 
 Files are applied in filename order and hashed into `schema_migrations`.
 Editing an already-applied file throws by design — add a new migration instead.
+
+## Local Postgres in this sandbox
+
+The sandbox has no Postgres running by default, and `.env.local` points at
+`127.0.0.1:5432`. With no listener every auth endpoint returns the same opaque
+`500 internal_error`, which reads like a logic bug rather than a dead database.
+Confirm connectivity with `npm run db:migrate` before debugging any handler.
+
+Passwordless `sudo` and `/usr/bin/docker` are available. A working local server:
+
+```bash
+sudo apt-get install -y postgresql postgresql-contrib
+sudo -u postgres /usr/lib/postgresql/17/bin/initdb -D /tmp/pgdata -U postgres
+sudo -u postgres /usr/lib/postgresql/17/bin/pg_ctl -D /tmp/pgdata \
+  -l /tmp/pglog.txt -o "-p 5432 -k /tmp" start
+# then create the role/db named in DATABASE_URL over TCP, since the default
+# socket path differs from the initdb cluster's:
+sudo -u postgres psql -h 127.0.0.1 -c "create role lumina login password '...' superuser;"
+sudo -u postgres psql -h 127.0.0.1 -c "create database lumina owner lumina;"
+```
+
+The cluster lives in `/tmp`, so it disappears when the sandbox resets. Re-running
+`db:migrate` and `db:seed` restores the demo restaurant from scratch.

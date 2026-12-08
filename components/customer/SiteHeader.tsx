@@ -46,6 +46,22 @@ export function SiteHeader({
     window.location.assign(base);
   };
 
+  // The storefront is reachable directly from a QR code or bookmark, so it
+  // needs its own way back to the platform rather than relying on browser
+  // history that a scanned link never created.
+  const backToPlatform = (onNavigate?: () => void) => (
+    <Link
+      href="/"
+      onClick={onNavigate}
+      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12px] font-medium text-ink-600 transition-colors hover:bg-cream-200/60 hover:text-ink-900"
+    >
+      <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 6l-6 6 6 6" />
+      </svg>
+      All restaurants
+    </Link>
+  );
+
   return (
     <header className="site-surface sticky top-0 z-40 border-b backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4">
@@ -89,6 +105,8 @@ export function SiteHeader({
         </nav>
 
         <div className="flex items-center gap-2">
+          <span className="hidden sm:inline-flex">{backToPlatform()}</span>
+
           <span
             className={clsx(
               'hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ring-1 ring-inset sm:inline-flex',
@@ -146,6 +164,7 @@ export function SiteHeader({
       {menuOpen ? (
         <div className="site-surface border-t md:hidden">
           <nav className="container-page grid gap-0.5 py-2" aria-label="Sections">
+            <span className="px-3 py-1.5 sm:hidden">{backToPlatform(() => setMenuOpen(false))}</span>
             {LINKS.map((link) => (
               <Link
                 key={link.path}
