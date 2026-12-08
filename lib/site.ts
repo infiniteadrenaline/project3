@@ -22,6 +22,8 @@ export type SiteRestaurant = {
   logoText: string | null;
   accentColor: string;
   acceptsOrders: boolean;
+  /** IANA zone the restaurant's clock runs on; client components format instants with it. */
+  timezone: string;
   reservation: { maxPartySize: number; minLeadMinutes: number; maxAdvanceDays: number };
   /** Everything the owner customised. Resolved once here so pages just render it. */
   theme: ThemeSettings;
@@ -65,6 +67,7 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
       logoText: restaurant.logo_text,
       accentColor: restaurant.accent_color,
       acceptsOrders: restaurant.accepts_orders,
+      timezone: restaurant.timezone,
       reservation: {
         maxPartySize: restaurant.max_party_size,
         minLeadMinutes: restaurant.min_lead_minutes,

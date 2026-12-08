@@ -6,6 +6,8 @@ import { listReservations } from '@/lib/reservations';
 import { listOrders } from '@/lib/orders';
 import { StatusBadge, channelLabel } from '@/components/ui/StatusBadge';
 import { formatMoney } from '@/lib/money';
+import { getRestaurantById } from '@/lib/restaurant';
+import { formatInstant, todayInZone } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +23,12 @@ export default async function StaffOverviewPage() {
   const staff = await requireStaffPage();
   const isKitchen = staff.role === 'kitchen';
 
+  // "Today" is the restaurant's date, not the database's (UTC) one: from 4pm
+  // Pacific the UTC date is already tomorrow, which zeroes the dinner service.
+  const restaurant = await getRestaurantById(staff.restaurantId);
+  const timezone = restaurant?.timezone ?? 'UTC';
+  const todayISO = todayInZone(timezone);
+
   const [counts, conversations, reservations, orders, today] = await Promise.all([
     queryOne<{
       unread_messages: number;
@@ -33,11 +41,11 @@ export default async function StaffOverviewPage() {
       `select
          (select count(*)::int from conversations where restaurant_id = $1 and unread_for_staff and status='open') as unread_messages,
          (select count(*)::int from reservations where restaurant_id = $1 and status='pending') as pending_reservations,
-         (select count(*)::int from reservations where restaurant_id = $1 and status='confirmed' and reservation_date = current_date) as arriving_today,
+         (select count(*)::int from reservations where restaurant_id = $1 and status='confirmed' and reservation_date = $2::date) as arriving_today,
          (select count(*)::int from orders where restaurant_id = $1 and status='submitted') as incoming_orders,
          (select count(*)::int from orders where restaurant_id = $1 and status in ('accepted','preparing')) as preparing_orders,
          (select count(*)::int from orders where restaurant_id = $1 and status='ready') as ready_orders`,
-      [staff.restaurantId],
+      [staff.restaurantId, todayISO],
     ),
     isKitchen ? Promise.resolve([]) : listConversations(staff.restaurantId, 4, { awaitingStaffOnly: true }),
     isKitchen ? Promise.resolve([]) : listReservations(staff.restaurantId, { statuses: ['pending', 'confirmed', 'seated'], limit: 4 }),
@@ -46,8 +54,9 @@ export default async function StaffOverviewPage() {
       `select coalesce(sum(subtotal_cents),0)::int as revenue,
               count(*)::int as completed
          from orders
-        where restaurant_id = $1 and status = 'completed' and completed_at::date = current_date`,
-      [staff.restaurantId],
+        where restaurant_id = $1 and status = 'completed'
+          and completed_at at time zone $2 = $3::date`,
+      [staff.restaurantId, timezone, todayISO],
     ),
   ]);
 
@@ -79,7 +88,7 @@ export default async function StaffOverviewPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.22em] text-terracotta-600 uppercase">
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            {formatInstant(new Date(), timezone, { weekday: 'long', month: 'long', day: 'numeric' })}
           </p>
           <h1 className="mt-1.5 font-display text-2xl font-semibold text-ink-900 sm:text-3xl">
             {attention === 0 ? 'All caught up' : `${attention} ${attention === 1 ? 'thing needs' : 'things need'} attention`}

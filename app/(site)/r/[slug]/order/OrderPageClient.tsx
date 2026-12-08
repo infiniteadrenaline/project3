@@ -10,6 +10,7 @@ import { Field, Input, SegmentedControl, Select, Textarea } from '@/components/u
 import { api, errorMessage, guestApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { formatMoney } from '@/lib/money';
+import { clockFromMinutes, formatWallClock, nowInZone } from '@/lib/timezone';
 import { rememberTable, useRememberedTable } from '@/components/customer/table-context';
 import type { OrderRow } from '@/lib/orders';
 
@@ -25,6 +26,7 @@ export function OrderPageClient({
   tableLabel,
   tables,
   restaurantName,
+  timezone,
   openingTime,
   closingTime,
 }: {
@@ -34,6 +36,8 @@ export function OrderPageClient({
   tableLabel?: string;
   tables?: TableOption[];
   restaurantName: string;
+  /** The restaurant's IANA zone: arrival slots are offered on its clock. */
+  timezone: string;
   openingTime: string | null;
   closingTime: string | null;
 }) {
@@ -68,18 +72,16 @@ export function OrderPageClient({
   const arrivalOptions = useMemo(() => {
     if (channel !== 'advance') return [];
     const options: { value: string; label: string }[] = [];
-    const base = new Date();
-    // Arrival slots align to the quarter hour so the kitchen can plan.
-    base.setMinutes(Math.ceil((base.getMinutes() + 10) / 15) * 15, 0, 0);
+    // Slots align to the quarter hour on the *restaurant's* clock, because the
+    // API reads the submitted "HH:MM" as a restaurant wall clock, not the guest's.
+    const now = nowInZone(timezone);
+    const base = Math.ceil((now.hour * 60 + now.minute + 10) / 15) * 15;
     for (let index = 0; index < 16; index += 1) {
-      const slot = new Date(base.getTime() + index * 15 * 60_000);
-      options.push({
-        value: `${String(slot.getHours()).padStart(2, '0')}:${String(slot.getMinutes()).padStart(2, '0')}`,
-        label: slot.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
-      });
+      const value = clockFromMinutes(base + index * 15);
+      options.push({ value, label: formatWallClock(value) });
     }
     return options;
-  }, [channel]);
+  }, [channel, timezone]);
 
   // A guest who scanned a table code keeps that table even after browsing the menu.
   const effectiveTableToken = tableToken ?? (table === '__qr__' ? remembered?.token : undefined);

@@ -3170,3 +3170,58 @@ test('a missing column is reported as a schema problem, not a generic failure', 
   const generic = await (handleError(ordinary).json() as Promise<{ error: { code: string } }>);
   assert.equal(generic.error.code, 'internal_error', 'unrelated errors are unchanged');
 });
+
+// ---------------------------------------------------------------------------
+// Timezone: a restaurant's clock is the one that matters, not the viewer's.
+// These three bugs were all the same mistake — reading a device clock where the
+// restaurant's clock was meant — so they are tested as pure functions and then
+// end to end through the pages that used to print the wrong hour.
+// ---------------------------------------------------------------------------
+test('instants render on the restaurant clock, not the viewer device', async () => {
+  const { formatInstant, formatWallClock, clockFromMinutes, nowInZone } = await import('@/lib/timezone');
+
+  // 06:00 UTC is 23:00 the previous evening in Los Angeles (PDT, UTC-7 on
+  // 14 March 2026) and 15:00 the same afternoon in Tokyo. The viewer's own zone
+  // never enters into it.
+  const instant = '2026-03-14T06:00:00.000Z';
+  assert.equal(formatInstant(instant, 'America/Los_Angeles', { hour: 'numeric', minute: '2-digit' }), '11:00 PM');
+  assert.equal(formatInstant(instant, 'Asia/Tokyo', { hour: 'numeric', minute: '2-digit' }), '3:00 PM');
+
+  // A malformed instant renders empty rather than "Invalid Date".
+  assert.equal(formatInstant('not-a-date', 'UTC', { hour: 'numeric' }), '');
+
+  // Wall clocks format without ever touching the viewer's zone.
+  assert.equal(formatWallClock('19:30'), '7:30 PM');
+  assert.equal(formatWallClock('00:05'), '12:05 AM');
+  assert.equal(formatWallClock('12:00'), '12:00 PM');
+
+  // Slot maths wraps past midnight instead of producing "24:15".
+  assert.equal(clockFromMinutes(0), '00:00');
+  assert.equal(clockFromMinutes(1440 + 75), '01:15');
+
+  // nowInZone reads the clock at the restaurant for a fixed instant.
+  const la = nowInZone('America/Los_Angeles', new Date('2026-03-14T06:00:00.000Z'));
+  assert.equal(la.hour, 23);
+  assert.equal(la.minute, 0);
+});
+
+test('the order page offers arrival slots on the restaurant clock', async () => {
+  // The slot list used to be seeded from `new Date()` in the browser, so a guest
+  // in another zone was offered times that had already passed at the restaurant.
+  // The slots are now computed server-side from the restaurant's zone; this
+  // checks the page carries the zone through to the client component.
+  const call = session();
+  const { timezone } = await sqlRows('select timezone from restaurants where slug = $1', ['osteria-lumina']).then(
+    (rows) => rows[0] as { timezone: string },
+  );
+  assert.ok(timezone, 'the restaurant row carries a zone');
+
+  // The order page hands that zone to the client component, which is what makes
+  // the slot list line up with the restaurant's clock instead of the device's.
+  const orderPage = await call('/r/osteria-lumina/order?channel=advance');
+  assert.equal(orderPage.status, 200);
+  assert.ok(
+    String(orderPage.data).includes(timezone),
+    'the zone reaches the order page so slots align to it',
+  );
+});

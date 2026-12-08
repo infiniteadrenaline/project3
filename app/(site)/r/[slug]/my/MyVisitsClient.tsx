@@ -8,6 +8,7 @@ import { StatusBadge, channelLabel } from '@/components/ui/StatusBadge';
 import { clsx } from '@/lib/clsx';
 import { useToast } from '@/components/ui/Toast';
 import { formatMoney } from '@/lib/money';
+import { formatInstant } from '@/lib/timezone';
 
 type OrderItem = {
   id: string;
@@ -47,9 +48,12 @@ const ORDER_STEPS = ['submitted', 'accepted', 'preparing', 'ready', 'completed']
 export function MyVisitsClient({
   restaurantSlug,
   initialOrderToken,
+  timezone,
 }: {
   restaurantSlug: string;
   initialOrderToken?: string;
+  /** The restaurant's IANA zone: every instant below is shown on its clock. */
+  timezone: string;
 }) {
   const toast = useToast();
   const [tab, setTab] = useState<'orders' | 'reservations'>('orders');
@@ -159,14 +163,14 @@ export function MyVisitsClient({
           ) : null}
 
           {activeOrders.map((order) => (
-            <OrderCard key={order.id} order={order} />
+            <OrderCard key={order.id} order={order} timezone={timezone} />
           ))}
 
           {pastOrders.length ? (
             <>
               <h2 className="pt-4 text-[12px] font-semibold tracking-wide text-ink-500 uppercase">Earlier</h2>
               {pastOrders.map((order) => (
-                <OrderCard key={order.id} order={order} muted />
+                <OrderCard key={order.id} order={order} timezone={timezone} muted />
               ))}
             </>
           ) : null}
@@ -241,7 +245,7 @@ export function MyVisitsClient({
   );
 }
 
-function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
+function OrderCard({ order, timezone, muted }: { order: Order; timezone: string; muted?: boolean }) {
   const stepIndex = ORDER_STEPS.indexOf(order.status as (typeof ORDER_STEPS)[number]);
   const cancelled = ['rejected', 'cancelled'].includes(order.status);
 
@@ -254,7 +258,7 @@ function OrderCard({ order, muted }: { order: Order; muted?: boolean }) {
             {channelLabel(order.channel)}
             {order.table_label ? ` · Table ${order.table_label}` : ''}
             {order.arrival_time
-              ? ` · arriving ${new Date(order.arrival_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+              ? ` · arriving ${formatInstant(order.arrival_time, timezone, { hour: 'numeric', minute: '2-digit' })}`
               : ''}
             {' · '}
             {new Date(order.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}

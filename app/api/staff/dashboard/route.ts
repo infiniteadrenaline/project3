@@ -5,6 +5,8 @@ import { listConversations } from '@/lib/messaging';
 import { listReservations } from '@/lib/reservations';
 import { listOrders } from '@/lib/orders';
 import { latestEventId } from '@/lib/events';
+import { getRestaurantById } from '@/lib/restaurant';
+import { todayInZone } from '@/lib/timezone';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +18,12 @@ export const dynamic = 'force-dynamic';
 export const GET = route(async () => {
   const staff = await requireStaff();
   const seesFrontOfHouse = staff.role !== 'kitchen';
+
+  // The restaurant's date, not the database's UTC date: from 4pm Pacific the
+  // UTC date is already tomorrow, so "arriving today" would read zero all evening.
+  const restaurant = await getRestaurantById(staff.restaurantId);
+  const timezone = restaurant?.timezone ?? 'UTC';
+  const todayISO = todayInZone(timezone);
 
   const [counts, conversations, reservations, orders, cursor] = await Promise.all([
     queryOne<{
@@ -35,12 +43,12 @@ export const GET = route(async () => {
          (select count(*)::int from reservations where restaurant_id = $1 and status = 'pending') as pending_reservations,
          (select count(*)::int from reservations where restaurant_id = $1 and status = 'confirmed') as confirmed_reservations,
          (select count(*)::int from reservations where restaurant_id = $1 and status = 'confirmed'
-            and reservation_date = current_date) as arriving_today,
+            and reservation_date = $2::date) as arriving_today,
          (select count(*)::int from orders where restaurant_id = $1 and status = 'submitted') as incoming_orders,
          (select count(*)::int from orders where restaurant_id = $1 and status in ('accepted','preparing')) as preparing_orders,
          (select count(*)::int from orders where restaurant_id = $1 and status = 'ready') as ready_orders,
          (select count(*)::int from staff_users where restaurant_id = $1 and status = 'pending') as pending_staff`,
-      [staff.restaurantId],
+      [staff.restaurantId, todayISO],
     ),
     seesFrontOfHouse
       ? listConversations(staff.restaurantId, 6, { awaitingStaffOnly: true })
@@ -54,8 +62,9 @@ export const GET = route(async () => {
 
   const today = await query<{ revenue_cents: number; orders: number }>(
     `select coalesce(sum(subtotal_cents), 0)::int as revenue_cents, count(*)::int as orders
-       from orders where restaurant_id = $1 and status = 'completed' and completed_at::date = current_date`,
-    [staff.restaurantId],
+       from orders where restaurant_id = $1 and status = 'completed'
+        and completed_at at time zone $2 = $3::date`,
+    [staff.restaurantId, timezone, todayISO],
   );
 
   return ok({

@@ -18,7 +18,11 @@ export default async function MyVisitsPage({
   const { restaurant } = await getSiteContext(slug);
   return (
     <ToastProvider>
-      <MyVisitsClient restaurantSlug={restaurant.slug} initialOrderToken={search.order} />
+      <MyVisitsClient
+        restaurantSlug={restaurant.slug}
+        initialOrderToken={search.order}
+        timezone={restaurant.timezone}
+      />
     </ToastProvider>
   );
 }
