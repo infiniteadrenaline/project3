@@ -37,16 +37,40 @@ const KITCHEN = { email: 'kitchen@osterialumina.com', password: 'Lumina!2026' };
 /** Display name seeded for the manager account, used to assert thread ownership. */
 const MANAGER_NAME = 'Giulia Ferraro';
 
+/**
+ * Public endpoints that are scoped to one restaurant. The browser client always
+ * names the tenant via `siteApi`, so the helper below does the same; a test that
+ * needs to prove the server *rejects* a slug-less request passes `{ noSlug: true }`.
+ */
+const TENANT_PATHS = [
+  '/api/menu',
+  '/api/restaurant',
+  '/api/orders',
+  '/api/reservations',
+  '/api/conversations',
+  '/api/events',
+  '/api/tables',
+];
+
+function isTenantPath(path: string): boolean {
+  const [pathname] = path.split('?');
+  return TENANT_PATHS.some((base) => pathname === base || pathname.startsWith(`${base}/`));
+}
+
 /** Minimal cookie jar so guest sessions survive across requests. */
 function session() {
   const jar = new Map<string, string>();
   const call = async function call(
     path: string,
-    init: { method?: string; body?: unknown } = {},
+    init: { method?: string; body?: unknown; noSlug?: boolean } = {},
   ): Promise<{ status: number; data: any; location: string | null }> {
+    let target = path;
+    if (!init.noSlug && isTenantPath(path) && !/[?&]slug=/.test(path)) {
+      target = `${path}${path.includes('?') ? '&' : '?'}slug=${SEEDED_SLUG}`;
+    }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (jar.size) headers.cookie = [...jar].map(([key, value]) => `${key}=${value}`).join('; ');
-    const response = await fetch(`${BASE}${path}`, {
+    const response = await fetch(`${BASE}${target}`, {
       method: init.method ?? (init.body ? 'POST' : 'GET'),
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -126,7 +150,7 @@ let waiterSeq = 0;
 
 async function orderableItem(call: any) {
   if (menuCache) return menuCache;
-  const menu = await call('/api/menu');
+  const menu = await call(`/api/menu?slug=${SEEDED_SLUG}`);
   for (const category of menu.data.categories) {
     for (const item of category.items) {
       if (!item.is_available) continue;
@@ -163,11 +187,11 @@ async function secondWaiter() {
 
 test('guest can browse the menu and read restaurant details', async () => {
   const call = session();
-  const menu = await call('/api/menu');
+  const menu = await call(`/api/menu?slug=${SEEDED_SLUG}`);
   assert.equal(menu.status, 200);
   assert.ok(menu.data.categories.length > 0, 'menu should have categories');
 
-  const restaurant = await call('/api/restaurant');
+  const restaurant = await call(`/api/restaurant?slug=${SEEDED_SLUG}`);
   assert.equal(restaurant.status, 200);
   assert.ok(restaurant.data.restaurant.name);
   assert.equal(restaurant.data.hours.length, 7);
@@ -175,7 +199,7 @@ test('guest can browse the menu and read restaurant details', async () => {
 
 test('menu items expose the fields the customer UI needs', async () => {
   const call = session();
-  const menu = await call('/api/menu');
+  const menu = await call(`/api/menu?slug=${SEEDED_SLUG}`);
   const item = menu.data.categories[0].items[0];
   for (const field of ['id', 'name', 'price_cents', 'is_available', 'option_groups']) {
     assert.ok(field in item, `menu item missing ${field}`);
@@ -944,6 +968,73 @@ test('the kitchen board closes a collected order only for floor-capable roles', 
  * Platform landing page, owner accounts and restaurant provisioning.
  * ------------------------------------------------------------------------- */
 
+// ---------------------------------------------------------------------------
+// Customer authentication is a platform service. It must not depend on a
+// restaurant, a restaurant slug, or a seeded demo — a person signs in once and
+// then chooses where to eat.
+// ---------------------------------------------------------------------------
+
+test('the customer sign-in page renders with no restaurant coupling', async () => {
+  const response = await fetch(`${BASE}/login/customer`, { redirect: 'manual' });
+  assert.equal(response.status, 200, 'sign-in must render on a deployment with no restaurant');
+  const html = await response.text();
+
+  // It is the platform's sign-in, not one restaurant's.
+  assert.match(html, /Restaurant platform/);
+  assert.match(html, /any restaurant on the platform/);
+
+  // No storefront links: a login page that links to /r/<slug> would tie the
+  // identity to a tenant that may not exist, and would leak which one is seeded.
+  assert.doesNotMatch(html, /href="\/r\//, 'no storefront links on the sign-in page');
+  assert.doesNotMatch(html, /Osteria Lumina/i, 'no seeded restaurant branding');
+  assert.match(html, /href="\/restaurant"/, 'the way onward is the directory');
+});
+
+test('signing up and signing in need no restaurant slug', async () => {
+  const email = `platformonly-${stamp}@example.com`;
+  const password = 'PlatformOnly123';
+  const jar = session();
+
+  const signup = await jar('/api/auth/customer/signup', {
+    body: { name: 'No Restaurant Needed', email, password },
+    noSlug: true,
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.data));
+  assert.ok(signup.data.customer.id, 'an account exists');
+
+  const fresh = session();
+  const login = await fresh('/api/auth/customer/login', {
+    body: { email, password },
+    noSlug: true,
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  assert.equal(login.data.customer.id, signup.data.customer.id, 'the same account signs in');
+
+  // The session itself carries no restaurant: it is readable with no slug.
+  const whoami = await fresh('/api/auth/customer/session', { noSlug: true });
+  assert.equal(whoami.status, 200);
+  assert.equal(whoami.data.customer.email, email);
+
+  const logout = await fresh('/api/auth/customer/logout', { method: 'POST', noSlug: true });
+  assert.equal(logout.status, 200);
+  const after = await fresh('/api/auth/customer/session', { noSlug: true });
+  assert.equal(after.data.customer, null, 'signing out needs no restaurant either');
+});
+
+test('a tenant request without a slug is rejected rather than defaulted', async () => {
+  // The rule that keeps one restaurant's data out of another's: with no slug the
+  // server cannot know which tenant is meant, so it must refuse. A silent default
+  // here is how a customer's order lands on the wrong restaurant's board.
+  const anonymous = session();
+  const menu = await anonymous('/api/menu', { noSlug: true });
+  assert.equal(menu.status, 400, 'no slug is a bad request, not a default restaurant');
+  assert.equal(menu.data.error?.code, 'restaurant_required');
+
+  // An unknown slug is a 404 — never a fallback to whichever restaurant exists.
+  const unknown = await anonymous('/api/menu?slug=no-such-restaurant', { noSlug: true });
+  assert.equal(unknown.status, 404);
+});
+
 test('platform landing page renders without any restaurant dependency', async () => {
   const response = await fetch(`${BASE}/`, { redirect: 'manual' });
   assert.equal(response.status, 200, 'the landing page must render on a bare deployment');
@@ -1267,10 +1358,11 @@ test('the legacy table QR path still forwards to the slug storefront', async () 
   assert.equal(response.status, 307);
   assert.equal(response.headers.get('location'), `/r/${SEEDED_SLUG}/t/${table.qr_token}`);
 
-  // An unknown token must land on a storefront, not a 500 or the platform page.
+  // An unknown token must not be sent to some other restaurant's storefront:
+  // there is no default restaurant, and landing a guest on the wrong one would
+  // be worse than telling them the code is dead.
   const unknown = await fetch(`${BASE}/restaurant/t/not-a-real-token`, { redirect: 'manual' });
-  assert.equal(unknown.status, 307);
-  assert.match(unknown.headers.get('location') ?? '', /^\/r\/[a-z0-9-]+$/);
+  assert.equal(unknown.status, 404, 'an unknown QR token is a 404, never another restaurant');
 });
 
 test('two restaurants created by owners both appear in the directory', async () => {
@@ -2801,22 +2893,17 @@ test('an empty deployment offers the sample, a populated one never does', async 
     accentColor: '#000000',
     today: { open: true, label: 'Open' },
   });
-  const sample = entry('osteria-lumina');
   const real = entry('a-real-restaurant');
 
-  assert.deepEqual(directoryView([], sample), { kind: 'empty', demo: sample });
+  // An empty deployment has nothing to show. There is no sample to fall back
+  // on: a fictional business on a real directory is a trap for a guest.
+  assert.deepEqual(directoryView([]), { kind: 'empty' });
 
-  // With nothing published and nothing seeded there is simply nothing to show.
-  assert.deepEqual(directoryView([], null), { kind: 'empty', demo: null });
-
-  // The populated branch keeps the real restaurants and drops the sample, even
-  // though one was supplied: this is the leak the rule exists to prevent.
-  const populated = directoryView([real], sample);
+  const populated = directoryView([real]);
   assert.equal(populated.kind, 'populated');
   assert.deepEqual(
     populated.kind === 'populated' ? populated.restaurants.map((r) => r.slug) : [],
     ['a-real-restaurant'],
-    'the sample is not among the listed restaurants',
   );
 });
 
@@ -2843,16 +2930,12 @@ test('a populated directory page does not render the sample section', async () =
   assert.ok(!/not a real business/i.test(html), 'and neither is its disclaimer');
 });
 
-test('the empty-directory branch shows the labelled sample, in isolation', async () => {
-  // The branch this rule exists for, exercised against a database that really
-  // has no real restaurants.
-  //
-  // The shared database cannot provide that: the rest of the suite creates
-  // restaurants, so a page-level assertion could only ever cover whichever
-  // branch the ambient data produced. A scratch database, migrated fresh, is
-  // empty by construction. The queries under test are the real ones — only the
-  // database is swapped — so this covers `listPublicRestaurants`,
-  // `getDemoRestaurant` and `directoryView` rather than restating their logic.
+test('a deployment with no restaurants has no tenant and no sample business', async () => {
+  // The deployment shape customer authentication must survive: a freshly
+  // migrated database with nothing in it. The shared database cannot provide
+  // that (the rest of the suite creates restaurants), so a scratch database,
+  // migrated fresh, is used. The code under test is the real code — only the
+  // database is swapped.
   const admin = process.env.DATABASE_URL!;
   const scratchName = `lumina_iso_${Date.now()}`;
   const scratchUrl = admin.replace(/\/[^/]+$/, `/${scratchName}`);
@@ -2876,12 +2959,8 @@ test('the empty-directory branch shows the labelled sample, in isolation', async
 
     const scratch = new Pool({ connectionString: scratchUrl });
     try {
-      // Only the sample: no real restaurant, which is the deployment shape
-      // this branch exists to serve.
-      await scratch.query(
-        `insert into restaurants (slug, name, timezone, is_demo)
-         values ('sample-only', 'Sample Only', 'America/Los_Angeles', true)`,
-      );
+      const zero = await scratch.query('select count(*)::int as n from restaurants');
+      assert.equal(zero.rows[0].n, 0, 'the scratch deployment starts with no restaurants at all');
 
       // `getPool` caches globally, so the cached pool and the URL are swapped
       // for the duration of this test and restored afterwards.
@@ -2890,20 +2969,22 @@ test('the empty-directory branch shows the labelled sample, in isolation', async
       process.env.DATABASE_URL = scratchUrl;
       delete g.__luminaPool;
       try {
-        const { listPublicRestaurants, getDemoRestaurant, directoryView } = await import('@/lib/restaurant');
+        const { listPublicRestaurants, directoryView, resolveRestaurant, isRestaurantConfigured } =
+          await import('@/lib/restaurant');
 
-        const real = await listPublicRestaurants();
-        assert.deepEqual(real, [], 'the scratch deployment has no real restaurants');
+        assert.deepEqual(await listPublicRestaurants(), [], 'nothing is published');
+        assert.deepEqual(
+          directoryView([]),
+          { kind: 'empty' },
+          'the directory is honestly empty — no sample restaurant is offered',
+        );
+        assert.equal(await isRestaurantConfigured(), false, 'no restaurant is configured');
 
-        const demo = real.length === 0 ? await getDemoRestaurant() : null;
-        assert.equal(demo?.slug, 'sample-only', 'the sample is available to offer');
-
-        const view = directoryView(real, demo);
-        assert.equal(view.kind, 'empty', 'the empty branch is taken');
-        assert.equal(
-          view.kind === 'empty' ? view.demo?.slug : null,
-          'sample-only',
-          'and the sample is what it offers',
+        // A slug that does not exist is a 404, not a fallback to some default.
+        await assert.rejects(
+          () => resolveRestaurant('not-a-real-restaurant'),
+          (error: { status?: number }) => error.status === 404,
+          'an unknown slug is a 404',
         );
       } finally {
         // Restore the shared URL and close the scratch pool: `getPool` caches

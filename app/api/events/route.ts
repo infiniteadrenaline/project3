@@ -19,9 +19,11 @@ export const GET = route(async (req) => {
   const url = new URL(req.url);
   const since = url.searchParams.get('since') ?? '0';
   const scope = url.searchParams.get('scope') === 'customer' ? 'customer' : 'staff';
-  const restaurant = await restaurantFromRequest(req);
 
   if (scope === 'staff') {
+    // Staff identity already carries its restaurant, so the staff feed never
+    // resolves a tenant from the URL — a workspace watching the floor must not
+    // depend on which slug happened to be in the query string.
     const staff = await getStaffSession();
     if (!staff) return ok({ events: [], cursor: since, authorized: false });
     const events = await eventsSince(staff.restaurantId, since, 200);
@@ -29,11 +31,12 @@ export const GET = route(async (req) => {
     return ok({ events, cursor, authorized: true });
   }
 
+  // Identity first: a signed-out poll is answered without naming a restaurant,
+  // so the feed stays usable on a deployment with no tenant in the URL yet.
   const customer = await getCustomerSession();
-  if (!customer) {
-    return ok({ events: [], cursor: await latestEventId(restaurant.id), authorized: false });
-  }
+  if (!customer) return ok({ events: [], cursor: since, authorized: false });
 
+  const restaurant = await restaurantFromRequest(req);
   const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
 
   // A customer may only observe events for records they already own.

@@ -30,7 +30,9 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **Tenant resolution on the customer site** is `getSiteContext(slug)` in
   `lib/site.ts`, which 404s an unknown slug (it calls Next's `notFound()`, not an
   `HttpError`). Public API routes use `restaurantFromRequest(req)`, which reads
-  `?slug=` and falls back to `RESTAURANT_SLUG` for links without one.
+  `?slug=` and answers 400 `restaurant_required` when it is missing. There is no
+  default restaurant: guessing one would attach a customer's order or message to
+  the wrong tenant.
   Client components must go through `siteApi(slug, path)` from `lib/client.ts`
   so the tenant travels with every request.
 - **`/restaurant` is the customer directory**, not a storefront. It lists every

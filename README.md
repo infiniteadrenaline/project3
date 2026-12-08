@@ -80,7 +80,7 @@ terminal, or `npm run build && RATE_LIMIT_DISABLED=1 npm run start`, then
 | `DATABASE_SSL` | no | `require` for managed Postgres. Defaults to on when `NODE_ENV=production`. |
 | `APP_URL` | recommended | Absolute origin used in QR codes and links. Falls back to the request host. |
 | `IMAGE_HOSTS` | no | Comma-separated hosts allowed for menu and hero images. Defaults to `images.unsplash.com`. Manager forms reject any other host, so the optimizer and the validator never disagree. |
-| `RESTAURANT_SLUG` | no | Which restaurant this deployment serves. Defaults to `osteria-lumina`. |
+| `RESTAURANT_SLUG` | seed only | Names the demonstration restaurant `db:seed` creates. The running app never reads it: every request names its restaurant by slug, so no deployment-wide default exists. |
 | `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` | seed only | Bootstrap manager for `db:seed`. |
 | `RATE_LIMIT_DISABLED` | no | Set to `1` in test environments only. |
 
@@ -234,9 +234,10 @@ Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
 tenant-scoped, because the account it creates works at every restaurant.
 The storefront home and `/r/<slug>/menu` are public; `order`, `chat`,
 `reserve` and `my` redirect to sign-in with `next`.
-An unknown slug is a 404 and never falls back to another restaurant.
-`/restaurant/*` still works: it 307s to the default restaurant so printed QR
-codes and old bookmarks survive the move.
+An unknown slug is a 404 and never falls back to another restaurant, and a
+tenant API call without one is a 400 rather than a guess. `/restaurant` is the
+directory of published restaurants. Legacy `/restaurant/t/<token>` codes still
+forward to their table by QR token; an unknown token is a 404.
 
 Owner: `/owner/login`, `/owner/register`, `/owner` (your restaurants),
 `/owner/new` (create a restaurant).
@@ -684,7 +685,7 @@ build-time data access. The runtime needs Postgres and four settings.
    | `DATABASE_URL` | pooled Postgres connection string |
    | `DATABASE_SSL` | `require` |
    | `APP_URL` | the real deployment origin, e.g. `https://osteria-lumina.vercel.app` |
-   | `RESTAURANT_SLUG` | `osteria-lumina` (or your slug) |
+   | `RESTAURANT_SLUG` | optional; only used by `db:seed` to name the demo restaurant |
    | `IMAGE_HOSTS` | comma-separated image hosts, e.g. `images.unsplash.com` |
    | `PGPOOL_MAX` | `3` (see the connection note below) |
 
