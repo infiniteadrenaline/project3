@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /** Orders for the floor and kitchen boards. Kitchen sees only accepted onward. */
 export const GET = route(async (req) => {
-  const staff = await requireStaff();
+  const staff = await requireStaff(['orders']);
   const params = new URL(req.url).searchParams;
   const statusParam = params.get('status');
   const statuses = statusParam

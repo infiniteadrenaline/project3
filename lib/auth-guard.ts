@@ -30,7 +30,14 @@ export async function assertNotLockedOut(key: string): Promise<void> {
   }
 }
 
-export async function recordFailedLogin(restaurantId: string, key: string, reason: string): Promise<void> {
+/**
+ * Records a failed sign-in against the lock-out key.
+ *
+ * `restaurantId` is null for platform-level logins (customer accounts), whose
+ * attempts belong to no restaurant. Those rows are excluded from every
+ * restaurant's audit view by its own `restaurant_id` filter.
+ */
+export async function recordFailedLogin(restaurantId: string | null, key: string, reason: string): Promise<void> {
   await query(
     `insert into audit_log (restaurant_id, action, detail) values ($1, 'login.failed', $2::jsonb)`,
     [restaurantId, JSON.stringify({ key, reason })],

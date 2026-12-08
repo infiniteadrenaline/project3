@@ -97,10 +97,11 @@ export function storefrontBase(pathname: string | null): string | null {
 }
 
 /**
- * Builds a tenant-scoped public API URL. Guest-facing endpoints serve every
- * restaurant from one route and pick the tenant from `?slug=`.
+ * Builds a tenant-scoped customer API URL. These endpoints serve every
+ * restaurant from one route and pick the tenant from `?slug=`, so the slug is
+ * always part of the URL rather than implied by the path.
  */
-export function guestApi(slug: string, path: string, params?: Record<string, string | undefined>): string {
+export function siteApi(slug: string, path: string, params?: Record<string, string | undefined>): string {
   const search = new URLSearchParams({ slug });
   for (const [key, value] of Object.entries(params ?? {})) {
     if (value !== undefined) search.set(key, value);

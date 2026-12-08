@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Messages' };
 
 export default async function StaffMessagesPage() {
-  const staff = await requireStaffPage(['waiter', 'manager']);
+  const staff = await requireStaffPage(['messages']);
 
   return (
     <ToastProvider>
@@ -16,7 +16,7 @@ export default async function StaffMessagesPage() {
         <InboxClient
           currentStaffName={staff.name}
           currentStaffId={staff.staffUserId}
-          currentStaffRole={staff.role === 'manager' ? 'manager' : 'waiter'}
+          currentStaffRole={staff.role === 'manager' ? 'manager' : staff.role === 'workspace' ? 'workspace' : 'waiter'}
         />
       </Suspense>
     </ToastProvider>

@@ -32,11 +32,8 @@ export default async function RestaurantDirectory() {
             Restaurant platform
           </Link>
           <nav className="flex items-center gap-1 text-[13px] font-medium">
-            <Link href="/owner/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
-              Owner sign in
-            </Link>
-            <Link href="/staff/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
-              Staff sign in
+            <Link href="/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
+              Sign in
             </Link>
           </nav>
         </div>
@@ -180,10 +177,10 @@ function EmptyDirectory({ demo }: { demo: DirectoryEntry | null }) {
           Create an owner account
         </Link>
         <Link
-          href="/owner/login"
+          href="/login"
           className="inline-flex h-11 items-center rounded-xl bg-white px-5 text-[14px] font-medium text-ink-900 ring-1 ring-cream-300 transition hover:bg-cream-100"
         >
-          Owner sign in
+          Sign in
         </Link>
       </div>
     </div>

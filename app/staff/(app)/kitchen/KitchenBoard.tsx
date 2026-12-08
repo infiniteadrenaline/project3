@@ -22,7 +22,13 @@ function elapsed(iso: string): number {
  * Kitchen display: large type, one tap per step, no prices or payment noise.
  * Designed to be read from a metre away on a tablet or wall screen.
  */
-export function KitchenBoard() {
+/**
+ * `canComplete` is decided on the server from the role, because the capability
+ * table lives in a server-only module. A shared workspace login covers the
+ * floor as well as the pass, so it can close a collected order here; a pure
+ * kitchen account cannot, since handing the plate over is the floor's job.
+ */
+export function KitchenBoard({ canComplete }: { canComplete: boolean }) {
   const toast = useToast();
   const [orders, setOrders] = useState<StaffOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -160,6 +166,16 @@ export function KitchenBoard() {
                           onClick={() => advance(order, column.next!)}
                         >
                           {column.action}
+                        </Button>
+                      ) : canComplete ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="mt-2.5 w-full"
+                          loading={busy === order.id}
+                          onClick={() => advance(order, 'complete')}
+                        >
+                          Collected
                         </Button>
                       ) : (
                         <p className="mt-2.5 rounded-lg bg-emerald-50 py-1.5 text-center text-[12px] font-medium text-emerald-800">

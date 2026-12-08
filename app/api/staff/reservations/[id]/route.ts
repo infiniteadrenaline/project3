@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = route<Ctx>(async (_req, ctx) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['reservations']);
   const { id } = await ctx.params;
   const reservation = await getReservationById(staff.restaurantId, id);
   if (!reservation) throw new HttpError(404, 'Reservation not found.', 'not_found');
@@ -24,7 +24,7 @@ const schema = z.object({
 
 /** Every status change is validated against the transition table in the domain layer. */
 export const POST = route<Ctx>(async (req, ctx) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['reservations']);
   const { id } = await ctx.params;
   const body = schema.parse(await readJson(req));
 

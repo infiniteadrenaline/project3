@@ -1,4 +1,4 @@
-# Restaurant platform — guest & operations app
+# Restaurant platform — customer & operations app
 
 A working restaurant application, deployed first for Osteria Lumina and built as
 a platform so a second restaurant is a row in the database rather than a fork.
@@ -7,7 +7,7 @@ There are three audiences, each with its own front door:
 
 | Audience | Where | What they do |
 | --- | --- | --- |
-| Guests | `/restaurant` → `/r/<slug>` | `/restaurant` is the directory: it lists every restaurant in the database and links each to its own storefront. From there, browse the menu, message the floor, request a table, order before arriving or from the table by scanning a QR code. |
+| Customers | `/restaurant` → `/r/<slug>` | `/restaurant` is the directory: it lists every restaurant in the database and links each to its own storefront. The menu is public; messaging, booking and ordering need a customer account (one account works at every restaurant). |
 | Staff | `/staff` (sign in at `/staff/login`) | One operations view: an inbox, a reservation queue, an order board, and a kitchen display. |
 | Owners | `/owner` | Register, create a restaurant, and manage menus, staff, tables, hours and settings. |
 
@@ -30,7 +30,7 @@ tenants are added.
 | Next.js 15 App Router + React 19 | One deployable unit for UI and API, server components for fast mobile first paint, Vercel-native. |
 | TypeScript + Zod | The same schemas validate requests at the edge and type the domain layer, so a client cannot invent prices or statuses. |
 | PostgreSQL (`pg`) | Relational data with real constraints (unique order numbers, foreign keys, `check` clauses). Serverless-friendly on Neon/Supabase/Vercel Postgres. |
-| Opaque session tokens in Postgres | Owner, staff, customer, and guest sessions are revocable rows, not just a signed cookie. Tokens are stored only as SHA-256 hashes. |
+| Opaque session tokens in Postgres | Owner, staff, and customer sessions are revocable rows, not just a signed cookie. Tokens are stored only as SHA-256 hashes. |
 | Polling the activity log | Real-time without extra infrastructure. Clients hold a cursor over an append-only table; works on serverless where a WebSocket server would not survive. |
 
 No payment provider is wired in on purpose. Orders carry a `payment_status` that
@@ -49,7 +49,8 @@ npm test                       # workflow tests, needs a running server
 Then open:
 
 - `http://localhost:3000/` — the platform landing page
-- `http://localhost:3000/r/osteria-lumina` — the guest site for the seeded restaurant
+- `http://localhost:3000/r/osteria-lumina` — the customer site for the seeded restaurant
+- `http://localhost:3000/login/customer` — customer sign-in / sign-up
 - `http://localhost:3000/staff/login` — the operations console
 - `http://localhost:3000/owner/register` — create an owner and a second restaurant
 
@@ -65,8 +66,11 @@ All three use `Lumina!2026` unless you set `SEED_MANAGER_PASSWORD`, which
 overrides **only** the manager. `db:seed` prints the credentials it actually
 used, so the seed output is the authoritative record for your deployment.
 
-`npm test` needs a server to drive. Either `npm run dev` in another terminal, or
-`npm run build && npm run start`, then `BASE_URL=http://localhost:3000 npm test`.
+`npm test` needs a server to drive, and that server must have `RATE_LIMIT_DISABLED=1`
+in its own environment: the suite signs in dozens of times from one IP and the
+limiter would otherwise start answering 429. Either `npm run dev` in another
+terminal, or `npm run build && RATE_LIMIT_DISABLED=1 npm run start`, then
+`BASE_URL=http://localhost:3000 npm test`.
 
 ## Environment variables
 
@@ -115,25 +119,40 @@ restaurant can never read another's rows.
 
 ### Identity model
 
-Four kinds of caller, resolved per request in `lib/auth.ts` and
+Three kinds of caller, resolved per request in `lib/auth.ts` and
 `lib/platform-auth.ts`:
 
 - **Owner** — a platform-level account, independent of any restaurant. Email +
   password, bcrypt hash, own cookie and own `platform_sessions` table. An owner
   exists before a restaurant does; that is the point.
-- **Staff** — email + password, bcrypt hash, row in `sessions`. Carries a role.
-  Accounts are `pending`, `active`, or `disabled`; only `active` can act.
-- **Customer** — optional account, same session mechanics.
-- **Guest** — a random token in a cookie, minted the first time a visitor writes
-  anything (a message, an order, a booking). That token is the ownership key, so
-  a guest can follow their own order without an account.
+- **Staff** — email + password, bcrypt hash, row in `sessions`. Carries a role:
+  `manager`, `waiter`, `kitchen`, or the shared `workspace` login. Accounts are
+  `pending`, `active`, or `disabled`; only `active` can act.
+- **Customer** — a platform-level account, like an owner, but for the storefront
+  side. One `customer_accounts` row works at every restaurant: the account is not
+  scoped to a tenant, and a per-restaurant `customers` row is created lazily the
+  first time that account books or orders at a given restaurant, so tenant data
+  still hangs off a `restaurant_id` without duplicating the login.
 
-  Signing up **or** signing in moves that history onto the account in a single
-  transaction: conversations, reservations and orders stamped with the guest
-  token are rewritten to the customer id, and the token is cleared. A guest who
-  books a table, signs up at the door, and opens the app again sees the booking
-  waiting for them. The update is guarded by `customer_id is null or
-  customer_id = $new`, so a stale token can never move someone else's records.
+There are no guest sessions. Messaging, booking and ordering all require a
+customer account, so every conversation, reservation and order has a durable
+owner that survives a cleared cookie or a new phone. The menu stays public —
+browsing never asks for an account. A page that needs identity redirects to
+`/login/customer?next=<path>`, and `safeNext` in `lib/redirects.ts` only honours
+internal `/r/...` destinations, so `next` cannot be used as an open redirect.
+
+### Staff roles
+
+| Role | Capabilities |
+| --- | --- |
+| `waiter` | Messages, reservations, orders. |
+| `kitchen` | Orders only — the kitchen display and preparation status. No conversations, no bookings, no admin. |
+| `workspace` | The shared floor + kitchen login: messages, reservations, orders and preparation, and nothing administrative. One per restaurant (enforced by a partial unique index), for a tablet on the floor rather than a named person. |
+| `manager` | Everything the workspace can do, plus staff, menu, tables, hours and settings. |
+
+Roles are checked server-side on every write (`lib/orders.ts` holds the order
+transition table, `lib/auth.ts` the capability map). A hidden button is never the
+only thing standing between a kitchen account and a reservation decision.
 
 ### Owner accounts and provisioning
 
@@ -145,7 +164,7 @@ transaction that:
 2. writes seven `opening_hours` rows that are all closed, with no opening times.
    A restaurant's trading week is a business decision the application cannot
    infer, so it does not invent one: publishing "11:00–22:00 daily" would be a
-   claim the owner never made, and guests would arrive on the strength of it.
+   claim the owner never made, and customers would arrive on the strength of it.
    Until real hours are entered, the manager console shows an "Opening hours are
    not set" banner and the owner console badges the restaurant, so the
    unconfigured state is visible rather than silently mirrored in a closed page,
@@ -179,17 +198,18 @@ be used to enumerate restaurants from an address alone.
 | `platform_accounts` | Platform-level owners, with `active`/`suspended` status. Not tied to a restaurant. |
 | `platform_sessions`, `platform_login_attempts` | Owner sessions and the per-account lockout counter, kept separate from staff auth. |
 | `opening_hours` | Seven rows per restaurant, one per weekday. |
-| `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`) and status. |
-| `customers` | Optional guest accounts. |
-| `menu_categories`, `menu_items` | The menu, with price, image, availability, dietary tags, plus the guest-facing `long_description`, `ingredients`, `allergens` and `dietary_info`, and the staff-only `preparation_notes`. |
+| `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`/`workspace`) and status. |
+| `customer_accounts` | Platform-level customer logins (name, email, phone, bcrypt hash), independent of any restaurant. |
+| `customers` | A customer *at one restaurant*: `restaurant_id` + `account_id`, created on first booking or order there. Keeps tenant data anchored to a `restaurant_id` without duplicating the login. |
+| `menu_categories`, `menu_items` | The menu, with price, image, availability, dietary tags, plus the customer-facing `long_description`, `ingredients`, `allergens` and `dietary_info`, and the staff-only `preparation_notes`. |
 | `menu_item_images` | Dish photo gallery: up to eight photos per dish, ordered by `sort_order` with exactly one `is_primary` mirrored onto `menu_items.image_url`. |
 | `menu_option_groups`, `menu_options` | Customisation (size, extras) with min/max selects and price deltas. |
 | `tables` | Physical tables, each with a unique `qr_token`. |
 | `reservations` | Booking with status, party size, notes, staff decision trail. |
 | `orders`, `order_items` | Order header plus immutable line snapshots (name, unit price, chosen options). |
-| `conversations`, `messages` | Threads with owner (`customer_id` or `guest_session_token`), the answering `assigned_staff_id`, an `unread_for_staff` flag, and a preview for the inbox. |
+| `conversations`, `messages` | Threads owned by a `customer_id`, the answering `assigned_staff_id`, an `unread_for_staff` flag, and a preview for the inbox. |
 | `activity_events` | Append-only log with a `bigserial` cursor that powers live updates. |
-| `sessions` | Hashed opaque tokens for staff, customers, and guests. |
+| `sessions` | Hashed opaque tokens for staff and customers. A customer session carries `customer_account_id` with a null `restaurant_id`, because the identity is platform-wide; the restaurant is chosen per request from the slug. |
 | `audit_log` | Who changed what. Attribution is split across `staff_user_id` (shift staff) and `platform_account_id` (owners); a check constraint permits at most one, since an owner is not a staff member and crediting their edits to the mirrored staff row would misattribute a platform identity to a worker. |
 
 Line items store **snapshots**, not references, so a price change or a deleted
@@ -197,11 +217,23 @@ dish never rewrites an order that already happened.
 
 ## Application routes
 
-Platform: `/` (landing page, no tenant data).
+Platform: `/` (landing page, no tenant data), `/login` (the sign-in gateway).
 
-Guest site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
+`/login` is a router, not an authenticator: it offers the three identities —
+customer, staff workspace, owner — and sends each to its own sign-in page. Each
+experience keeps a separate session cookie, so the gateway cannot merge them,
+and it never posts credentials itself. It exists because the staff door used to
+be reachable only from a storefront footer and the owner door only from the
+landing page; both are now one link away. A `?next=` value is forwarded to each
+door so a blocked worker still lands on the page they asked for.
+
+Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
 `/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, and
 `/r/<slug>/t/[token]` (QR landing that pins the order to a table).
+`/login/customer` is the one customer sign-in/sign-up screen; it is not
+tenant-scoped, because the account it creates works at every restaurant.
+The storefront home and `/r/<slug>/menu` are public; `order`, `chat`,
+`reserve` and `my` redirect to sign-in with `next`.
 An unknown slug is a 404 and never falls back to another restaurant.
 `/restaurant/*` still works: it 307s to the default restaurant so printed QR
 codes and old bookmarks survive the move.
@@ -223,9 +255,9 @@ re-authorized server-side: the caller must hold an active `manager` staff row
 of one restaurant gets a 403 on another restaurant's slug, which is what stops
 a single owner token from editing a restaurant it does not own.
 
-### Why the guest site lives under a slug prefix
+### Why the customer site lives under a slug prefix
 
-`/` had to become the platform entry point, so the guest site moved under an
+`/` had to become the platform entry point, so the customer site moved under an
 explicit prefix. A route group cannot hold two `page.tsx` files at the same
 path, and a hostname split (restaurant.example.com vs example.com) needs DNS and
 wildcard certificates that a first deployment should not depend on. A path
@@ -235,8 +267,9 @@ setup.
 The prefix carries the tenant: `/r/<slug>` resolves the restaurant by slug, so
 one deployment serves several restaurants and each keeps its own menu, staff,
 orders and messages. Public routes take `?slug=` and scope every query by
-`restaurant_id`; a guest session is bound to one restaurant and cannot read
-another's conversations. `/restaurant` remains as a redirect to the default
+`restaurant_id`; the customer's account is platform-wide but each read is still
+scoped to the slug in the URL, so an account cannot reach another restaurant's
+conversations through a guessed id. `/restaurant` remains as a redirect to the default
 restaurant for links that predate the move.
 
 ## Dishes and the menu editor
@@ -246,7 +279,7 @@ shown in menu lists, a dish can hold a `long_description` for the detail sheet,
 `ingredients`, `allergens` and `dietary_info`, and a gallery of up to eight
 photos. `preparation_notes` is the exception: it is kitchen-only, so
 `getMenu` blanks it unless the caller passes `includeStaffFields`, and the
-manager page is the only place that does. The guest menu page serialises dish
+manager page is the only place that does. The public menu page serialises dish
 records into the client payload, so a field left in would be readable by anyone
 who opened dev tools — the filter is the security boundary, not the rendering.
 
@@ -279,7 +312,7 @@ one transaction, and moving a dish between categories renumbers both sides.
 ## Website customization
 
 Owners and managers personalise their public site from
-`/manager/<slug>/settings`. Every control there has to reach the guest page; a
+`/manager/<slug>/settings`. Every control there has to reach the customer page; a
 setting that is stored but never rendered is worse than no setting, because the
 owner believes they changed something.
 
@@ -305,7 +338,7 @@ storefront layout applies them to a `.site-scope` container, and
 makes a palette change repaint buttons, links, chips and cards at once instead
 of only the one heading that happens to use the accent colour.
 
-### Reaching every guest page
+### Reaching every customer page
 
 The theme is applied once, on the layout's `.site-scope` wrapper, so it covers
 `/r/<slug>`, `/menu`, `/reserve`, `/order`, `/chat` and `/my` without any page
@@ -341,7 +374,7 @@ one of the semantic classes below, so a light button colour gets a dark label.
 Status colours stay semantic. `themeStyle()` emits `--status-<key>-bg`,
 `-text` and `-ring` for every status, mixed from the chosen background, so a
 pending order reads amber and a rejected one red on both a cream and a
-near-black page. The hue never comes from the owner's palette — a guest has to
+near-black page. The hue never comes from the owner's palette — a customer has to
 be able to tell "confirmed" from "cancelled" at a glance.
 
 Because these classes live outside `.site-scope`, the same `Button` component
@@ -350,7 +383,7 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 
 ### What is configurable
 
-| Setting | Effect on the guest site |
+| Setting | Effect on the customer site |
 | --- | --- |
 | `primary_color`, `background_color`, `button_color` | The whole palette, via CSS variables. |
 | `heading_font`, `body_font` | Font stacks applied at the scope. |
@@ -413,11 +446,16 @@ There is no availability endpoint. The app does not model which tables are
 free, so it cannot answer that question — staff do, in chat. A stub that
 guessed would be worse than no answer at all.
 
+Customer accounts: `POST /api/auth/customer/signup`, `POST /api/auth/customer/login`,
+`GET /api/auth/customer/session`, `POST /api/auth/customer/logout`. Signup sets the
+session cookie directly, so a new customer lands back on the page that sent them.
+
 Owner accounts: `POST /api/auth/owner/register`, `POST /api/auth/owner/login`,
 `GET /api/auth/owner/session`, `POST /api/auth/owner/logout`,
 and `GET|POST /api/owner/restaurants` (list and create).
 
-Guest writes (identified by session cookie, so guests never need an account):
+Customer writes (authenticated; the menu stays public, everything that writes an
+accountable record needs a customer session):
 `POST /api/conversations`, `GET|POST /api/conversations/[id]/messages`,
 `POST /api/orders`, `GET /api/orders`, `POST /api/reservations`,
 `GET /api/reservations`, `GET /api/events`.
@@ -454,20 +492,27 @@ stores only their SHA-256 digest, so a leaked dump cannot be replayed. Every
 mutating route re-resolves the caller and re-checks the role — the UI's hidden
 buttons are convenience, never the control.
 
-| Capability | Waiter | Kitchen | Manager |
-| --- | --- | --- | --- |
-| Read order queue and kitchen board | ✓ | ✓ | ✓ |
-| Reply to guests, confirm/seat/complete bookings | ✓ | — | ✓ |
-| Accept and close orders | ✓ | — | ✓ |
-| Move orders through preparing → ready | ✓ | ✓ | ✓ |
-| Menu, team, tables, hours, settings | — | — | ✓ |
+| Capability | Waiter | Kitchen | Workspace | Manager |
+| --- | --- | --- | --- | --- |
+| Read order queue and kitchen board | ✓ | ✓ | ✓ | ✓ |
+| Reply to customers, confirm/seat/complete bookings | ✓ | — | ✓ | ✓ |
+| Accept and close orders | ✓ | — | ✓ | ✓ |
+| Move orders through preparing → ready | ✓ | ✓ | ✓ | ✓ |
+| Menu, team, tables, hours, settings | — | — | — | ✓ |
 
-Kitchen accounts are scoped to orders. They cannot open guest conversations or
+Kitchen accounts are scoped to orders. They cannot open customer conversations or
 booking pages, and the API refuses those calls even if the URL is typed by hand:
 `/api/staff/conversations`, the conversation detail route, and the messages and
-reservations pages all require `waiter` or `manager`. The dashboard returns an
-empty conversation and reservation list to kitchen accounts instead of the real
-data. The test suite asserts the refusals.
+reservations pages all require `waiter`, `workspace` or `manager`. The dashboard
+returns an empty conversation and reservation list to kitchen accounts instead of
+the real data. The test suite asserts the refusals.
+
+The `workspace` role is the deliberate inverse: it has the whole floor and kitchen
+surface (messages, bookings, orders, preparation) and **no** administrative
+rights. A shared tablet on the floor must be able to run service without being
+able to hire, demote, or rewrite the menu. A partial unique index
+(`staff_users_one_workspace`) allows exactly one per restaurant, so the tablet is
+one accountable login rather than a shared password on several accounts.
 
 ### Changing a password
 
@@ -518,14 +563,15 @@ have been shared.
 
 ## Reservation workflow
 
-1. Guest asks in chat whether there is room, or opens `/reserve` directly.
+1. Customer asks in chat whether there is room, or opens `/reserve` directly.
 2. Staff check the floor — the app does not model table capacity. Staff judgement
    is the source of truth, as specified.
-3. Guest submits: name, contact, date, time, party size, notes. Timing is
-   validated against the restaurant's lead time, maximum party size, and booking
-   horizon.
+3. Customer submits: date, time, party size, notes. Name and contact come from
+   the account and are shown read-only, so a booking can never carry a contact
+   the caller cannot be reached at. Timing is validated against the restaurant's
+   lead time, maximum party size, and booking horizon.
 4. Staff `confirm`, `reject`, or later `seat` / `complete` / `cancel`. A rejection
-   requires a note, and the guest sees it.
+   requires a note, and the customer sees it.
 5. Statuses: `pending → confirmed → seated → completed`, with `rejected` and
    `cancelled` as terminal branches. Every transition is checked against a table
    of allowed moves, so a rejected booking cannot silently become confirmed.
@@ -539,22 +585,30 @@ holds an IANA zone (`America/Los_Angeles` for the seed data) and `lib/timezone.t
 converts between that wall clock and real instants. Without it, a 19:30 booking
 would be stored as 19:30 UTC — seven hours off in Portland — because Vercel runs
 in UTC. The same helper decides "today" for the homepage hours and the booking
-form, so a guest whose phone is in another zone still sees the restaurant's day.
+form, so a customer whose phone is in another zone still sees the restaurant's day.
 A booking date is a calendar date, not an instant, so its weekday must not depend
 on the visitor's zone either: `weekdayOfDate()` in the same module anchors the
 date at UTC and reads `getUTCDay()`. Parsing it locally (`new Date('2026-12-08')`)
-reports the previous day anywhere west of UTC, which would show a guest the
+reports the previous day anywhere west of UTC, which would show a customer the
 opening hours of the wrong day — or "closed" for a day the restaurant is open.
 
-The rule extends to display and to "today". Every instant shown to a person goes
-through `formatInstant(iso, timezone, opts)`; a stored wall clock goes through
-`formatWallClock('19:30')`. Reaching for `toLocaleString` or `toLocaleTimeString`
-renders the *device's* zone, so a manager in Chicago reading the order board sees
-a 19:30 arrival as 21:30. The same mistake on the server is quieter and worse:
-`current_date` in SQL is UTC, so from 4pm Pacific the "arriving today" count and
-today's takings read zero through the whole dinner service. Both the staff
-overview and its API pass `todayInZone(timezone)` and convert with
-`completed_at at time zone $2`.
+The conversion has to hold on the client too, in both directions:
+
+- **Reading an instant.** `arrival_time`, `created_at` and `completed_at` are
+  `timestamptz`. `new Date(iso).toLocaleTimeString()` formats them in the
+  *viewer's* zone, so an 11:00 PM arrival shows as 7:00 AM to anyone whose device
+  is on UTC — including a manager checking the dashboard from a laptop. Client
+  components receive the restaurant's `timezone` as a prop and call
+  `formatInstant(iso, timezone, opts)`.
+- **Offering a choice.** The arrival dropdown used to seed itself from
+  `new Date()` on the device, so a guest browsing from another zone was offered
+  times that were already past — or mid-service — at the restaurant. Slots are
+  built from `nowInZone(timezone)` and labelled with `formatWallClock()`; the API
+  reads the submitted `HH:MM` as restaurant wall-clock, so the two agree.
+- **Counting "today" in SQL.** `current_date` is the database's date (UTC), which
+  is already tomorrow from 4pm Pacific. Dashboard counts pass
+  `todayInZone(timezone)` as a parameter, and compare `completed_at at time zone
+  $zone` for the revenue total.
 
 Managers set the zone under **Restaurant → Settings**; an invalid zone is
 rejected on save, and creating a restaurant now requires one (migration 005
@@ -575,42 +629,42 @@ Two entry points, one order model. `channel` records which:
 
 Lifecycle: `submitted → accepted → preparing → ready → completed`, with
 `rejected` and `cancelled` as side exits. Transition permissions differ: only
-waiter/manager can accept or complete, kitchen can move accepted orders through
-preparing and ready.
+waiter/workspace/manager can accept or complete, kitchen can move accepted orders
+through preparing and ready.
 
 Prices are computed on the server from the menu tables, including option deltas.
 A client-submitted total is ignored — the test suite sends a fake total and
 asserts it is discarded. Order numbers come from a per-restaurant row lock so
 concurrent submissions cannot collide.
 
-Guests see each step on `/my` (and `/order` right after submitting) because the
+Customers see each step on `/my` (and `/order` right after submitting) because the
 polling cursor refreshes their order list the moment staff change a status.
 
 ## Messaging workflow
 
-A guest opens `/chat`, which creates a conversation on first message and stores
-a cookie token. Staff see it in `/staff/messages`, with the guest's name, the
-unread count, and the last message preview. Replies flip the unread flag and
-append an event; the guest's client picks it up on its next poll. Staff can work
+A customer opens `/chat`; the first message creates the conversation. Staff see
+it in `/staff/messages`, with the customer's name, the unread count, and the
+last message preview. Replies flip the unread flag and append an event; the
+customer's client picks it up on its next poll. Staff can work
 several threads side by side on a tablet, with a two-pane layout on wide screens
 and a list-then-thread layout on phones.
 
 Each thread records **who is answering it**. Replying claims the thread, so the
 inbox then shows that person's name to everyone else; there is also an explicit
-Claim button for picking a guest up before typing. Claiming is first-come — a
+Claim button for picking a customer up before typing. Claiming is first-come — a
 second waiter who replies gets a 409 rather than talking over the first, and the
-composer is replaced with "X is answering this guest" so the rule is visible
+composer is replaced with "X is answering this customer" so the rule is visible
 before they type. Only a manager sees the Take over button and may claim a thread
 someone else holds; a waiter sees the notice and no composer. Managers can also
 release any thread; a waiter can only release their own. This is the difference between two staff replying to
-one guest and one staff member owning the exchange.
+one customer and one staff member owning the exchange.
 
-A thread a guest owns is private to that guest. Reads and writes go through
-`conversationOwnedByViewer`, which checks the account id or the guest token
-against the row, so a guessed conversation id returns 404 rather than someone
-else's messages.
+A thread a customer owns is private to that customer. Reads and writes go
+through `conversationOwnedByViewer`, which checks the session's
+`customer_account_id` against the row's `customer_id`, so a guessed conversation
+id returns 404 rather than someone else's messages.
 
-When a guest closes their tab and comes back later, a closed thread is
+When a customer comes back later, a closed thread is
 read-only. The chat screen offers **Start a new conversation**, which opens a
 fresh thread instead of reloading the closed one.
 
@@ -620,9 +674,9 @@ fresh thread instead of reloading the closed one.
 and receive everything newer than their cursor, then advance the cursor. Staff
 poll every 3–5 s; the inbox polls faster while a thread is open.
 
-Guest feeds are filtered server-side to record ids the caller already owns — an
-order, a booking, or their own conversation. A guest cannot learn that another
-table exists by watching the feed.
+Customer feeds are filtered server-side to record ids the caller already owns —
+an order, a booking, or their own conversation. A customer cannot learn that
+another table exists by watching the feed.
 
 ## Deployment
 
@@ -661,7 +715,7 @@ build-time data access. The runtime needs Postgres and four settings.
    seeded details, hours, menu, tables and staff accounts.
 
 Print table QR codes from `/manager/<slug>/tables`. Each code points at `/r/<slug>/t/<token>`,
-so a guest who scans it orders to the right table without typing a number.
+so a customer who scans it orders to the right table without typing a number.
 
 ### Things that bite on Vercel
 
@@ -686,15 +740,15 @@ so a guest who scans it orders to the right table without typing a number.
 ## Testing
 
 `tests/workflows.test.ts` drives the real HTTP API against a real database. It
-covers menu reads, two-way messaging, cross-guest isolation, the full
+covers menu reads, two-way messaging, cross-customer isolation, the full
 reservation lifecycle with rejection rules, advance and dine-in ordering,
 server-side pricing despite a tampered client total, kitchen-vs-floor permission
 boundaries, invalid transitions, concurrent order numbering, employee
 provisioning and deactivation, settings propagation to the public site, the
-event feed's per-guest scoping, conversation claiming (including the 409 when a
+event feed's per-customer scoping, conversation claiming (including the 409 when a
 second waiter tries to take a claimed thread and the manager override), kitchen
-accounts being unable to reach threads or bookings, guest history moving onto an
-account at signup, role-restricted pages redirecting rather than erroring, the
+accounts being unable to reach threads or bookings, the shared workspace role
+being refused admin writes, role-restricted pages redirecting rather than erroring, the
 platform landing page rendering without tenant data, each restaurant keeping its
 own branding at `/r/<slug>` with no link escaping the prefix, unknown slugs 404ing,
 old `/restaurant` links redirecting, public API tenant isolation, owner registration and
@@ -721,7 +775,7 @@ layer — so a black scrim fails it just as a coloured one does — while confir
 the palette still reaches the rest of the document.
 
 `scripts/clear-test-data.ts` tidies the rows the suite leaves behind. Match on
-the reserved `@example.com` domain, never on guest names: an earlier version
+the reserved `@example.com` domain, never on customer names: an earlier version
 matched names like "Alpha" and "Owner" and would have deleted a real diner's
 booking. It reports every match with a sample before deleting, and refuses to
 delete without an interactive confirmation or an explicit `--yes`.
@@ -729,6 +783,7 @@ delete without an interactive confirmation or an explicit `--yes`.
 ```bash
 npm run typecheck
 npm run build
+RATE_LIMIT_DISABLED=1 npm run start   # in another terminal
 BASE_URL=http://localhost:3000 npm test
 ```
 
@@ -746,7 +801,7 @@ disposable.
 Even locally it leaves orders, conversations, reservations and staff accounts
 behind. `scripts/clear-test-data.ts` matches the reserved `@example.com`
 addresses and the NANP fictional phone range (`555-01xx`) that the tests use,
-never guest names, so a real diner called Alpha keeps their booking. Both
+never customer names, so a real diner called Alpha keeps their booking. Both
 signals are reserved for documentation and testing, so neither can collide with
 a real customer; the phone rule exists because dine-in orders legitimately
 carry no email at all. Restaurants need two signals before they are eligible: a

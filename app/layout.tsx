@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     default: 'Restaurant platform',
     template: '%s · Restaurant platform',
   },
-  description: 'Guest messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
+  description: 'Customer messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
   formatDetection: { telephone: true, address: true, email: true },
 };
 
