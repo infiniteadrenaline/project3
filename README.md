@@ -546,6 +546,16 @@ date at UTC and reads `getUTCDay()`. Parsing it locally (`new Date('2026-12-08')
 reports the previous day anywhere west of UTC, which would show a guest the
 opening hours of the wrong day — or "closed" for a day the restaurant is open.
 
+The rule extends to display and to "today". Every instant shown to a person goes
+through `formatInstant(iso, timezone, opts)`; a stored wall clock goes through
+`formatWallClock('19:30')`. Reaching for `toLocaleString` or `toLocaleTimeString`
+renders the *device's* zone, so a manager in Chicago reading the order board sees
+a 19:30 arrival as 21:30. The same mistake on the server is quieter and worse:
+`current_date` in SQL is UTC, so from 4pm Pacific the "arriving today" count and
+today's takings read zero through the whole dinner service. Both the staff
+overview and its API pass `todayInZone(timezone)` and convert with
+`completed_at at time zone $2`.
+
 Managers set the zone under **Restaurant → Settings**; an invalid zone is
 rejected on save, and creating a restaurant now requires one (migration 005
 drops the old `default 'UTC'`, which silently put every new restaurant seven
