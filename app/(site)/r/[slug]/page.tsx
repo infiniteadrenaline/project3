@@ -51,7 +51,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
             <ActionCard
               href={`${base}/reserve`}
               title="Request a table"
-              body="Pick a date and time and we will confirm it by hand. No account needed."
+              body="Pick a date and time and we will confirm it by hand. Signing in keeps every booking in one place."
               cta="Reserve"
               icon={
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 3v3m8-3v3M4 9h16M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z" />

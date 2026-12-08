@@ -1,6 +1,7 @@
-import { getCustomerSession, getGuestToken, getStaffSession } from '@/lib/auth';
+import { getCustomerSession, getStaffSession } from '@/lib/auth';
 import { ok, route } from '@/lib/api';
 import { restaurantFromRequest } from '@/lib/restaurant';
+import { customerProfileFor } from '@/lib/customer-accounts';
 import { eventsSince, eventsSinceForEntities, latestEventId } from '@/lib/events';
 import { listOrdersForViewer } from '@/lib/orders';
 import { listReservationsForViewer } from '@/lib/reservations';
@@ -29,19 +30,19 @@ export const GET = route(async (req) => {
   }
 
   const customer = await getCustomerSession();
-  const guestToken = customer ? null : await getGuestToken();
-  if (!customer && !guestToken) {
+  if (!customer) {
     return ok({ events: [], cursor: await latestEventId(restaurant.id), authorized: false });
   }
 
-  // A guest may only observe events for records they already own.
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
+
+  // A customer may only observe events for records they already own.
   const [orders, reservations, conversations] = await Promise.all([
-    listOrdersForViewer({ restaurantId: restaurant.id, customerId: customer?.customerId, guestToken: guestToken ?? undefined }),
-    listReservationsForViewer({ restaurantId: restaurant.id, customerId: customer?.customerId, guestToken: guestToken ?? undefined }),
+    listOrdersForViewer({ restaurantId: restaurant.id, customerId: profile.id }),
+    listReservationsForViewer({ restaurantId: restaurant.id, customerId: profile.id }),
     query<{ id: string }>(
-      `select id from conversations
-        where restaurant_id = $1 and (${customer ? 'customer_id = $2' : 'guest_session_token = $2'})`,
-      [restaurant.id, customer ? customer.customerId : guestToken],
+      `select id from conversations where restaurant_id = $1 and customer_id = $2`,
+      [restaurant.id, profile.id],
     ),
   ]);
 

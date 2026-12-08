@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { ensureCustomerIdentity, getCustomerSession, getGuestToken } from '@/lib/auth';
+import { requireCustomer } from '@/lib/auth';
 import { ok, readJson, route, rateLimit, clientIp } from '@/lib/api';
 import { restaurantFromRequest } from '@/lib/restaurant';
+import { customerProfileFor } from '@/lib/customer-accounts';
 import {
-  cancelReservationAsGuest,
+  cancelReservationAsCustomer,
   createReservation,
   listReservationsForViewer,
   validateReservationTiming,
@@ -13,17 +14,15 @@ import { reservationSchema } from '@/lib/validation';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** The caller's own reservations, by account or by browser guest session. */
+/** The signed-in customer's bookings at this restaurant. */
 export const GET = route(async (req) => {
   const restaurant = await restaurantFromRequest(req);
-  const customer = await getCustomerSession();
-  const guestToken = customer ? undefined : ((await getGuestToken()) ?? undefined);
-  if (!customer && !guestToken) return ok({ reservations: [] });
+  const customer = await requireCustomer();
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
 
   const reservations = await listReservationsForViewer({
     restaurantId: restaurant.id,
-    customerId: customer?.customerId,
-    guestToken: guestToken,
+    customerId: profile.id,
   });
   return ok({ reservations });
 });
@@ -31,6 +30,7 @@ export const GET = route(async (req) => {
 export const POST = route(async (req) => {
   rateLimit(`reservation:ip:${clientIp(req)}`, 80, 10 * 60_000);
   const restaurant = await restaurantFromRequest(req);
+  const customer = await requireCustomer();
   const body = reservationSchema.parse(await readJson(req));
 
   validateReservationTiming(
@@ -43,13 +43,17 @@ export const POST = route(async (req) => {
     },
   );
 
-  const identity = await ensureCustomerIdentity(restaurant.id);
-  rateLimit(`reservation:guest:${identity.customerId ?? identity.guestToken}`, 8, 10 * 60_000);
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
+  rateLimit(`reservation:customer:${profile.id}`, 8, 10 * 60_000);
   const reservation = await createReservation({
     restaurantId: restaurant.id,
-    customerId: identity.customerId,
-    guestToken: identity.guestToken,
-    input: body,
+    customerId: profile.id,
+    input: {
+      ...body,
+      guestName: body.guestName || customer.name,
+      guestEmail: body.guestEmail || customer.email,
+      guestPhone: body.guestPhone ?? customer.phone ?? undefined,
+    },
   });
 
   return ok({ reservation }, { status: 201 });
@@ -60,18 +64,16 @@ const cancelSchema = z.object({ action: z.literal('cancel') });
 /** Customers may cancel their own pending/confirmed booking. */
 export const PATCH = route(async (req) => {
   const restaurant = await restaurantFromRequest(req);
-  const url = new URL(req.url);
-  const id = url.searchParams.get('id');
+  const id = new URL(req.url).searchParams.get('id');
   if (!id) return ok({ error: 'missing id' }, { status: 400 });
   cancelSchema.parse(await readJson(req));
 
-  const customer = await getCustomerSession();
-  const guestToken = customer ? undefined : ((await getGuestToken()) ?? undefined);
-  const reservation = await cancelReservationAsGuest({
+  const customer = await requireCustomer();
+  const profile = await customerProfileFor({ restaurantId: restaurant.id, account: customer });
+  const reservation = await cancelReservationAsCustomer({
     restaurantId: restaurant.id,
     reservationId: id,
-    customerId: customer?.customerId,
-    guestToken: guestToken,
+    customerId: profile.id,
   });
   return ok({ reservation });
 });

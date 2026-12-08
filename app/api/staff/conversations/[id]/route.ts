@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = route<Ctx>(async (req, ctx) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['messages']);
   const { id } = await ctx.params;
   const conversation = await getConversation(staff.restaurantId, id);
   if (!conversation) throw new HttpError(404, 'Conversation not found.', 'not_found');
@@ -51,7 +51,7 @@ const replySchema = z.object({ body: z.string().trim().min(1, 'Write a message f
 
 /** Waiter replies. Kitchen accounts cannot message customers. */
 export const POST = route<Ctx>(async (req, ctx) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['messages']);
   const { id } = await ctx.params;
   const conversation = await getConversation(staff.restaurantId, id);
   if (!conversation) throw new HttpError(404, 'Conversation not found.', 'not_found');
@@ -75,7 +75,7 @@ const patchSchema = z.object({
 });
 
 export const PATCH = route<Ctx>(async (req, ctx) => {
-  const staff = await requireStaff(['waiter', 'manager']);
+  const staff = await requireStaff(['messages']);
   const { id } = await ctx.params;
   const conversation = await getConversation(staff.restaurantId, id);
   if (!conversation) throw new HttpError(404, 'Conversation not found.', 'not_found');
@@ -106,7 +106,7 @@ export const PATCH = route<Ctx>(async (req, ctx) => {
 
 /** Customer context shown beside the thread: reservations and orders by email. */
 export const DELETE = route<Ctx>(async (_req, ctx) => {
-  const staff = await requireStaff(['manager']);
+  const staff = await requireStaff(['admin']);
   const { id } = await ctx.params;
   const conversation = await getConversation(staff.restaurantId, id);
   if (!conversation) throw new HttpError(404, 'Conversation not found.', 'not_found');

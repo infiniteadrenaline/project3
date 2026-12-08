@@ -12,24 +12,26 @@ npm run db:seed               # seed demo restaurant (skips if it exists; --forc
 npm run db:reset              # migrate + seed
 npm run typecheck
 npm run build
-npm run start                 # then: BASE_URL=http://localhost:3000 npm test
+RATE_LIMIT_DISABLED=1 npm run start   # then: BASE_URL=http://localhost:3000 npm test
 npx tsx scripts/clear-test-data.ts --apply   # remove rows the test suite created
 ```
 
 `npm test` drives the real HTTP API against a real database, so a server must be
-running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
+running, and it must be started with `RATE_LIMIT_DISABLED=1` — the suite signs in
+from a single IP often enough to trip the limiter. It refuses non-loopback hosts
+unless `ALLOW_REMOTE_TESTS=1`.
 
 ## Things worth knowing before editing
 
-- **The guest site lives at `/r/<slug>`, not `/`.** `/` is the platform
+- **The customer site lives at `/r/<slug>`, not `/`.** `/` is the platform
   landing page and must render with no restaurant in the database. If you add a
-  guest route, it goes under `app/(site)/r/[slug]/`, and every internal link must
-  be built from that slug — never hardcode `/r/osteria-lumina`.
-- **Tenant resolution on the guest site** is `getSiteContext(slug)` in
+  customer route, it goes under `app/(site)/r/[slug]/`, and every internal link
+  must be built from that slug — never hardcode `/r/osteria-lumina`.
+- **Tenant resolution on the customer site** is `getSiteContext(slug)` in
   `lib/site.ts`, which 404s an unknown slug (it calls Next's `notFound()`, not an
   `HttpError`). Public API routes use `restaurantFromRequest(req)`, which reads
   `?slug=` and falls back to `RESTAURANT_SLUG` for links without one.
-  Client components must go through `guestApi(slug, path)` from `lib/client.ts`
+  Client components must go through `siteApi(slug, path)` from `lib/client.ts`
   so the tenant travels with every request.
 - **`/restaurant` is the customer directory**, not a storefront. It lists every
   row in `restaurants` via `listPublicRestaurants()` in `lib/restaurant.ts` and
@@ -71,13 +73,19 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
 - **`lib/page-guard.ts` redirects, never throws.** Throwing in a server component
   renders Next's 500 error page. A denied role is redirected to a board it can
   use (kitchen → `/staff/kitchen`, others → `/staff`).
-- **Role gating.** Kitchen sees orders and the kitchen board only; conversations
-  and reservations are waiter/manager. Enforced in both API routes and pages,
-  plus the nav in `StaffShell.tsx`.
-- **Guest identity.** A random token in an httpOnly cookie, hashed at rest.
-  `claimGuestHistory` moves guest rows onto a new/existing account at
-  signup/login inside one transaction, guarded so a stale token cannot steal
-  another customer's records.
+- **Role gating.** Four staff roles. Kitchen sees orders and the kitchen board
+  only. Conversations and reservations are waiter/workspace/manager. Admin
+  surfaces (menu, team, tables, hours, settings) are manager-only. The shared
+  `workspace` login is the floor+kitchen tablet: everything operational, nothing
+  administrative. Enforced in API routes, pages, `lib/auth.ts`'s capability map,
+  the transition table in `lib/orders.ts`, and the nav in `StaffShell.tsx`.
+- **Customer identity is platform-level.** A `customer_accounts` row is not
+  scoped to a restaurant; `customers` is the per-restaurant projection created on
+  first booking or order there. There are **no guest sessions** — messaging,
+  booking and ordering all require a customer account. A page that needs identity
+  calls `requireCustomerPage` (`lib/customer-guard.ts`), which redirects to
+  `/login/customer?next=<path>`; never render a form that a signed-out visitor can
+  submit.
 - **Conversation ownership.** First-come claim (`409` if taken), owner-or-manager
   release, manager takeover. Replying auto-claims. The UI mirrors the API: a
   waiter viewing another's thread sees the notice and no composer; only managers
@@ -86,9 +94,9 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   `app/owner/new/NewRestaurantForm.tsx` deliberately keeps a trailing hyphen;
   trimming it on every keypress swallows the separator mid-word. The trailing
   hyphen is removed once, on submit, because the server rejects it.
-- **Cleaning test data.** `scripts/clear-test-data.ts` matches guests by name and
-  staff by email pattern, so new tests must add their fixtures to those lists or
-  rows survive cleanup.
+- **Cleaning test data.** `scripts/clear-test-data.ts` matches customers by the
+  reserved `@example.com` domain and staff by email pattern, so new tests must add
+  their fixtures to those lists or rows survive cleanup.
 - **Seed password.** Manager password defaults to `Lumina!2026` unless
   `SEED_MANAGER_PASSWORD` is set; the seed prints what it actually used.
 - **Website customization goes through `lib/theme.ts`.** The stored columns in
@@ -96,7 +104,7 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   them into `ThemeSettings` and `themeStyle()` turns that into CSS variables.
   The manager preview calls the same functions, so it cannot drift from the
   live site. Add a new knob there, not inline in the page.
-- **The guest theme covers every page from one wrapper.** The layout puts
+- **The customer theme covers every page from one wrapper.** The layout puts
   `themeStyle()` on `.site-scope`, and `globals.css` rebinds the Tailwind colour
   tokens inside it, so a component written with `bg-cream-200` repaints without
   being touched. Two things fall outside that remap and need the explicit
@@ -104,7 +112,7 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   `--color-white`, which serves both `bg-white` cards and `text-white` labels.
   Text on a filled surface should use `site-cta`, `site-on-fill` or
   `site-selected` rather than `text-white`, or a light button colour gets an
-  invisible label. Check both a light and a dark palette when changing a guest
+  invisible label. Check both a light and a dark palette when changing a customer
   component; the dark one is where hardcoded surfaces show up.
 - **Image URLs are two kinds.** `imageUrlSchema` in `lib/image-hosts.ts` accepts
   either a relative `/api/assets/<uuid>/<kind>` path (our own uploads) or an
@@ -121,7 +129,7 @@ running. It refuses non-loopback hosts unless `ALLOW_REMOTE_TESTS=1`.
   error page surfaces as a real status instead of a raw `SyntaxError`.
 - **`getMenu` filters staff-only columns.** `preparation_notes` is kitchen-only
   and is blanked unless the caller passes `includeStaffFields`. Only the manager
-  page and `/api/manager/:slug/menu` opt in. The guest menu page serialises dish
+  page and `/api/manager/:slug/menu` opt in. The customer menu page serialises dish
   records into the client payload, so this filter — not the rendering — is what
   keeps kitchen notes private.
 - **Dish photos are a table, `image_url` is a mirror.** A dish has up to eight

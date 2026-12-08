@@ -14,6 +14,9 @@ const STAFF_PREFIXES = ['/staff', '/manager'];
 /** Paths an owner may be sent to after signing in. */
 const OWNER_PREFIXES = ['/owner'];
 
+/** Paths a customer may be sent to after signing in: any restaurant storefront. */
+const CUSTOMER_PREFIXES = ['/r'];
+
 function isSafePath(value: string): boolean {
   // Reject absolute URLs ("https://evil.com"), protocol-relative URLs
   // ("//evil.com") and anything containing a backslash, which some browsers
@@ -48,4 +51,9 @@ export function staffNext(next: string | null | undefined, fallback = '/staff'):
 /** Destination after an owner signs in. */
 export function ownerNext(next: string | null | undefined, fallback = '/owner'): string {
   return safeNext(next, OWNER_PREFIXES, fallback);
+}
+
+/** Destination after a customer signs in: the storefront page they were blocked from. */
+export function customerNext(next: string | null | undefined, fallback = '/'): string {
+  return safeNext(next, CUSTOMER_PREFIXES, fallback);
 }
