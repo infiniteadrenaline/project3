@@ -3,7 +3,7 @@ import { env } from './env';
 
 declare global {
   // eslint-disable-next-line no-var
-  var __luminaPool: Pool | undefined;
+  var __restaurantPool: Pool | undefined;
 }
 
 function createPool() {
@@ -13,15 +13,15 @@ function createPool() {
     max: Number(process.env.PGPOOL_MAX ?? 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    application_name: 'osteria-lumina',
+    application_name: 'restaurant-platform',
   });
 }
 
 export function getPool(): Pool {
-  if (!globalThis.__luminaPool) {
-    globalThis.__luminaPool = createPool();
+  if (!globalThis.__restaurantPool) {
+    globalThis.__restaurantPool = createPool();
   }
-  return globalThis.__luminaPool;
+  return globalThis.__restaurantPool;
 }
 
 export async function query<T extends QueryResultRow = QueryResultRow>(

@@ -4,7 +4,7 @@ import Link from 'next/link';
  * Shared frame for owner authentication pages.
  *
  * These pages must render before any restaurant exists, so nothing here may
- * call getCurrentRestaurant() or read the restaurant slug.
+ * resolve a restaurant or read a restaurant slug.
  */
 export function OwnerAuthShell({
   title,

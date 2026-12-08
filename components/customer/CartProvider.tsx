@@ -28,7 +28,7 @@ type CartState = {
 };
 
 const CartContext = createContext<CartState | null>(null);
-const STORAGE_KEY = 'lumina.cart.v1';
+const STORAGE_KEY = 'restaurant.cart.v1';
 
 function signature(line: { menuItemId: string; optionIds: string[]; notes: string }): string {
   return [line.menuItemId, [...line.optionIds].sort().join('|'), line.notes.trim().toLowerCase()].join('::');

@@ -15,9 +15,9 @@ export const GET = route(async () => {
  * Creates a restaurant owned by the signed-in owner.
  *
  * Provisioning is intentionally minimal and honest: a restaurant row, seven
- * opening-hours rows, and a manager account for the owner. It does NOT copy
- * Osteria Lumina's demo menu, tables or staff — a new restaurant starts empty
- * and is filled in by its owner through /manager.
+ * opening-hours rows, and a manager account for the owner. It does NOT copy a
+ * menu, tables or staff from anywhere — a new restaurant starts empty and is
+ * filled in by its owner through /manager.
  *
  * Trading hours start on a common restaurant default rather than closed with no
  * times set. An all-closed week leaves the public page reporting "closed" every

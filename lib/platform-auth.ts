@@ -11,7 +11,7 @@ import { env } from './env';
  * scope: an owner session carries no restaurant_id.
  */
 
-export const OWNER_COOKIE = 'lumina_owner';
+export const OWNER_COOKIE = 'restaurant_owner';
 
 const SESSION_DAYS = 30;
 

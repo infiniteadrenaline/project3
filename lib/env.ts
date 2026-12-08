@@ -18,9 +18,6 @@ export const env = {
   get appUrl() {
     return process.env.APP_URL?.replace(/\/$/, '') ?? '';
   },
-  get restaurantSlug() {
-    return process.env.RESTAURANT_SLUG ?? 'osteria-lumina';
-  },
   get isProd() {
     return process.env.NODE_ENV === 'production';
   },

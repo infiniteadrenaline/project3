@@ -62,16 +62,19 @@ export const ownerRegisterSchema = z
     path: ['confirmPassword'],
   });
 
+/** A restaurant's URL name: the tenant key every storefront path and API call carries. */
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2, 'Enter a URL name.')
+  .max(60)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.');
+
 /** A new restaurant's minimum viable identity. Everything else is configured later. */
 export const restaurantCreateSchema = z.object({
   name: nameSchema.max(120),
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(2, 'Enter a URL name.')
-    .max(60)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.'),
+  slug: slugSchema,
   city: z.string().trim().max(120).optional().or(z.literal('').transform(() => undefined)),
   /*
    * Required on purpose. A default here is what let migration 002 silently put

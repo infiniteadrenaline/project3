@@ -1,12 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import {
-  directoryView,
-  getDemoRestaurant,
-  listPublicRestaurants,
-  type DirectoryEntry,
-} from '@/lib/restaurant';
+import { directoryView, listPublicRestaurants, type DirectoryEntry } from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,13 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RestaurantDirectory() {
-  const restaurants = await listPublicRestaurants();
-  // Only queried when it can actually be shown: on a populated directory the
-  // sample is never rendered, so reading it would be a wasted round trip.
-  const view = directoryView(
-    restaurants,
-    restaurants.length === 0 ? await getDemoRestaurant() : null,
-  );
+  const view = directoryView(await listPublicRestaurants());
 
   return (
     <div className="min-h-dvh bg-cream-50">
@@ -52,7 +41,7 @@ export default async function RestaurantDirectory() {
         </p>
 
         {view.kind === 'empty' ? (
-          <EmptyDirectory demo={view.demo} />
+          <EmptyDirectory />
         ) : (
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {view.restaurants.map((restaurant) => (
@@ -137,32 +126,15 @@ function DirectoryCard({ restaurant }: { restaurant: DirectoryEntry }) {
 }
 
 /**
- * Shown only when no real restaurant exists yet. The sample is labelled as a
- * sample, because an unlabelled fictional business would read as a real one to
- * the first guest who opens the page.
+ * Shown only when no real restaurant exists yet.
+ *
+ * There is deliberately no sample business here. A fictional restaurant listed
+ * on a real directory is something a guest only discovers on arrival, so the
+ * page states plainly that nothing is published and points at the two things a
+ * visitor can actually do: open a restaurant, or sign in.
  */
-function DemoPreview({ restaurant }: { restaurant: DirectoryEntry }) {
+function EmptyDirectory() {
   return (
-    <section className="mt-10">
-      <h2 className="text-[11px] font-semibold tracking-[0.24em] text-ink-500 uppercase">
-        Sample restaurant
-      </h2>
-      <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-ink-500">
-        No restaurant has been opened on this deployment yet. This one is filled with
-        example data so you can see how the guest site works — it is not a real business.
-      </p>
-      <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <li>
-          <DirectoryCard restaurant={restaurant} />
-        </li>
-      </ul>
-    </section>
-  );
-}
-
-function EmptyDirectory({ demo }: { demo: DirectoryEntry | null }) {
-  return (
-    <>
     <div className="mt-8 rounded-2xl bg-white p-8 ring-1 ring-cream-200 sm:p-12">
       <h2 className="font-display text-lg font-semibold text-ink-900">No restaurants yet</h2>
       <p className="mt-2 max-w-md text-[14px] leading-relaxed text-ink-500">
@@ -184,7 +156,5 @@ function EmptyDirectory({ demo }: { demo: DirectoryEntry | null }) {
         </Link>
       </div>
     </div>
-    {demo ? <DemoPreview restaurant={demo} /> : null}
-    </>
   );
 }

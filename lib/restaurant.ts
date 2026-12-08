@@ -1,5 +1,4 @@
 import { query, queryOne } from './db';
-import { env } from './env';
 import { HttpError } from './auth';
 import { minutesInZone } from './timezone';
 
@@ -43,10 +42,8 @@ export type Restaurant = {
   menu_layout: string;
   menu_columns: number;
   sections: unknown;
-  /** Platform account that owns this restaurant; null for seed/demo data. */
+  /** Platform account that owns this restaurant; null until an owner claims it. */
   owner_account_id: string | null;
-  /** True only for data created by `db/seed.ts`; hidden from the public directory. */
-  is_demo: boolean;
 };
 
 export type OpeningHour = {
@@ -76,49 +73,20 @@ export async function resolveRestaurant(slug: string): Promise<Restaurant> {
 }
 
 /**
- * The seeded demonstration restaurant, if this deployment has one.
- *
- * Kept separate from `listPublicRestaurants` so the directory can show it in a
- * clearly-labelled preview slot instead of listing it among real businesses. A
- * fresh deployment has no real restaurants yet, and an empty page would make a
- * working product look broken to the first person who opens it.
- */
-export async function getDemoRestaurant(): Promise<DirectoryEntry | null> {
-  const rows = await query<Restaurant>(
-    `select * from restaurants where is_demo = true order by lower(name), slug limit 1`,
-  );
-  const restaurant = rows[0];
-  if (!restaurant) return null;
-  return toDirectoryEntry(restaurant);
-}
-
-/** The restaurant served by this deployment's bare `/restaurant` entry point.
- * Multi-tenant pages resolve by slug instead; this only backs the default
- * redirect and the legacy paths that predate per-restaurant URLs.
- */
-export async function getCurrentRestaurant(): Promise<Restaurant> {
-  const restaurant = await getRestaurantBySlug(env.restaurantSlug);
-  if (!restaurant) {
-    throw new HttpError(
-      503,
-      'This restaurant is not configured yet. Run the database seed to create it.',
-      'not_configured',
-    );
-  }
-  return restaurant;
-}
-
-/**
  * Resolves which restaurant a public (guest-facing) request is about.
  *
  * The slug travels as a query parameter so the same API serves every tenant:
- * `/api/menu?slug=trattoria-ferraro`. Omitting it keeps the old single-tenant
- * behaviour by falling back to the deployment's default restaurant.
+ * `/api/menu?slug=trattoria-ferraro`. There is deliberately no default: a
+ * request without a slug is ambiguous, and guessing one would attach a
+ * customer's order or message to the wrong restaurant. Callers that need a
+ * tenant must name it.
  */
 export async function restaurantFromRequest(req: Request): Promise<Restaurant> {
   const slug = new URL(req.url).searchParams.get('slug');
-  if (slug) return resolveRestaurant(slug);
-  return getCurrentRestaurant();
+  if (!slug) {
+    throw new HttpError(400, 'This request must name a restaurant.', 'restaurant_required');
+  }
+  return resolveRestaurant(slug);
 }
 
 export async function getOpeningHours(restaurantId: string): Promise<OpeningHour[]> {
@@ -132,8 +100,7 @@ export async function getOpeningHours(restaurantId: string): Promise<OpeningHour
 
 export async function isRestaurantConfigured(): Promise<boolean> {
   const row = await queryOne<{ exists: boolean }>(
-    'select exists(select 1 from restaurants where slug = $1) as exists',
-    [env.restaurantSlug],
+    'select exists(select 1 from restaurants) as exists',
   );
   return Boolean(row?.exists);
 }
@@ -190,33 +157,27 @@ export type DirectoryEntry = {
  */
 export type DirectoryView =
   | { kind: 'populated'; restaurants: DirectoryEntry[] }
-  | { kind: 'empty'; demo: DirectoryEntry | null };
+  | { kind: 'empty' };
 
 /**
- * Picks the branch, and drops the sample from the populated one.
+ * Picks the branch.
  *
- * The sample exists to show a first-time operator what the product looks like.
- * Once a real restaurant is published it stops being useful and starts being
- * misleading: a fictional business listed beside genuine ones reads as one more
- * restaurant. So it is only ever offered when there is nothing else to show.
+ * An empty deployment gets an empty view, not a sample business. A fictional
+ * restaurant presented as a real one is the sort of thing a guest only finds out
+ * about on arrival, so the page says plainly that nothing is published yet and
+ * leaves the operator to create the first restaurant.
  */
-export function directoryView(
-  restaurants: DirectoryEntry[],
-  demo: DirectoryEntry | null,
-): DirectoryView {
+export function directoryView(restaurants: DirectoryEntry[]): DirectoryView {
   if (restaurants.length > 0) return { kind: 'populated', restaurants };
-  return { kind: 'empty', demo };
+  return { kind: 'empty' };
 }
 
 /**
- * Every real restaurant that can be visited, for the customer-facing directory.
+ * Every restaurant that can be visited, for the customer-facing directory.
  *
- * Seeded demonstration data is excluded. `db/seed.ts` marks its restaurant
- * `is_demo`, so once an owner provisions a genuine restaurant the directory
- * shows only real businesses; the demo one stays reachable by its own URL for
- * trying the product out. A restaurant created through the product never has
- * the flag, so it is public by construction rather than by remembering to
- * publish it.
+ * Every row is a real business: nothing in the repository creates one except an
+ * owner going through /owner, so there is no sample data to filter out and no
+ * publish step to forget. A restaurant exists because someone registered it.
  *
  * Ordering is by name so the list is stable between requests. Hours are fetched
  * for every restaurant in one query and grouped in memory: asking per
@@ -226,7 +187,6 @@ export function directoryView(
 export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
   const restaurants = await query<Restaurant>(
     `select * from restaurants
-      where is_demo = false
       order by lower(name), slug`,
   );
   if (restaurants.length === 0) return [];

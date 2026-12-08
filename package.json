@@ -1,5 +1,5 @@
 {
-  "name": "osteria-lumina",
+  "name": "restaurant-platform",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
@@ -10,8 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed": "tsx db/seed.ts",
-    "db:reset": "tsx scripts/migrate.ts && tsx db/seed.ts",
+    "db:reset": "tsx scripts/migrate.ts --reset",
     "test:watch": "BASE_URL=http://localhost:3000 tsx --test --watch tests/*.test.ts",
     "db:doctor": "tsx scripts/db-doctor.ts"
   },

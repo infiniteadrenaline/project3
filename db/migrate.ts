@@ -5,9 +5,37 @@ import { Client } from 'pg';
 
 type Options = { reset?: boolean };
 
+/**
+ * Whether a connection string points at this machine.
+ *
+ * `--reset` drops the whole `public` schema, so it must not be one typo away
+ * from destroying a live restaurant's orders, reservations and messages. A
+ * hosted database (Neon, Supabase, Vercel Postgres) is never loopback, so the
+ * reset path simply refuses one unless the operator opts in explicitly.
+ */
+export function isLoopbackHost(connectionString: string): boolean {
+  let host: string;
+  try {
+    host = new URL(connectionString).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+
+function assertResetAllowed(connectionString: string): void {
+  if (isLoopbackHost(connectionString) || process.env.ALLOW_REMOTE_RESET === '1') return;
+  throw new Error(
+    'Refusing to reset a non-local database: --reset drops every table, including ' +
+      'orders, reservations and messages. Run it against localhost, or set ' +
+      'ALLOW_REMOTE_RESET=1 only if that database is genuinely disposable.',
+  );
+}
+
 export async function runMigrations(options: Options = {}): Promise<string[]> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error('DATABASE_URL is required');
+  if (options.reset) assertResetAllowed(connectionString);
 
   const client = new Client({
     connectionString,

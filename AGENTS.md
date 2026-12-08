@@ -1,15 +1,17 @@
 # Repository notes
 
-Osteria Lumina — Next.js 15 App Router + TypeScript + Postgres restaurant app.
-See `README.md` for architecture, schema, workflows and deployment.
+Next.js 15 App Router + TypeScript + Postgres restaurant app, built to be
+deployed for one restaurant and extended to more. The repo ships with **no
+restaurant data** and no seed script: the first restaurant is created by its owner
+through `/owner`. See `README.md` for architecture, schema, workflows and
+deployment.
 
 ## Commands
 
 ```bash
 npm run db:migrate            # apply db/migrations in order (checksummed, idempotent)
-npm run db:migrate -- --reset # drop schema, re-apply everything
-npm run db:seed               # seed demo restaurant (skips if it exists; --force to rebuild)
-npm run db:reset              # migrate + seed
+npm run db:reset              # drop schema and re-apply every migration (local only)
+npm run db:doctor             # inspect schema/migration health
 npm run typecheck
 npm run build
 RATE_LIMIT_DISABLED=1 npm run start   # then: BASE_URL=http://localhost:3000 npm test
@@ -26,11 +28,13 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **The customer site lives at `/r/<slug>`, not `/`.** `/` is the platform
   landing page and must render with no restaurant in the database. If you add a
   customer route, it goes under `app/(site)/r/[slug]/`, and every internal link
-  must be built from that slug — never hardcode `/r/osteria-lumina`.
+  must be built from that slug — never hardcode a particular `/r/<slug>`.
 - **Tenant resolution on the customer site** is `getSiteContext(slug)` in
   `lib/site.ts`, which 404s an unknown slug (it calls Next's `notFound()`, not an
   `HttpError`). Public API routes use `restaurantFromRequest(req)`, which reads
-  `?slug=` and falls back to `RESTAURANT_SLUG` for links without one.
+  `?slug=` and answers 400 `restaurant_required` when it is missing. There is no
+  default restaurant: guessing one would attach a customer's order or message to
+  the wrong tenant.
   Client components must go through `siteApi(slug, path)` from `lib/client.ts`
   so the tenant travels with every request.
 - **`/restaurant` is the customer directory**, not a storefront. It lists every
@@ -50,8 +54,11 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **Owner accounts are separate from staff.** `lib/platform-auth.ts`, its own
   cookie and the `platform_accounts` / `platform_sessions` tables. Creating a restaurant copies the owner's
   password hash into a `manager` row so they can use `/manager` immediately.
-- **Provisioning creates no demo data.** New restaurants are genuinely empty:
-  seven closed `opening_hours` rows and one manager, nothing else.
+- **Nothing is seeded, and provisioning adds no demo data.** There is no
+  `db/seed.ts` and no migration that inserts a restaurant. A new restaurant is
+  genuinely empty: seven closed `opening_hours` rows and one manager, nothing
+  else. Tests provision their own tenant through the owner API rather than
+  relying on seeded rows, and `clear-test-data.ts` removes them afterwards.
 - **Post-login redirects go through `lib/redirects.ts`.** Never trust `?next=`
   directly; the helper enforces same-origin and a path-boundary prefix check.
 - **`/login` is a gateway, not a login.** It renders one door per identity and
@@ -107,8 +114,13 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **Cleaning test data.** `scripts/clear-test-data.ts` matches customers by the
   reserved `@example.com` domain and staff by email pattern, so new tests must add
   their fixtures to those lists or rows survive cleanup.
-- **Seed password.** Manager password defaults to `Lumina!2026` unless
-  `SEED_MANAGER_PASSWORD` is set; the seed prints what it actually used.
+- **`db:reset` is destructive and refuses non-local databases.** It runs
+  `drop schema public cascade`, so `assertResetAllowed()` in `db/migrate.ts`
+  rejects any connection string that is not loopback unless
+  `ALLOW_REMOTE_RESET=1` is set. Deployments only ever run `db:migrate`.
+- **There are no default credentials.** A manager's password is whatever the
+  owner chose at registration, because provisioning copies the owner's hash. No
+  password is documented, generated or defaulted anywhere in the codebase.
 - **Website customization goes through `lib/theme.ts`.** The stored columns in
   `restaurants` are never read directly by a page. `resolveTheme()` normalises
   them into `ThemeSettings` and `themeStyle()` turns that into CSS variables.
