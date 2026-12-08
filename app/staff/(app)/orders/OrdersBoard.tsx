@@ -46,8 +46,7 @@ export function OrdersBoard({
   role,
   timezone,
 }: {
-  role: 'waiter' | 'kitchen' | 'manager';
-  /** The restaurant's IANA zone: arrivals are shown on its clock, not the device's. */
+  role: 'waiter' | 'kitchen' | 'manager' | 'workspace';
   timezone: string;
 }) {
   const toast = useToast();
@@ -106,7 +105,9 @@ export function OrdersBoard({
     done: visible.filter((o) => ['completed', 'rejected', 'cancelled'].includes(o.status)),
   };
 
-  const canAccept = role === 'waiter' || role === 'manager';
+  // The shared workspace runs the floor, so it takes and closes orders like a
+  // waiter does; a dedicated kitchen account does not.
+  const canAccept = role === 'waiter' || role === 'manager' || role === 'workspace';
 
   if (loading) return <p className="py-12 text-center text-sm text-ink-500">Loading orders…</p>;
 

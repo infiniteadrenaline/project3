@@ -26,7 +26,8 @@ export const phoneSchema = z
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time.');
 
-export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen']);
+/** `workspace` is the shared operational login; the others are individual accounts. */
+export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen', 'workspace']);
 
 export const loginSchema = z.object({
   email: emailSchema,
@@ -92,9 +93,16 @@ export const restaurantCreateSchema = z.object({
     }, 'Use a timezone name like America/Los_Angeles.'),
 });
 
+/**
+ * A customer's booking request.
+ *
+ * Contact details are optional because the signed-in account supplies them: the
+ * route fills any blank field from the account rather than trusting what the
+ * form posted, so a booking always belongs to the person who made it.
+ */
 export const reservationSchema = z.object({
-  guestName: nameSchema,
-  guestEmail: emailSchema,
+  guestName: nameSchema.optional(),
+  guestEmail: emailSchema.optional(),
   guestPhone: phoneSchema,
   partySize: z.coerce.number().int().min(1, 'Party size must be at least 1.').max(50),
   date: dateSchema,
@@ -109,9 +117,10 @@ export const orderItemSchema = z.object({
   optionIds: z.array(z.string().uuid()).max(20).default([]),
 });
 
+/** Contact details come from the signed-in account; see `reservationSchema`. */
 export const orderSchema = z.object({
   channel: z.enum(['advance', 'dine_in', 'takeaway']),
-  guestName: nameSchema,
+  guestName: nameSchema.optional(),
   guestEmail: emailSchema.optional(),
   guestPhone: phoneSchema,
   tableToken: z.string().trim().max(64).optional(),
@@ -131,7 +140,7 @@ export const messageSchema = z.object({
 });
 
 export const startConversationSchema = z.object({
-  guestName: nameSchema,
+  guestName: nameSchema.optional(),
   guestEmail: emailSchema.optional(),
   subject: z.string().trim().max(120).optional(),
   body: z.string().trim().min(1, 'Write a message first.').max(4000),

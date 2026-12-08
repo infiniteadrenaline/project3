@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
  * used as an open image generator.
  */
 export const GET = route(async (request: Request) => {
-  await requireStaff(['manager', 'waiter']);
+  await requireStaff(['orders']);
 
   const url = new URL(request.url);
   const data = url.searchParams.get('data');

@@ -67,11 +67,19 @@ const TARGETS: Target[] = [
     params: [],
   },
   {
-    // Signing a guest up for an account converts their rows to the customer id
-    // and the order/reservation delete no longer matches them, so the account
-    // itself has to be removed too or every run leaves one behind.
-    label: 'customer accounts',
+    // A customer profile is created lazily on first contact, and the order and
+    // reservation deletes stop matching once a row belongs to a profile rather
+    // than a typed-in address, so the profile has to go too or every run leaves
+    // one behind.
+    label: 'customer profiles',
     sql: `select * from customers where ${isTestEmail('email')}`,
+    params: [],
+  },
+  {
+    // Platform accounts outlive any one restaurant. Delete them after the
+    // profiles above, which reference them.
+    label: 'customer accounts',
+    sql: `select * from customer_accounts where ${isTestEmail('email')}`,
     params: [],
   },
   {
@@ -186,8 +194,10 @@ async function main() {
           and t.label ~ '^T[0-9]+$'
           and not exists (select 1 from orders o where o.table_id = t.id)`,
     );
-    // After orders and reservations: both reference customers.id.
+    // After orders and reservations: both reference customers.id. Profiles go
+    // before accounts, which they point at.
     await client.query(`delete from customers where ${isTestEmail('email')}`);
+    await client.query(`delete from customer_accounts where ${isTestEmail('email')}`);
     await client.query(`delete from staff_users where ${isTestEmail('email')}`);
     // Restaurants before owner accounts: restaurants.owner_account_id
     // references platform_accounts, and dropping a restaurant cascades to the

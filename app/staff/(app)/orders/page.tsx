@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Orders' };
 
 export default async function StaffOrdersPage() {
-  const staff = await requireStaffPage();
+  const staff = await requireStaffPage(['orders']);
   const restaurant = await getRestaurantById(staff.restaurantId);
   return (
     <ToastProvider>

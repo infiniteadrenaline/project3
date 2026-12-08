@@ -7,7 +7,7 @@ import { useCart } from '@/components/customer/CartProvider';
 import { useToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, SegmentedControl, Select, Textarea } from '@/components/ui/Field';
-import { api, errorMessage, guestApi } from '@/lib/client';
+import { api, errorMessage, siteApi } from '@/lib/client';
 import { clsx } from '@/lib/clsx';
 import { formatMoney } from '@/lib/money';
 import { clockFromMinutes, formatWallClock, nowInZone } from '@/lib/timezone';
@@ -17,7 +17,7 @@ import type { OrderRow } from '@/lib/orders';
 type Channel = 'dine_in' | 'advance' | 'takeaway';
 type TableOption = { id: string; label: string; zone: string | null };
 // Derived from the server row so the confirmation cannot drift from the API payload.
-type PlacedOrder = Pick<OrderRow, 'id' | 'reference' | 'access_token' | 'status' | 'channel' | 'subtotal_cents'>;
+type PlacedOrder = Pick<OrderRow, 'id' | 'reference' | 'status' | 'channel' | 'subtotal_cents'>;
 
 export function OrderPageClient({
   restaurantSlug,
@@ -29,6 +29,7 @@ export function OrderPageClient({
   timezone,
   openingTime,
   closingTime,
+  customer,
 }: {
   restaurantSlug: string;
   channel: Channel;
@@ -40,34 +41,20 @@ export function OrderPageClient({
   timezone: string;
   openingTime: string | null;
   closingTime: string | null;
+  /** The signed-in account; the order is filed under it, not under typed details. */
+  customer: { name: string; email: string; phone: string | null };
 }) {
   const { lines, subtotalCents, setQuantity, remove, clear } = useCart();
   const toast = useToast();
 
   const remembered = useRememberedTable();
   const [channel, setChannel] = useState<Channel>(initialChannel);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
   const [table, setTable] = useState<string>(tableToken ? '__qr__' : '');
   const [arrival, setArrival] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem('lumina.checkout.v1');
-      if (!raw) return;
-      const saved = JSON.parse(raw) as { name?: string; email?: string; phone?: string };
-      if (saved.name) setName(saved.name);
-      if (saved.email) setEmail(saved.email);
-      if (saved.phone) setPhone(saved.phone);
-    } catch {
-      // Ignore malformed local prefs.
-    }
-  }, []);
 
   const arrivalOptions = useMemo(() => {
     if (channel !== 'advance') return [];
@@ -95,20 +82,15 @@ export function OrderPageClient({
 
   const submit = async () => {
     setFailure(null);
-    if (!name.trim()) return setFailure('Tell us who the order is for.');
-    if (!email.trim()) return setFailure('We need an email so you can track the order.');
     if (channel === 'dine_in' && !table) return setFailure('Select your table so we can find you.');
     if (channel === 'advance' && !arrival) return setFailure('Choose the time you expect to arrive.');
 
     setSubmitting(true);
     try {
-      const order = await api<{ order: PlacedOrder }>(guestApi(restaurantSlug, '/api/orders'), {
+      const order = await api<{ order: PlacedOrder }>(siteApi(restaurantSlug, '/api/orders'), {
         method: 'POST',
         body: {
           channel,
-          guestName: name.trim(),
-          guestEmail: email.trim(),
-          guestPhone: phone.trim() || undefined,
           tableToken: effectiveTableToken,
           tableLabel: table === '__qr__' ? effectiveTableLabel : tables?.find((t) => t.id === table)?.label,
           arrivalTime: channel === 'advance' ? arrival : undefined,
@@ -121,10 +103,6 @@ export function OrderPageClient({
           })),
         },
       });
-      window.localStorage.setItem(
-        'lumina.checkout.v1',
-        JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim() }),
-      );
       setPlaced(order.order);
       clear();
       if (channel !== 'dine_in') rememberTable(null);
@@ -140,7 +118,7 @@ export function OrderPageClient({
     return (
       <OrderConfirmation
         order={placed}
-        email={email}
+        email={customer.email}
         restaurantName={restaurantName}
         restaurantSlug={restaurantSlug}
       />
@@ -293,32 +271,13 @@ export function OrderPageClient({
           </Field>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" required>
-            <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" placeholder="Jamie Rivera" />
-          </Field>
-          <Field label="Email" required hint="Used to track this order.">
-            <Input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="email"
-              inputMode="email"
-              placeholder="you@example.com"
-            />
-          </Field>
+        <div className="rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] ring-1 ring-[var(--site-border)]">
+          <p className="font-medium text-ink-900">Ordering as {customer.name}</p>
+          <p className="mt-0.5 text-ink-500">
+            {customer.email}
+            {customer.phone ? ` · ${customer.phone}` : ''} — change these in your account.
+          </p>
         </div>
-
-        <Field label="Phone" hint="Optional — only if we may need to reach you.">
-          <Input
-            type="tel"
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            autoComplete="tel"
-            inputMode="tel"
-            placeholder="(503) 555-0123"
-          />
-        </Field>
 
         <Field label="Notes for the kitchen" hint="Allergies, timing, or anything else.">
           <Textarea
@@ -423,7 +382,7 @@ function OrderConfirmation({
           Track this order
         </Link>
         <Link
-          href={`/r/${restaurantSlug}/my?order=${order.access_token}`}
+          href={`/r/${restaurantSlug}/menu`}
           className="inline-flex h-12 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
         >
           Add more in a moment

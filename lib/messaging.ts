@@ -62,30 +62,17 @@ export async function getConversation(restaurantId: string, id: string): Promise
 /** Conversations visible to a specific customer or guest session. */
 export async function listConversationsForViewer(params: {
   restaurantId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
   limit?: number;
 }): Promise<ConversationRow[]> {
-  const conditions: string[] = [];
-  const values: unknown[] = [params.restaurantId];
-  if (params.customerId) {
-    values.push(params.customerId);
-    conditions.push(`c.customer_id = $${values.length}`);
-  }
-  if (params.guestToken) {
-    values.push(params.guestToken);
-    conditions.push(`c.guest_session_token = $${values.length}`);
-  }
-  if (!conditions.length) return [];
-  values.push(params.limit ?? 20);
   return query<ConversationRow>(
     `select ${CONVERSATION_COLUMNS}
        from conversations c
        left join staff_users su on su.id = c.assigned_staff_id
-      where c.restaurant_id = $1 and (${conditions.join(' or ')})
+      where c.restaurant_id = $1 and c.customer_id = $2
       order by c.last_message_at desc
-      limit $${values.length}`,
-    values,
+      limit $3`,
+    [params.restaurantId, params.customerId, params.limit ?? 20],
   );
 }
 
@@ -99,8 +86,7 @@ export async function listMessages(conversationId: string, limit = 300): Promise
 
 export async function startConversation(params: {
   restaurantId: string;
-  customerId?: string | null;
-  guestToken?: string | null;
+  customerId: string;
   guestName: string;
   guestEmail?: string;
   subject?: string;
@@ -108,13 +94,12 @@ export async function startConversation(params: {
 }): Promise<{ conversationId: string; messageId: string }> {
   return withTransaction(async (client) => {
     const created = await client.query<{ id: string }>(
-      `insert into conversations (restaurant_id, customer_id, guest_session_token, guest_name, guest_email,
+      `insert into conversations (restaurant_id, customer_id, guest_name, guest_email,
                                   subject, unread_for_staff, last_message_preview)
-       values ($1,$2,$3,$4,$5,$6,true,$7) returning id`,
+       values ($1,$2,$3,$4,$5,true,$6) returning id`,
       [
         params.restaurantId,
-        params.customerId ?? null,
-        params.guestToken ?? null,
+        params.customerId,
         params.guestName,
         params.guestEmail ?? null,
         params.subject ?? null,
@@ -138,29 +123,26 @@ export async function startConversation(params: {
   });
 }
 
-/** Ensures the viewer may read this conversation: staff of the restaurant, owner, or guest holder. */
+/**
+ * Ensures the viewer may read this conversation.
+ *
+ * The lookup is scoped to the caller's profile in the same query rather than
+ * fetched and compared afterwards, so a thread belonging to someone else is
+ * indistinguishable from one that does not exist.
+ */
 export async function conversationOwnedByViewer(params: {
   restaurantId: string;
   conversationId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
 }): Promise<ConversationRow> {
-  const conversation = await queryOne<
-    ConversationRow & { customer_id: string | null; guest_session_token: string | null }
-  >(
-    `select ${CONVERSATION_COLUMNS}, c.customer_id, c.guest_session_token
+  const conversation = await queryOne<ConversationRow>(
+    `select ${CONVERSATION_COLUMNS}
        from conversations c
        left join staff_users su on su.id = c.assigned_staff_id
-      where c.restaurant_id = $1 and c.id = $2`,
-    [params.restaurantId, params.conversationId],
+      where c.restaurant_id = $1 and c.id = $2 and c.customer_id = $3`,
+    [params.restaurantId, params.conversationId, params.customerId],
   );
   if (!conversation) throw new HttpError(404, 'Conversation not found.', 'not_found');
-
-  const ownsAsCustomer = Boolean(params.customerId) && conversation.customer_id === params.customerId;
-  const ownsAsGuest = Boolean(params.guestToken) && conversation.guest_session_token === params.guestToken;
-  if (!ownsAsCustomer && !ownsAsGuest) {
-    throw new HttpError(403, 'You do not have access to this conversation.', 'forbidden');
-  }
   return conversation;
 }
 
@@ -331,27 +313,15 @@ export async function setConversationStatus(
   ]);
 }
 
-/** Most recent conversation for a returning customer/guest, so chat feels continuous. */
+/** Most recent conversation for a returning customer, so chat feels continuous. */
 export async function latestConversationFor(params: {
   restaurantId: string;
-  customerId?: string;
-  guestToken?: string;
+  customerId: string;
 }): Promise<string | null> {
-  if (params.customerId) {
-    const row = await queryOne<{ id: string }>(
-      `select id from conversations where restaurant_id = $1 and customer_id = $2
-        order by last_message_at desc limit 1`,
-      [params.restaurantId, params.customerId],
-    );
-    if (row) return row.id;
-  }
-  if (params.guestToken) {
-    const row = await queryOne<{ id: string }>(
-      `select id from conversations where restaurant_id = $1 and guest_session_token = $2
-        order by last_message_at desc limit 1`,
-      [params.restaurantId, params.guestToken],
-    );
-    if (row?.id) return row.id;
-  }
-  return null;
+  const row = await queryOne<{ id: string }>(
+    `select id from conversations where restaurant_id = $1 and customer_id = $2
+      order by last_message_at desc limit 1`,
+    [params.restaurantId, params.customerId],
+  );
+  return row?.id ?? null;
 }

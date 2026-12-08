@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage, guestApi } from '@/lib/client';
+import { api, errorMessage, siteApi } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Field';
 import { clsx } from '@/lib/clsx';
 import { useToast } from '@/components/ui/Toast';
 import {
@@ -45,7 +44,6 @@ export function CustomerChat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -60,16 +58,13 @@ export function CustomerChat({
 
   const loadConversation = useCallback(async () => {
     const list = await api<{ conversations: Conversation[]; customer: { name: string; email: string } | null }>(
-      guestApi(restaurantSlug, '/api/conversations'),
+      siteApi(restaurantSlug, '/api/conversations'),
     );
-    if (list.customer) {
-      setName((current) => current || list.customer!.name);
-      setEmail((current) => current || list.customer!.email);
-    }
+    if (list.customer) setName((current) => current || list.customer!.name);
     const latest = list.conversations[0] ?? null;
     setConversation(latest);
     if (latest) {
-      const detail = await api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${latest.id}/messages`));
+      const detail = await api<{ messages: Message[] }>(siteApi(restaurantSlug, `/api/conversations/${latest.id}/messages`));
       setMessages(detail.messages);
     } else {
       setMessages([]);
@@ -87,25 +82,21 @@ export function CustomerChat({
     if (!events.length || !conversation) return;
     const mine = events.some((event) => event.entity_id === conversation.id);
     if (!mine) return;
-    api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`))
+    api<{ messages: Message[] }>(siteApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`))
       .then((data) => setMessages(data.messages))
       .catch(() => undefined);
   }, [events, conversation]);
 
   const start = async () => {
     setFailure(null);
-    if (!name.trim()) return setFailure('Tell us your name so we know who we are talking to.');
     if (!draft.trim()) return setFailure('Write your question first.');
     setSending(true);
     try {
-      await api<{ conversationId: string }>(guestApi(restaurantSlug, '/api/conversations'), {
+      await api<{ conversationId: string }>(siteApi(restaurantSlug, '/api/conversations'), {
         method: 'POST',
-        body: {
-          guestName: name.trim(),
-          guestEmail: email.trim() || undefined,
-          subject: 'Customer enquiry',
-          body: draft.trim(),
-        },
+        // Identity comes from the session, not the form, so the thread can only
+        // ever be filed under the account that is actually signed in.
+        body: { subject: 'Customer enquiry', body: draft.trim() },
       });
       setDraft('');
       await loadConversation();
@@ -144,8 +135,8 @@ export function CustomerChat({
     setMessages((current) => [...current, optimistic]);
     setSending(true);
     try {
-      await api(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`), { method: 'POST', body: { body: text } });
-      const detail = await api<{ messages: Message[] }>(guestApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`));
+      await api(siteApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`), { method: 'POST', body: { body: text } });
+      const detail = await api<{ messages: Message[] }>(siteApi(restaurantSlug, `/api/conversations/${conversation.id}/messages`));
       setMessages(detail.messages);
     } catch (error) {
       setMessages((current) => current.filter((message) => message.id !== optimistic.id));
@@ -236,39 +227,8 @@ export function CustomerChat({
         <div className="card p-5">
           <h2 className="font-display text-lg font-semibold text-ink-900">Start a conversation</h2>
           <p className="mt-1 text-[13.5px] text-ink-500">
-            No account needed. We keep the thread in this browser so you can come back to it.
+            {name ? `Sending as ${name}. ` : ''}A member of the team replies during service hours.
           </p>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="chat-name" className="block text-[13px] font-medium text-ink-700">
-                Your name
-              </label>
-              <Input
-                id="chat-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="name"
-                placeholder="Jamie"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="chat-email" className="block text-[13px] font-medium text-ink-700">
-                Email <span className="font-normal text-ink-500">(optional)</span>
-              </label>
-              <Input
-                id="chat-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                inputMode="email"
-                placeholder="you@example.com"
-                className="mt-1.5"
-              />
-            </div>
-          </div>
 
           <div className="mt-4 flex flex-wrap gap-1.5">
             {PROMPTS.map((prompt) => (

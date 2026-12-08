@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getSiteContext } from '@/lib/site';
+import { requireCustomerPage } from '@/lib/customer-guard';
 import { CustomerChat } from '@/components/customer/CustomerChat';
 import { ToastProvider } from '@/components/ui/Toast';
 
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 
 export default async function ChatPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  await requireCustomerPage(`/r/${slug}/chat`);
   const { restaurant, now } = await getSiteContext(slug);
 
   return (

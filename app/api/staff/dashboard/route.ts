@@ -19,8 +19,9 @@ export const GET = route(async () => {
   const staff = await requireStaff();
   const seesFrontOfHouse = staff.role !== 'kitchen';
 
-  // The restaurant's date, not the database's UTC date: from 4pm Pacific the
-  // UTC date is already tomorrow, so "arriving today" would read zero all evening.
+  // "Today" means today at the restaurant. The database runs on UTC, so after
+  // 4pm in Portland `current_date` is already tomorrow and the arrival count
+  // would read zero during the busiest part of service.
   const restaurant = await getRestaurantById(staff.restaurantId);
   const timezone = restaurant?.timezone ?? 'UTC';
   const todayISO = todayInZone(timezone);

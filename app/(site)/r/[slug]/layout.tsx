@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getSiteContext, formatTime } from '@/lib/site';
+import { getCustomerSession } from '@/lib/auth';
 import { WEEKDAYS } from '@/lib/restaurant';
 import { SiteHeader } from '@/components/customer/SiteHeader';
 import { BottomNav } from '@/components/customer/BottomNav';
@@ -29,7 +30,12 @@ export default async function SiteLayout({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const { restaurant, hours, now, todayWeekday } = await getSiteContext(slug);
+  const [{ restaurant, hours, now, todayWeekday }, customer] = await Promise.all([
+    getSiteContext(slug),
+    // Optional on purpose: the menu is public, so the header offers sign-in
+    // rather than gating the page.
+    getCustomerSession(),
+  ]);
   // The restaurant's weekday, not the server's: they differ for a few hours
   // around midnight in most of the world, which shifts the whole footer list.
   const orderedDays = [...Array(7)].map((_, index) => (todayWeekday + index) % 7);
@@ -46,6 +52,7 @@ export default async function SiteLayout({
         logoUrl={restaurant.theme.logoUrl}
         isOpen={now.open}
         statusLabel={now.label}
+        customer={customer ? { name: customer.name } : null}
       />
       <main className="flex-1 pb-20 md:pb-0">{children}</main>
 
