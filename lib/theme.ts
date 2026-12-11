@@ -19,7 +19,7 @@ export const SECTION_LABELS: Record<SectionKey, { label: string; hint: string }>
   actions: { label: 'Quick actions', hint: 'Message, reserve and order-ahead cards.' },
   featured: { label: 'From the kitchen', hint: 'Featured dishes with photos.' },
   about: { label: 'The room', hint: 'Description, cuisine and price.' },
-  hours: { label: 'Today & opening hours', hint: 'This week\u2019s hours and the address.' },
+  hours: { label: 'Opening calendar', hint: 'A month calendar of opening hours, plus the address.' },
   dineIn: { label: 'Already seated?', hint: 'Prompt to order from the table and track orders.' },
 };
 

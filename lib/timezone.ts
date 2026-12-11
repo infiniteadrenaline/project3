@@ -109,6 +109,23 @@ export function formatWallClock(time: string): string {
 }
 
 /**
+ * Compact 12-hour label for a stored wall clock: "19:30" → "7:30pm".
+ *
+ * Lives here rather than beside the storefront helpers because the customer
+ * opening calendar is a client component, and this module has no database
+ * imports. The storefront's `formatTime` delegates to it, so a time shown in
+ * the calendar and a time shown in the footer cannot be punctuated differently.
+ */
+export function formatClock(value: string | null): string {
+  if (!value) return '';
+  const [hour, minute] = value.split(':').map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
+  const suffix = hour >= 12 ? 'pm' : 'am';
+  const display = hour % 12 === 0 ? 12 : hour % 12;
+  return minute === 0 ? `${display}${suffix}` : `${display}:${String(minute).padStart(2, '0')}${suffix}`;
+}
+
+/**
  * Render an instant (a `timestamptz` from the API) on the restaurant's clock.
  *
  * The server stores arrival times as real instants; printing them with

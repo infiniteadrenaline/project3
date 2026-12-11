@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
 import { getRestaurantBySlug, getOpeningHours, describeToday, getTodayException } from '@/lib/restaurant';
 import { getAvailability, type DayAvailability } from '@/lib/opening-hours';
+import { daysInMonth, firstOfMonth, monthOf, type CalendarMonth } from './calendar';
 
 /** How far ahead the customer calendar looks. */
 export const CALENDAR_DAYS = 21;
-import { minutesInZone, todayInZone } from './timezone';
+import { minutesInZone, todayInZone, formatClock } from './timezone';
 import { resolveTheme, type ThemeSettings } from './theme';
 
 export type SiteRestaurant = {
@@ -95,11 +96,24 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
 }
 
 export function formatTime(value: string | null): string {
-  if (!value) return '';
-  const [hour, minute] = value.split(':').map(Number);
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const display = hour % 12 === 0 ? 12 : hour % 12;
-  return minute === 0 ? `${display}${suffix}` : `${display}:${String(minute).padStart(2, '0')}${suffix}`;
+  return formatClock(value);
+}
+
+/**
+ * One month of resolved opening hours, for the guest calendar's first paint.
+ *
+ * The homepage renders this on the server so the grid is in the HTML rather than
+ * appearing after a fetch. Later months come from `GET /api/hours`, which
+ * resolves through the same call, so both paths show identical data.
+ */
+export async function getCalendarMonth(
+  restaurant: { id: string; timezone: string },
+  today: string,
+  month?: string,
+): Promise<CalendarMonth> {
+  const target = month ?? monthOf(today);
+  const { days } = await getAvailability(restaurant.id, firstOfMonth(target), daysInMonth(target));
+  return { month: target, today, timezone: restaurant.timezone, days };
 }
 
 export function formatDate(value: string): string {
