@@ -10,15 +10,37 @@ export function AccountForm({
   name,
   email,
   roleLabel,
+  hasPin,
 }: {
   name: string;
   email: string;
   roleLabel: string;
+  hasPin: boolean;
 }) {
   const toast = useToast();
   const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [saving, setSaving] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [pinForm, setPinForm] = useState({ currentPassword: '', pin: '' });
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinSet, setPinSet] = useState(hasPin);
+
+  const savePin = async (nextPin: string | null) => {
+    setPinSaving(true);
+    try {
+      await api('/api/staff/pin', {
+        method: 'POST',
+        body: { currentPassword: pinForm.currentPassword, pin: nextPin },
+      });
+      setPinSet(Boolean(nextPin));
+      setPinForm({ currentPassword: '', pin: '' });
+      toast.push(nextPin ? 'Shift PIN saved' : 'Shift PIN removed', 'success');
+    } catch (error) {
+      toast.push(errorMessage(error), 'error');
+    } finally {
+      setPinSaving(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -118,6 +140,60 @@ export function AccountForm({
           </Button>
         </div>
       </form>
+
+      <section className="rounded-xl bg-white p-4 ring-1 ring-cream-200">
+        <h2 className="text-[13px] font-semibold text-ink-900">Shift PIN</h2>
+        <p className="mt-1 text-[12.5px] text-ink-500">
+          {pinSet
+            ? 'You have a PIN. It signs you in on a shared device alongside your email, without typing your password.'
+            : 'Set a 4 to 6 digit PIN to sign in quickly on a shared device. Your email is still required, and a wrong PIN counts as a failed sign-in.'}
+        </p>
+
+        <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+          <Field label="Current password" required hint="Confirms it is really you.">
+            <Input
+              type="password"
+              autoComplete="current-password"
+              value={pinForm.currentPassword}
+              onChange={(event) => setPinForm({ ...pinForm, currentPassword: event.target.value })}
+            />
+          </Field>
+          <Field label={pinSet ? 'New PIN' : 'PIN'} hint="4 to 6 digits. Must be unique among the team.">
+            <Input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={pinForm.pin}
+              onChange={(event) =>
+                setPinForm({ ...pinForm, pin: event.target.value.replace(/\D/g, '').slice(0, 6) })
+              }
+              placeholder="••••"
+            />
+          </Field>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            loading={pinSaving}
+            disabled={!pinForm.currentPassword || pinForm.pin.length < 4}
+            onClick={() => savePin(pinForm.pin)}
+          >
+            {pinSet ? 'Replace PIN' : 'Set PIN'}
+          </Button>
+          {pinSet ? (
+            <Button
+              type="button"
+              variant="ghost"
+              loading={pinSaving}
+              disabled={!pinForm.currentPassword}
+              onClick={() => savePin(null)}
+            >
+              Remove PIN
+            </Button>
+          ) : null}
+        </div>
+      </section>
     </div>
   );
 }

@@ -57,7 +57,7 @@ export default async function LoginGatewayPage({ searchParams }: Props) {
     {
       key: 'owner',
       title: 'Restaurant owner',
-      blurb: 'Manage your restaurants: menus, tables, hours, team access and the shared workspace login.',
+      blurb: 'Manage your restaurants: menus, tables, hours, opening calendar and team access.',
       href: owner ? '/owner' : `/owner/login${next}`,
       action: owner ? 'Open your dashboard' : 'Sign in as owner',
       signedInAs: owner ? owner.email : null,

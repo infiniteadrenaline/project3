@@ -26,8 +26,8 @@ export const phoneSchema = z
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time.');
 
-/** `workspace` is the shared operational login; the others are individual accounts. */
-export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen', 'workspace']);
+/** Every staff account is one person; there is no shared or device role. */
+export const staffRoleSchema = z.enum(['manager', 'waiter', 'kitchen']);
 
 export const loginSchema = z.object({
   email: emailSchema,
@@ -36,6 +36,18 @@ export const loginSchema = z.object({
    * Set only when the previous attempt reported `choose_restaurant`, i.e. the
    * same email and password are valid at more than one restaurant.
    */
+  restaurantSlug: z.string().trim().min(1).max(60).optional(),
+  /**
+   * The browser is a floor tablet or counter terminal. Recorded on the session
+   * so the UI can offer "switch operator"; it grants no extra permission.
+   */
+  sharedDevice: z.boolean().optional(),
+});
+
+/** Signing in on an already-trusted shared device with a shift PIN. */
+export const pinLoginSchema = z.object({
+  email: emailSchema,
+  pin: z.string().regex(/^\d{4,6}$/, 'Enter your 4 to 6 digit PIN.'),
   restaurantSlug: z.string().trim().min(1).max(60).optional(),
 });
 

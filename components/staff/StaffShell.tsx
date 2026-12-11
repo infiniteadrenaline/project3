@@ -7,7 +7,13 @@ import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
 import { useActivityFeed } from '@/lib/hooks/useActivityFeed';
 
-export type StaffIdentity = { name: string; role: 'waiter' | 'kitchen' | 'manager' | 'workspace'; email: string };
+export type StaffIdentity = {
+  name: string;
+  role: 'waiter' | 'kitchen' | 'manager';
+  email: string;
+  /** UI-only: signed in on a floor tablet or counter terminal. */
+  sharedDevice?: boolean;
+};
 
 type Counts = {
   unread_messages: number;
@@ -21,7 +27,6 @@ const ROLE_LABEL: Record<string, string> = {
   waiter: 'Waiter',
   kitchen: 'Kitchen',
   manager: 'Manager',
-  workspace: 'Workspace',
 };
 
 export function StaffShell({
@@ -41,8 +46,8 @@ export function StaffShell({
   const [counts, setCounts] = useState<Counts | null>(null);
   const [navOpen, setNavOpen] = useState(false);
 
-  // The shared workspace login covers the whole floor and the pass, so it sees
-  // every operational board. Only `admin` (menus, team, settings) is withheld.
+  // Kitchen accounts are confined to the pass; everyone else sees the floor
+  // boards. Administrative surfaces stay behind `manager`.
   const canSeeMessages = staff.role !== 'kitchen';
   const canSeeReservations = staff.role !== 'kitchen';
   const isManager = staff.role === 'manager';
@@ -146,15 +151,24 @@ export function StaffShell({
           </Link>
 
           <div className="ml-auto flex items-center gap-2.5">
+            {staff.sharedDevice ? (
+              <span
+                className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200 sm:inline-flex"
+                title="This browser is signed in as one person on a shared device."
+              >
+                <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                Shared device
+              </span>
+            ) : null}
             <span className="hidden rounded-full bg-cream-100 px-2.5 py-1 text-[11.5px] font-medium text-ink-700 sm:inline">
               {ROLE_LABEL[staff.role]}
             </span>
             <span className="hidden text-[13px] text-ink-700 md:inline">{staff.name}</span>
             <Link
-              href="/login"
+              href="/staff/login?switch=1"
               className="hidden rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-ink-900 sm:inline"
             >
-              Switch account
+              {staff.sharedDevice ? 'Switch operator' : 'Switch account'}
             </Link>
             <button
               type="button"

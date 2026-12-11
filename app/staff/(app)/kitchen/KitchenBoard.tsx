@@ -24,9 +24,9 @@ function elapsed(iso: string): number {
  */
 /**
  * `canComplete` is decided on the server from the role, because the capability
- * table lives in a server-only module. A shared workspace login covers the
- * floor as well as the pass, so it can close a collected order here; a pure
- * kitchen account cannot, since handing the plate over is the floor's job.
+ * table lives in a server-only module. A waiter or manager covers the floor as
+ * well as the pass, so they can close a collected order here; a kitchen account
+ * cannot, since handing the plate over is the floor's job.
  */
 export function KitchenBoard({ canComplete }: { canComplete: boolean }) {
   const toast = useToast();

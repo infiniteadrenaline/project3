@@ -52,7 +52,7 @@ export function InboxClient({
 }: {
   currentStaffName: string;
   currentStaffId: string;
-  currentStaffRole: 'waiter' | 'manager' | 'workspace';
+  currentStaffRole: 'waiter' | 'manager';
 }) {
   const router = useRouter();
   const params = useSearchParams();

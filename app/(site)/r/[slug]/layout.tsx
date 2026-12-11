@@ -69,7 +69,15 @@ export default async function SiteLayout({
           </div>
 
           <div>
-            <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Hours</h3>
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Hours</h3>
+              <Link
+                href={`/r/${restaurant.slug}/hours`}
+                className="text-[11.5px] font-medium text-terracotta-600 hover:underline"
+              >
+                Calendar
+              </Link>
+            </div>
             <ul className="mt-3 space-y-1.5 text-sm text-ink-500">
               {orderedDays.map((weekday) => {
                 const day = hours.find((h) => h.weekday === weekday);

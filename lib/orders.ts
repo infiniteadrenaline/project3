@@ -294,22 +294,21 @@ type Transition = { from: OrderStatus[]; to: OrderStatus; roles: StaffRole[] };
 /**
  * Who may move an order between states.
  *
- * The shared workspace login covers both sides of service — it takes the order
- * at the table and cooks it on the pass — so it holds every transition. That is
- * not a privilege escalation: `accept` and `reject` commit nothing but the
- * order's status, and the administrative rights the workspace deliberately
- * lacks (menus, staff, settings) live in different modules.
+ * A waiter holds every transition because the floor both takes the order at the
+ * table and closes it out. That is not a privilege escalation: `accept` and
+ * `reject` commit nothing but the order's status, and administrative rights
+ * (menus, staff, settings) live in different modules.
  *
- * A dedicated kitchen account stays narrower: it can move work forward on the
- * pass but cannot accept, reject or close an order, which is the floor's call.
+ * A kitchen account stays narrower: it can move work forward on the pass but
+ * cannot accept, reject or close an order, which is the floor's call.
  */
 const TRANSITIONS: Record<string, Transition> = {
-  accept: { from: ['submitted'], to: 'accepted', roles: ['waiter', 'manager', 'workspace'] },
-  reject: { from: ['submitted', 'accepted'], to: 'rejected', roles: ['waiter', 'manager', 'workspace'] },
-  start_preparing: { from: ['accepted'], to: 'preparing', roles: ['kitchen', 'waiter', 'manager', 'workspace'] },
-  mark_ready: { from: ['preparing'], to: 'ready', roles: ['kitchen', 'waiter', 'manager', 'workspace'] },
-  complete: { from: ['ready', 'preparing'], to: 'completed', roles: ['waiter', 'manager', 'workspace'] },
-  cancel: { from: ['submitted', 'accepted'], to: 'cancelled', roles: ['waiter', 'manager', 'workspace'] },
+  accept: { from: ['submitted'], to: 'accepted', roles: ['waiter', 'manager'] },
+  reject: { from: ['submitted', 'accepted'], to: 'rejected', roles: ['waiter', 'manager'] },
+  start_preparing: { from: ['accepted'], to: 'preparing', roles: ['kitchen', 'waiter', 'manager'] },
+  mark_ready: { from: ['preparing'], to: 'ready', roles: ['kitchen', 'waiter', 'manager'] },
+  complete: { from: ['ready', 'preparing'], to: 'completed', roles: ['waiter', 'manager'] },
+  cancel: { from: ['submitted', 'accepted'], to: 'cancelled', roles: ['waiter', 'manager'] },
 };
 
 export const ORDER_ACTIONS = Object.keys(TRANSITIONS) as (keyof typeof TRANSITIONS)[];
