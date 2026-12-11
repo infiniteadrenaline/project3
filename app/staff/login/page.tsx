@@ -16,10 +16,26 @@ export const metadata: Metadata = { title: 'Staff sign in', robots: { index: fal
  * opened, and a page that named one would imply every other tenant's staff were
  * in the wrong place. The restaurant appears immediately after sign-in, on the
  * workspace itself.
+ *
+ * `?switch=1` is how a signed-in person hands the device to the next one, so
+ * that request has to reach the form even though it arrives with a valid
+ * session. Bouncing every signed-in visitor to `/staff` — which is what this
+ * page used to do — made "Switch account" land back on the dashboard they were
+ * trying to leave. The flag only suppresses the redirect: it grants nothing,
+ * and `StaffShell` ends the previous session before navigating here.
  */
-export default async function StaffLoginPage() {
-  const staff = await getStaffSession();
-  if (staff) redirect('/staff');
+export default async function StaffLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ switch?: string }>;
+}) {
+  const params = await searchParams;
+  const switching = params.switch === '1';
+
+  if (!switching) {
+    const staff = await getStaffSession();
+    if (staff) redirect('/staff');
+  }
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">

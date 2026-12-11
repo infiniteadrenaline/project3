@@ -96,6 +96,20 @@ export function StaffShell({
     router.refresh();
   };
 
+  /**
+   * Hands the device to the next person.
+   *
+   * The current session is ended first: on a floor tablet the point of
+   * switching is that the previous operator is no longer signed in, and a
+   * session left behind would also make the login page bounce straight back
+   * to this dashboard.
+   */
+  const switchAccount = async () => {
+    await api('/api/auth/staff/logout', { method: 'POST' }).catch(() => undefined);
+    router.replace('/staff/login?switch=1');
+    router.refresh();
+  };
+
   const nav = (
     <nav className="flex flex-col gap-0.5" aria-label="Operations">
       {links.map((link) => {
@@ -164,12 +178,13 @@ export function StaffShell({
               {ROLE_LABEL[staff.role]}
             </span>
             <span className="hidden text-[13px] text-ink-700 md:inline">{staff.name}</span>
-            <Link
-              href="/staff/login?switch=1"
+            <button
+              type="button"
+              onClick={switchAccount}
               className="hidden rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-ink-500 hover:bg-cream-100 hover:text-ink-900 sm:inline"
             >
               {staff.sharedDevice ? 'Switch operator' : 'Switch account'}
-            </Link>
+            </button>
             <button
               type="button"
               onClick={logout}
@@ -181,7 +196,23 @@ export function StaffShell({
         </div>
 
         {navOpen ? (
-          <div className="border-t border-cream-200 bg-white p-3 lg:hidden">{nav}</div>
+          <div className="border-t border-cream-200 bg-white p-3 lg:hidden">
+            {nav}
+            {/* The header control is desktop-only, so phones and small tablets
+                get their own way to hand the device over. */}
+            <div className="mt-3 border-t border-cream-200 pt-3 sm:hidden">
+              <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+                {staff.name} · {ROLE_LABEL[staff.role]}
+              </p>
+              <button
+                type="button"
+                onClick={switchAccount}
+                className="w-full rounded-lg px-3 py-2.5 text-left text-[13.5px] font-medium text-ink-700 hover:bg-cream-200/70"
+              >
+                {staff.sharedDevice ? 'Switch operator' : 'Switch account'}
+              </button>
+            </div>
+          </div>
         ) : null}
       </header>
 
