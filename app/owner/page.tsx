@@ -20,7 +20,7 @@ export default async function OwnerHomePage() {
       <header className="border-b border-cream-200 bg-white">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
           <Link href="/" className="text-[13px] font-medium text-ink-500 hover:text-ink-900">
-            ← Platform
+            ← Lemon Circuit
           </Link>
           <span className="text-cream-300" aria-hidden>
             /

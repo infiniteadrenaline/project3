@@ -6,7 +6,7 @@ import { getStaffSession } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Restaurant platform',
+  title: 'Lemon Circuit',
   description: 'Guest messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
 };
 
@@ -25,7 +25,7 @@ export default async function PlatformLandingPage() {
     <div className="min-h-dvh bg-cream-50">
       <header className="border-b border-cream-200">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
-          <span className="font-display text-[17px] font-semibold text-ink-900">Restaurant platform</span>
+          <span className="font-display text-[17px] font-semibold text-ink-900">Lemon Circuit</span>
           <nav className="flex items-center gap-1 text-[13px] font-medium">
             {owner ? (
               <Link href="/owner" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
@@ -143,7 +143,7 @@ export default async function PlatformLandingPage() {
 
       <footer className="border-t border-cream-200">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-8 text-[12.5px] text-ink-500">
-          <span>Restaurant platform</span>
+          <span>Lemon Circuit</span>
           <Link href="/restaurant" className="hover:text-terracotta-600">
             Restaurants
           </Link>

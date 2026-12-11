@@ -30,13 +30,13 @@ export default async function CustomerLoginPage({ searchParams }: Props) {
     <div className="min-h-dvh bg-cream-100">
       <div className="container-page flex min-h-dvh max-w-md flex-col justify-center py-12">
         <Link href="/" className="font-display text-lg font-semibold text-ink-900">
-          Restaurant platform
+          Lemon Circuit
         </Link>
         <h1 className="mt-6 font-display text-[clamp(1.9rem,7vw,2.4rem)] leading-tight font-semibold text-ink-900">
           {params.mode === 'signup' ? 'Create your account' : 'Welcome back'}
         </h1>
         <p className="mt-2 text-[14px] leading-relaxed text-ink-500">
-          One account for messaging, bookings and orders — at any restaurant on the platform.
+          One account for messaging, bookings and orders — at any restaurant on Lemon Circuit.
         </p>
 
         <div className="mt-7">
