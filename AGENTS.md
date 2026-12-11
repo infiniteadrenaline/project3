@@ -90,12 +90,23 @@ unless `ALLOW_REMOTE_TESTS=1`.
 - **`lib/page-guard.ts` redirects, never throws.** Throwing in a server component
   renders Next's 500 error page. A denied role is redirected to a board it can
   use (kitchen → `/staff/kitchen`, others → `/staff`).
-- **Role gating.** Four staff roles. Kitchen sees orders and the kitchen board
-  only. Conversations and reservations are waiter/workspace/manager. Admin
-  surfaces (menu, team, tables, hours, settings) are manager-only. The shared
-  `workspace` login is the floor+kitchen tablet: everything operational, nothing
-  administrative. Enforced in API routes, pages, `lib/auth.ts`'s capability map,
-  the transition table in `lib/orders.ts`, and the nav in `StaffShell.tsx`.
+- **Role gating.** Three staff roles, one per person. Kitchen sees orders and the
+  kitchen board only. Conversations and reservations are waiter/manager. Admin
+  surfaces (menu, team, tables, hours, calendar, settings) are manager-only.
+  Enforced in API routes, pages, `lib/auth.ts`'s capability map, the transition
+  table in `lib/orders.ts`, and the nav in `StaffShell.tsx`.
+- **There is no shared `workspace` role.** A floor tablet is a shared *device*,
+  not a shared identity: `sessions.shared_device` (set by the login form's
+  checkbox) only drives UI — a badge and a "switch operator" link — and grants
+  nothing. Speed at the pass comes from an optional per-person shift PIN
+  (`staff_users.pin_hash`), signed in with email + PIN at
+  `/api/auth/staff/pin`. A wrong PIN spends the same lockout budget as a wrong
+  password, and PINs are unique per restaurant so attribution stays unambiguous.
+- **Opening hours have two layers.** `opening_hours` is the weekly default;
+  `opening_exceptions` overrides one date and always wins. Both are resolved by
+  `resolveDay`/`getAvailability` in `lib/opening-hours.ts` — never re-implement
+  the precedence, and never read `opening_hours` directly in a page that shows a
+  specific date.
 - **Customer identity is platform-level.** A `customer_accounts` row is not
   scoped to a restaurant; `customers` is the per-restaurant projection created on
   first booking or order there. There are **no guest sessions** — messaging,
