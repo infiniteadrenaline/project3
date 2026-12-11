@@ -107,6 +107,15 @@ unless `ALLOW_REMOTE_TESTS=1`.
   `resolveDay`/`getAvailability` in `lib/opening-hours.ts` — never re-implement
   the precedence, and never read `opening_hours` directly in a page that shows a
   specific date.
+- **The guest calendar is one component over one resolver.** The homepage and
+  `/hours` both render `components/customer/OpeningCalendar.tsx`, which draws a
+  month grid from `GET /api/hours?slug=&month=YYYY-MM` (read-only, no session,
+  `422` on a malformed month). The first month is resolved on the server by
+  `getCalendarMonth` (`lib/site.ts`) and passed in as `initial`, so the grid is in
+  the HTML before hydration; later months are fetched. Month arithmetic lives in
+  `lib/calendar.ts`, which is deliberately free of database imports so the client
+  can share it — keep it that way. Day notes are only shown in the panel for the
+  selected date, so assert them on the API payload, not the page HTML.
 - **Customer identity is platform-level.** A `customer_accounts` row is not
   scoped to a restaurant; `customers` is the per-restaurant projection created on
   first booking or order there. There are **no guest sessions** — messaging,
