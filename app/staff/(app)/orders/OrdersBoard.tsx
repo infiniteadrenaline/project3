@@ -46,7 +46,7 @@ export function OrdersBoard({
   role,
   timezone,
 }: {
-  role: 'waiter' | 'kitchen' | 'manager' | 'workspace';
+  role: 'waiter' | 'kitchen' | 'manager';
   timezone: string;
 }) {
   const toast = useToast();
@@ -107,7 +107,7 @@ export function OrdersBoard({
 
   // The shared workspace runs the floor, so it takes and closes orders like a
   // waiter does; a dedicated kitchen account does not.
-  const canAccept = role === 'waiter' || role === 'manager' || role === 'workspace';
+  const canAccept = role === 'waiter' || role === 'manager';
 
   if (loading) return <p className="py-12 text-center text-sm text-ink-500">Loading orders…</p>;
 

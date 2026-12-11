@@ -1,5 +1,9 @@
 import { notFound } from 'next/navigation';
-import { getRestaurantBySlug, getOpeningHours, describeToday } from '@/lib/restaurant';
+import { getRestaurantBySlug, getOpeningHours, describeToday, getTodayException } from '@/lib/restaurant';
+import { getAvailability, type DayAvailability } from '@/lib/opening-hours';
+
+/** How far ahead the customer calendar looks. */
+export const CALENDAR_DAYS = 21;
 import { minutesInZone, todayInZone } from './timezone';
 import { resolveTheme, type ThemeSettings } from './theme';
 
@@ -38,6 +42,8 @@ export type SiteContext = {
   /** Today's weekday (0 = Sunday) at the restaurant, not on the server. */
   todayWeekday: number;
   todayISO: string;
+  /** The next few weeks resolved against weekly hours and date exceptions. */
+  calendar: DayAvailability[];
 };
 
 export async function getSiteContext(slug: string): Promise<SiteContext> {
@@ -47,6 +53,11 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
   if (!restaurant) notFound();
   const hours = await getOpeningHours(restaurant.id);
   const local = minutesInZone(restaurant.timezone);
+  const today = todayInZone(restaurant.timezone);
+  const [todayException, calendar] = await Promise.all([
+    getTodayException(restaurant.id, today),
+    getAvailability(restaurant.id, today, CALENDAR_DAYS).then((result) => result.days),
+  ]);
   return {
     restaurant: {
       id: restaurant.id,
@@ -76,9 +87,10 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
       theme: resolveTheme(restaurant),
     },
     hours,
-    now: describeToday(hours, local),
+    now: describeToday(hours, local, todayException),
     todayWeekday: local.weekday,
-    todayISO: todayInZone(restaurant.timezone),
+    todayISO: today,
+    calendar,
   };
 }
 

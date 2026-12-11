@@ -13,6 +13,8 @@ const schema = z.object({
   status: z.enum(['pending', 'active', 'disabled']).optional(),
   name: z.string().trim().min(1).max(120).optional(),
   password: passwordSchema.optional(),
+  /** `null` clears the PIN; a 4-6 digit string sets it; omitted leaves it. */
+  pin: z.union([z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits.'), z.null()]).optional(),
 });
 
 export const PATCH = route<Ctx>(async (req, ctx) => {

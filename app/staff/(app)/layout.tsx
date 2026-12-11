@@ -21,7 +21,7 @@ export default async function StaffAppLayout({ children }: { children: React.Rea
 
   return (
     <StaffShell
-      staff={{ name: staff.name, role: staff.role, email: staff.email }}
+      staff={{ name: staff.name, role: staff.role, email: staff.email, sharedDevice: staff.sharedDevice }}
       restaurantName={restaurant?.name ?? 'Restaurant'}
       managerSlug={restaurant?.slug ?? null}
     >

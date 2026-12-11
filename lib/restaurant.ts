@@ -1,6 +1,6 @@
 import { query, queryOne } from './db';
 import { HttpError } from './auth';
-import { minutesInZone } from './timezone';
+import { minutesInZone, todayInZone } from './timezone';
 
 export type Restaurant = {
   id: string;
@@ -109,30 +109,67 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 
 /**
  * "Open until 22:30" / "Closed today" summary for the current moment.
+ *
  * `now` is a restaurant-local wall clock, so this must be fed the restaurant's
- * zone rather than the server's (see lib/timezone.ts).
+ * zone rather than the server's (see lib/timezone.ts). `exception` is today's
+ * date-specific override, if any; it wins over the weekly row exactly as it
+ * does in the calendar, so a restaurant closed for one day does not advertise
+ * itself as open on that day.
  */
 export function describeToday(
   hours: OpeningHour[],
   now: { weekday: number; minutes: number },
+  exception?: { is_closed: boolean; opens_at: string | null; closes_at: string | null; note: string | null } | null,
 ): { open: boolean; label: string } {
+  if (exception) {
+    if (exception.is_closed) {
+      return { open: false, label: exception.note?.trim() ? `Closed — ${exception.note.trim()}` : 'Closed today' };
+    }
+    if (!exception.opens_at || !exception.closes_at) return { open: false, label: 'Closed today' };
+    return describeWindow(exception.opens_at, exception.closes_at, now.minutes);
+  }
+
   const today = hours.find((h) => h.weekday === now.weekday);
   if (!today || today.is_closed || !today.opens_at || !today.closes_at) {
     return { open: false, label: 'Closed today' };
   }
-  const [openH, openM] = today.opens_at.split(':').map(Number);
-  const [closeH, closeM] = today.closes_at.split(':').map(Number);
+  return describeWindow(today.opens_at, today.closes_at, now.minutes);
+}
+
+/** Compares a wall clock against one opening window. */
+function describeWindow(opensAt: string, closesAt: string, minutes: number): { open: boolean; label: string } {
+  const [openH, openM] = opensAt.split(':').map(Number);
+  const [closeH, closeM] = closesAt.split(':').map(Number);
   const openMin = openH * 60 + openM;
   const closeMin = closeH * 60 + closeM;
-  if (now.minutes < openMin) return { open: false, label: `Opens at ${today.opens_at}` };
-  if (now.minutes >= closeMin) return { open: false, label: 'Closed for today' };
-  return { open: true, label: `Open until ${today.closes_at}` };
+  if (minutes < openMin) return { open: false, label: `Opens at ${opensAt}` };
+  if (minutes >= closeMin) return { open: false, label: 'Closed for today' };
+  return { open: true, label: `Open until ${closesAt}` };
+}
+
+/**
+ * Today's date-specific override, or null when the weekly schedule applies.
+ *
+ * `today` is the restaurant-local date. Kept separate from `describeToday` so
+ * the pure formatter stays synchronous and testable without a database.
+ */
+export async function getTodayException(restaurantId: string, today: string) {
+  return queryOne<{ is_closed: boolean; opens_at: string | null; closes_at: string | null; note: string | null }>(
+    `select is_closed, to_char(opens_at, 'HH24:MI') as opens_at,
+            to_char(closes_at, 'HH24:MI') as closes_at, note
+       from opening_exceptions
+      where restaurant_id = $1 and date = $2::date`,
+    [restaurantId, today],
+  );
 }
 
 /** Today's opening hours, evaluated in the restaurant's own timezone. */
 export async function describeTodayFor(restaurant: Restaurant): Promise<{ open: boolean; label: string }> {
-  const hours = await getOpeningHours(restaurant.id);
-  return describeToday(hours, minutesInZone(restaurant.timezone));
+  const [hours, exception] = await Promise.all([
+    getOpeningHours(restaurant.id),
+    getTodayException(restaurant.id, todayInZone(restaurant.timezone)),
+  ]);
+  return describeToday(hours, minutesInZone(restaurant.timezone), exception);
 }
 
 export type DirectoryEntry = {
@@ -208,12 +245,36 @@ export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
     byRestaurant.set(row.restaurant_id, list);
   }
 
+  // Today's overrides, in one query: a restaurant closed for one date must not
+  // show "Open until 22:30" in the directory on that date.
+  const todayByRestaurant = new Map<string, { is_closed: boolean; opens_at: string | null; closes_at: string | null; note: string | null }>();
+  const todays = restaurants.map((restaurant) => todayInZone(restaurant.timezone));
+  const overrides = await query<{ restaurant_id: string; is_closed: boolean; opens_at: string | null; closes_at: string | null; note: string | null }>(
+    `select restaurant_id, is_closed, to_char(opens_at, 'HH24:MI') as opens_at,
+            to_char(closes_at, 'HH24:MI') as closes_at, note
+       from opening_exceptions
+      where restaurant_id = any($1::uuid[])
+        and date = any($2::date[])`,
+    [restaurants.map((restaurant) => restaurant.id), todays],
+  );
+  for (const row of overrides) {
+    todayByRestaurant.set(row.restaurant_id, row);
+  }
+
   return restaurants.map((restaurant) =>
-    toDirectoryEntry(restaurant, byRestaurant.get(restaurant.id) ?? []),
+    toDirectoryEntry(
+      restaurant,
+      byRestaurant.get(restaurant.id) ?? [],
+      todayByRestaurant.get(restaurant.id) ?? null,
+    ),
   );
 }
 
-function toDirectoryEntry(restaurant: Restaurant, hours: OpeningHour[] = []): DirectoryEntry {
+function toDirectoryEntry(
+  restaurant: Restaurant,
+  hours: OpeningHour[] = [],
+  todayException: { is_closed: boolean; opens_at: string | null; closes_at: string | null; note: string | null } | null = null,
+): DirectoryEntry {
   return {
     slug: restaurant.slug,
     name: restaurant.name,
@@ -222,6 +283,6 @@ function toDirectoryEntry(restaurant: Restaurant, hours: OpeningHour[] = []): Di
     city: restaurant.city,
     heroImageUrl: restaurant.hero_image_url,
     accentColor: restaurant.accent_color,
-    today: describeToday(hours, minutesInZone(restaurant.timezone)),
+    today: describeToday(hours, minutesInZone(restaurant.timezone), todayException),
   };
 }

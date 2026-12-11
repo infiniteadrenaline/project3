@@ -16,6 +16,7 @@ type Staff = {
   status: 'pending' | 'active' | 'disabled';
   last_login_at: string | null;
   password_changed_at: string | null;
+  has_pin: boolean;
 };
 
 const ROLES: { value: Staff['role']; label: string; blurb: string }[] = [
@@ -85,7 +86,14 @@ export function TeamManager({ slug, currentStaffId }: { slug: string; currentSta
                     <span className="rounded bg-cream-200 px-1.5 py-0.5 text-[10px] font-semibold text-ink-700">You</span>
                   ) : null}
                 </p>
-                <p className="truncate text-[12px] text-ink-500">{member.email}</p>
+                <p className="truncate text-[12px] text-ink-500">
+                  {member.email}
+                  {member.has_pin ? (
+                    <span className="ml-2 rounded bg-cream-200 px-1.5 py-0.5 text-[10px] font-semibold text-ink-700">
+                      PIN
+                    </span>
+                  ) : null}
+                </p>
               </div>
 
               <span
@@ -321,7 +329,7 @@ function InviteSheet({
   onCreated: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'waiter' as Staff['role'] });
+  const [form, setForm] = useState({ name: '', email: '', password: '', pin: '', role: 'waiter' as Staff['role'] });
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
@@ -329,12 +337,18 @@ function InviteSheet({
     try {
       await api(`/api/manager/${slug}/staff`, {
         method: 'POST',
-        body: { name: form.name.trim(), email: form.email.trim(), password: form.password, role: form.role },
+        body: {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role: form.role,
+          ...(form.pin.trim() ? { pin: form.pin.trim() } : {}),
+        },
       });
       toast.push('Account created — share the password privately', 'success');
       await onCreated();
       onClose();
-      setForm({ name: '', email: '', password: '', role: 'waiter' });
+      setForm({ name: '', email: '', password: '', pin: '', role: 'waiter' });
     } catch (error) {
       toast.push(errorMessage(error), 'error');
     } finally {
@@ -387,6 +401,16 @@ function InviteSheet({
               </option>
             ))}
           </Select>
+        </Field>
+        <Field label="Shift PIN (optional)" hint="4 to 6 digits for quick sign-in on a shared tablet.">
+          <Input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={form.pin}
+            onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, '').slice(0, 6) })}
+            placeholder="Leave blank to use a password only"
+          />
         </Field>
       </div>
     </Sheet>

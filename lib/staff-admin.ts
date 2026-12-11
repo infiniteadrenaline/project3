@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { query, queryOne, withTransaction } from '@/lib/db';
-import { changeStaffPassword, getStaffSession, hashPassword } from '@/lib/auth';
+import { changeStaffPassword, getStaffSession, hashPassword, hashPin, verifyPin } from '@/lib/auth';
 import { isUniqueViolation } from '@/lib/db';
 import { HttpError } from '@/lib/auth';
 import { staffRoleSchema } from '@/lib/validation';
@@ -13,54 +13,67 @@ export const staffCreateSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   role: staffRoleSchema,
+  /** Optional 4-6 digit shift PIN for signing in on a shared device. */
+  pin: z.string().regex(/^\d{4,6}$/, 'Use 4 to 6 digits.').optional(),
 });
 
 export async function listStaff(restaurantId: string) {
   return query(
-    `select id, email, name, role, status, created_at, last_login_at, password_changed_at
+    `select id, email, name, role, status, created_at, last_login_at, password_changed_at,
+            (pin_hash is not null) as has_pin
        from staff_users where restaurant_id = $1
       order by case status when 'pending' then 0 when 'active' then 1 else 2 end, name`,
     [restaurantId],
   );
 }
 
+/**
+ * True when another active account in the restaurant already uses this PIN.
+ *
+ * PINs are short, so collisions are likely by chance, and two people sharing a
+ * code would defeat the attribution a shared-device sign-in exists to provide.
+ * Checked in the application because the hash is salted and cannot be compared
+ * in SQL.
+ */
+async function pinTaken(restaurantId: string, pin: string, exceptStaffId?: string): Promise<boolean> {
+  const rows = await query<{ id: string; pin_hash: string }>(
+    `select id, pin_hash from staff_users
+      where restaurant_id = $1 and pin_hash is not null and id <> $2`,
+    [restaurantId, exceptStaffId ?? '00000000-0000-0000-0000-000000000000'],
+  );
+  for (const row of rows) {
+    if (await verifyPin(pin, row.pin_hash)) return true;
+  }
+  return false;
+}
+
 /** A manager creating an account directly: the account is active immediately. */
 export async function createStaff(restaurantId: string, auditActor: AuditActor, input: z.infer<typeof staffCreateSchema>) {
   const hash = await hashPassword(input.password);
+  if (input.pin && (await pinTaken(restaurantId, input.pin))) {
+    throw new HttpError(409, 'Another team member already uses that PIN. Choose a different one.', 'pin_taken');
+  }
+  const pinHash = input.pin ? await hashPin(input.pin) : null;
   try {
     const rows = await query<{ id: string }>(
-      `insert into staff_users (restaurant_id, email, name, password_hash, role, status)
-       values ($1,$2,$3,$4,$5,'active') returning id`,
-      [restaurantId, input.email, input.name, hash, input.role],
+      `insert into staff_users (restaurant_id, email, name, password_hash, role, status, pin_hash, pin_set_at)
+       values ($1,$2,$3,$4,$5,'active',$6, case when $6::text is null then null else now() end)
+       returning id`,
+      [restaurantId, input.email, input.name, hash, input.role, pinHash],
     );
-    await audit(restaurantId, auditActor, 'staff.created', 'staff_user', rows[0].id, { email: input.email, role: input.role });
+    await audit(restaurantId, auditActor, 'staff.created', 'staff_user', rows[0].id, {
+      email: input.email,
+      role: input.role,
+      pin: Boolean(input.pin),
+    });
     await emitEvent(null, { restaurantId, channel: 'staff', kind: 'staff.created', entityId: rows[0].id });
     return { id: rows[0].id };
   } catch (error) {
     if (isUniqueViolation(error)) {
-      // A unique violation here is either the email or the one-workspace index;
-      // say which, because "that email already has an account" is misleading
-      // when the manager is trying to add a second shared login.
-      if (await workspaceExists(restaurantId)) {
-        throw new HttpError(
-          409,
-          'This restaurant already has a workspace login. Change its password instead of adding another.',
-          'workspace_exists',
-        );
-      }
       throw new HttpError(409, 'That email already has an account.', 'email_taken');
     }
     throw error;
   }
-}
-
-/** True when the restaurant already has a shared workspace account. */
-export async function workspaceExists(restaurantId: string): Promise<boolean> {
-  const row = await queryOne<{ id: string }>(
-    `select id from staff_users where restaurant_id = $1 and role = 'workspace' limit 1`,
-    [restaurantId],
-  );
-  return Boolean(row);
 }
 
 /**
@@ -121,7 +134,14 @@ export async function updateStaff(
   restaurantId: string,
   auditActor: AuditActor,
   staffId: string,
-  input: { role?: string; status?: 'pending' | 'active' | 'disabled'; name?: string; password?: string },
+  input: {
+    role?: string;
+    status?: 'pending' | 'active' | 'disabled';
+    name?: string;
+    password?: string;
+    /** A new PIN, or null to remove the one on file. Omit to leave it alone. */
+    pin?: string | null;
+  },
 ) {
   const target = await queryOne<{ id: string; role: string; status: string; email: string }>(
     'select id, role, status, email from staff_users where restaurant_id = $1 and id = $2',
@@ -147,16 +167,12 @@ export async function updateStaff(
     }
   }
 
-  // Promoting a second account to workspace would break the one-tablet-one-login
-  // invariant the database also enforces; refuse with an explanation rather than
-  // letting the unique index surface as a generic conflict.
-  if (input.role === 'workspace' && target.role !== 'workspace' && (await workspaceExists(restaurantId))) {
-    throw new HttpError(
-      409,
-      'This restaurant already has a workspace login. Demote or delete it first.',
-      'workspace_exists',
-    );
+  if (input.pin && (await pinTaken(restaurantId, input.pin, staffId))) {
+    throw new HttpError(409, 'Another team member already uses that PIN. Choose a different one.', 'pin_taken');
   }
+  // `undefined` means "leave the PIN alone"; `null` means "remove it".
+  const pinProvided = input.pin !== undefined;
+  const pinHash = input.pin ? await hashPin(input.pin) : null;
 
   const passwordHash = input.password ? await hashPassword(input.password) : null;
   // Resetting your *own* password keeps the session you are using; resetting a
@@ -174,9 +190,12 @@ export async function updateStaff(
       `update staff_users set
           role = coalesce($3, role),
           status = coalesce($4, status),
-          name = coalesce($5, name)
+          name = coalesce($5, name),
+          pin_hash = case when $6::boolean then $7::text else pin_hash end,
+          pin_set_at = case when $6::boolean then case when $7::text is null then null else now() end
+                            else pin_set_at end
         where restaurant_id = $1 and id = $2`,
-      [restaurantId, staffId, input.role ?? null, input.status ?? null, input.name ?? null],
+      [restaurantId, staffId, input.role ?? null, input.status ?? null, input.name ?? null, pinProvided, pinHash],
     );
 
     if (input.status === 'disabled') {

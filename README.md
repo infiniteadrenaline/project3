@@ -145,8 +145,11 @@ Three kinds of caller, resolved per request in `lib/auth.ts` and
   password, bcrypt hash, own cookie and own `platform_sessions` table. An owner
   exists before a restaurant does; that is the point.
 - **Staff** — email + password, bcrypt hash, row in `sessions`. Carries a role:
-  `manager`, `waiter`, `kitchen`, or the shared `workspace` login. Accounts are
-  `pending`, `active`, or `disabled`; only `active` can act.
+  `manager`, `waiter` or `kitchen`. Accounts are `pending`, `active`, or
+  `disabled`; only `active` can act. Every staff session belongs to one named
+  person — there is no shared login — so an accepted order or answered thread is
+  always attributable. A shared *device* is modelled separately, by a
+  `sessions.shared_device` flag plus an optional per-person shift PIN.
 - **Customer** — a platform-level account, like an owner, but for the storefront
   side. One `customer_accounts` row works at every restaurant: the account is not
   scoped to a tenant, and a per-restaurant `customers` row is created lazily the
@@ -164,10 +167,14 @@ internal `/r/...` destinations, so `next` cannot be used as an open redirect.
 
 | Role | Capabilities |
 | --- | --- |
-| `waiter` | Messages, reservations, orders. |
+| `waiter` | Messages, reservations, orders and preparation status. |
 | `kitchen` | Orders only — the kitchen display and preparation status. No conversations, no bookings, no admin. |
-| `workspace` | The shared floor + kitchen login: messages, reservations, orders and preparation, and nothing administrative. One per restaurant (enforced by a partial unique index), for a tablet on the floor rather than a named person. |
-| `manager` | Everything the workspace can do, plus staff, menu, tables, hours and settings. |
+| `manager` | Everything a waiter can do, plus staff, menu, tables, hours, the opening calendar and settings. |
+
+There is deliberately no shared role. The floor tablet is an *access environment*,
+not an identity: several named accounts sign in on the same browser, and the
+`shared_device` flag only changes what the interface offers (a "switch operator"
+control and a badge), never what a person may do.
 
 Roles are checked server-side on every write (`lib/orders.ts` holds the order
 transition table, `lib/auth.ts` the capability map). A hidden button is never the
@@ -216,8 +223,9 @@ be used to enumerate restaurants from an address alone.
 | `restaurant_assets` | Uploaded logo and hero images, stored as bytes in the row with a sniffed `content_type`. Scoped by `restaurant_id`. |
 | `platform_accounts` | Platform-level owners, with `active`/`suspended` status. Not tied to a restaurant. |
 | `platform_sessions`, `platform_login_attempts` | Owner sessions and the per-account lockout counter, kept separate from staff auth. |
-| `opening_hours` | Seven rows per restaurant, one per weekday. |
-| `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`/`workspace`) and status. |
+| `opening_hours` | Seven rows per restaurant, one per weekday — the recurring schedule. |
+| `opening_exceptions` | Per-date overrides of the weekly schedule: closed all day, or different hours, with an optional note. Unique on `(restaurant_id, date)`; always wins over `opening_hours`. |
+| `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`) and status, plus an optional bcrypt `pin_hash`/`pin_set_at` for shared-device sign-in. |
 | `customer_accounts` | Platform-level customer logins (name, email, phone, bcrypt hash), independent of any restaurant. |
 | `customers` | A customer *at one restaurant*: `restaurant_id` + `account_id`, created on first booking or order there. Keeps tenant data anchored to a `restaurant_id` without duplicating the login. |
 | `menu_categories`, `menu_items` | The menu, with price, image, availability, dietary tags, plus the customer-facing `long_description`, `ingredients`, `allergens` and `dietary_info`, and the staff-only `preparation_notes`. |
@@ -228,7 +236,7 @@ be used to enumerate restaurants from an address alone.
 | `orders`, `order_items` | Order header plus immutable line snapshots (name, unit price, chosen options). |
 | `conversations`, `messages` | Threads owned by a `customer_id`, the answering `assigned_staff_id`, an `unread_for_staff` flag, and a preview for the inbox. |
 | `activity_events` | Append-only log with a `bigserial` cursor that powers live updates. |
-| `sessions` | Hashed opaque tokens for staff and customers. A customer session carries `customer_account_id` with a null `restaurant_id`, because the identity is platform-wide; the restaurant is chosen per request from the slug. |
+| `sessions` | Hashed opaque tokens for staff and customers. A customer session carries `customer_account_id` with a null `restaurant_id`, because the identity is platform-wide; the restaurant is chosen per request from the slug. A staff session may carry `shared_device`, which is a hint to the UI, never a grant. |
 | `audit_log` | Who changed what. Attribution is split across `staff_user_id` (shift staff) and `platform_account_id` (owners); a check constraint permits at most one, since an owner is not a staff member and crediting their edits to the mirrored staff row would misattribute a platform identity to a worker. |
 
 Line items store **snapshots**, not references, so a price change or a deleted
@@ -239,7 +247,7 @@ dish never rewrites an order that already happened.
 Platform: `/` (landing page, no tenant data), `/login` (the sign-in gateway).
 
 `/login` is a router, not an authenticator: it offers the three identities —
-customer, staff workspace, owner — and sends each to its own sign-in page. Each
+customer, staff, owner — and sends each to its own sign-in page. Each
 experience keeps a separate session cookie, so the gateway cannot merge them,
 and it never posts credentials itself. It exists because the staff door used to
 be reachable only from a storefront footer and the owner door only from the
@@ -247,7 +255,8 @@ landing page; both are now one link away. A `?next=` value is forwarded to each
 door so a blocked worker still lands on the page they asked for.
 
 Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
-`/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, and
+`/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, `/r/<slug>/hours`
+(the next three weeks, resolved through the opening calendar), and
 `/r/<slug>/t/[token]` (QR landing that pins the order to a table).
 `/login/customer` is the one customer sign-in/sign-up screen; it is not
 tenant-scoped, because the account it creates works at every restaurant.
@@ -266,6 +275,7 @@ Staff: `/staff/login`, `/staff` (overview), `/staff/messages`,
 
 Manager: `/manager/<slug>` (menu), `/manager/<slug>/team`,
 `/manager/<slug>/tables`, `/manager/<slug>/hours`,
+`/manager/<slug>/calendar` (per-date exceptions),
 `/manager/<slug>/settings`. `/manager` on its own forwards to the signed-in
 worker's restaurant, and owners reach the same console from their dashboard.
 
@@ -484,13 +494,21 @@ Staff (role-checked server-side on every call):
 `GET /api/staff/dashboard`, `GET /api/staff/conversations`,
 `POST /api/staff/conversations/[id]`, `GET /api/staff/orders`,
 `POST /api/staff/orders/[id]`, `GET /api/staff/reservations`,
-`POST /api/staff/reservations/[id]`.
+`POST /api/staff/reservations/[id]`, `POST /api/staff/password`,
+`POST /api/staff/pin` (set or clear your own shift PIN).
+
+Auth: `POST /api/auth/staff/login` (optional `sharedDevice`),
+`POST /api/auth/staff/pin` (email + shift PIN), plus the customer and owner
+equivalents under `/api/auth/...`.
 
 Manager or owner, scoped to `:slug` and authorized per restaurant:
 `GET|PATCH /api/manager/:slug/restaurant` (PATCH is genuinely partial: omitted
 fields keep their stored value, an explicit `''` clears a text column, and an
 empty body is a `422`), `GET /api/manager/:slug/hours`,
-`PATCH /api/manager/:slug/hours`, `GET|POST /api/manager/:slug/menu`,
+`PATCH /api/manager/:slug/hours`,
+`GET|PUT|DELETE /api/manager/:slug/calendar` (list the resolved four-week
+window; upsert one date's override; clear it back to the weekly schedule),
+`GET|POST /api/manager/:slug/menu`,
 `POST /api/manager/:slug/menu/categories`,
 `PATCH|DELETE /api/manager/:slug/menu/categories/[id]`,
 `POST /api/manager/:slug/menu/items`,
@@ -512,27 +530,26 @@ stores only their SHA-256 digest, so a leaked dump cannot be replayed. Every
 mutating route re-resolves the caller and re-checks the role — the UI's hidden
 buttons are convenience, never the control.
 
-| Capability | Waiter | Kitchen | Workspace | Manager |
-| --- | --- | --- | --- | --- |
-| Read order queue and kitchen board | ✓ | ✓ | ✓ | ✓ |
-| Reply to customers, confirm/seat/complete bookings | ✓ | — | ✓ | ✓ |
-| Accept and close orders | ✓ | — | ✓ | ✓ |
-| Move orders through preparing → ready | ✓ | ✓ | ✓ | ✓ |
-| Menu, team, tables, hours, settings | — | — | — | ✓ |
+| Capability | Waiter | Kitchen | Manager |
+| --- | --- | --- | --- |
+| Read order queue and kitchen board | ✓ | ✓ | ✓ |
+| Reply to customers, confirm/seat/complete bookings | ✓ | — | ✓ |
+| Accept and close orders | ✓ | — | ✓ |
+| Move orders through preparing → ready | ✓ | ✓ | ✓ |
+| Menu, team, tables, hours, calendar, settings | — | — | ✓ |
 
 Kitchen accounts are scoped to orders. They cannot open customer conversations or
 booking pages, and the API refuses those calls even if the URL is typed by hand:
 `/api/staff/conversations`, the conversation detail route, and the messages and
-reservations pages all require `waiter`, `workspace` or `manager`. The dashboard
-returns an empty conversation and reservation list to kitchen accounts instead of
-the real data. The test suite asserts the refusals.
+reservations pages all require `waiter` or `manager`. The dashboard returns an
+empty conversation and reservation list to kitchen accounts instead of the real
+data. The test suite asserts the refusals.
 
-The `workspace` role is the deliberate inverse: it has the whole floor and kitchen
-surface (messages, bookings, orders, preparation) and **no** administrative
-rights. A shared tablet on the floor must be able to run service without being
-able to hire, demote, or rewrite the menu. A partial unique index
-(`staff_users_one_workspace`) allows exactly one per restaurant, so the tablet is
-one accountable login rather than a shared password on several accounts.
+A waiter has the whole floor and kitchen surface (messages, bookings, orders,
+preparation) and **no** administrative rights: a floor tablet must be able to run
+service without being able to hire, demote, or rewrite the menu. Because each
+person has their own account, the floor tablet is a shared *device* with several
+named logins rather than one shared identity — see [Shared devices](#shared-devices).
 
 ### Changing a password
 
@@ -567,6 +584,40 @@ same row lock for the whole transaction, so the two serialize: either the reset
 commits first and the login is refused with `password_changed`, or the login
 commits first and the reset then deletes the session it created. A disabled
 account is refused on the same re-read.
+
+### Shared devices
+
+A floor tablet or counter terminal is shared by several people in a shift, but it
+must not become a shared identity: "who accepted this order?" has to have an
+answer, and a device cannot be held responsible for anything.
+
+So the device is modelled as an *access environment*, not an account:
+
+- Everyone keeps their own `staff_users` row and signs in as themselves. There is
+  no shared role and no shared password.
+- `POST /api/auth/staff/login` accepts an optional `sharedDevice` flag, stored as
+  `sessions.shared_device`. It only changes the interface — a "Shared device"
+  badge and a "Switch operator" link that returns to `/staff/login?switch=1`. It
+  grants no capability the account did not already have.
+- For speed at a busy pass, a person may set a 4–6 digit **shift PIN** at
+  `/staff/account` (or a manager may issue one when creating the account).
+  `POST /api/auth/staff/pin` then signs them in with *email and PIN*.
+
+The PIN is deliberately not a weaker door:
+
+- Email is still required. A PIN alone would let anyone holding the tablet cycle
+  short codes and would reveal which ones exist.
+- A wrong PIN consumes the same rate-limit budget and the same lockout counter as
+  a wrong password, so guessing a PIN is not cheaper than guessing a password.
+- An account with no PIN cannot use the PIN route at all.
+- PINs must be unique within a restaurant, so two people cannot share one and
+  muddy the attribution the whole design exists to protect.
+- Setting or clearing a PIN requires the current password, so standing at an
+  unlocked till is not enough to take an account over.
+
+`startStaffSession` re-checks the password hash under a row lock for PIN sign-ins
+too, so a PIN verified against a hash that changed mid-request cannot produce a
+session.
 
 ### No seeded data
 
@@ -642,7 +693,7 @@ Two entry points, one order model. `channel` records which:
 
 Lifecycle: `submitted → accepted → preparing → ready → completed`, with
 `rejected` and `cancelled` as side exits. Transition permissions differ: only
-waiter/workspace/manager can accept or complete, kitchen can move accepted orders
+waiter/manager can accept or complete, kitchen can move accepted orders
 through preparing and ready.
 
 Prices are computed on the server from the menu tables, including option deltas.
@@ -761,8 +812,10 @@ boundaries, invalid transitions, concurrent order numbering, employee
 provisioning and deactivation, settings propagation to the public site, the
 event feed's per-customer scoping, conversation claiming (including the 409 when a
 second waiter tries to take a claimed thread and the manager override), kitchen
-accounts being unable to reach threads or bookings, the shared workspace role
-being refused admin writes, role-restricted pages redirecting rather than erroring, the
+accounts being unable to reach threads or bookings, a waiter being refused admin
+writes, individual accounts being attributed on the orders they accept, the shift
+PIN path and its refusals, per-date calendar exceptions staying tenant-scoped,
+role-restricted pages redirecting rather than erroring, the
 platform landing page rendering without tenant data, each restaurant keeping its
 own branding at `/r/<slug>` with no link escaping the prefix, unknown slugs 404ing,
 old `/restaurant` links redirecting, public API tenant isolation, owner registration and

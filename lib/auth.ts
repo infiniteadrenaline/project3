@@ -11,11 +11,12 @@ export const CUSTOMER_COOKIE = 'restaurant_customer';
 const SESSION_DAYS = 30;
 
 /**
- * `workspace` is the shared operational login for one restaurant — the floor
- * tablet and the kitchen screen use it, so the device is not signed in as any
- * one employee. The other three are individual accounts.
+ * Every staff account is one person. There is deliberately no shared or
+ * `workspace` role: a restaurant's tablet is a device the team signs in on, not
+ * an identity, so an order accepted at the pass is always attributable to
+ * whoever was signed in at the time.
  */
-export type StaffRole = 'manager' | 'waiter' | 'kitchen' | 'workspace';
+export type StaffRole = 'manager' | 'waiter' | 'kitchen';
 
 export type StaffSession = {
   sessionId: string;
@@ -24,6 +25,13 @@ export type StaffSession = {
   email: string;
   name: string;
   role: StaffRole;
+  /**
+   * True when this sign-in happened on a shared device (a floor tablet or a
+   * counter terminal). It changes what the UI offers — a prominent "switch
+   * operator" action and a shorter idle sign-out — and nothing about
+   * permissions: the person signed in is still the person acting.
+   */
+  sharedDevice: boolean;
 };
 
 /**
@@ -56,6 +64,18 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
   return bcrypt.compare(password, hash);
 }
 
+/**
+ * A shift PIN for a shared device, checked with the same bcrypt work factor as a
+ * password so a short PIN cannot be brute-forced faster than one.
+ */
+export async function verifyPin(pin: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(pin, hash);
+}
+
+export async function hashPin(pin: string): Promise<string> {
+  return bcrypt.hash(pin, 11);
+}
+
 type CookieJar = { set: (name: string, value: string, opts: Record<string, unknown>) => void; delete: (name: string) => void };
 
 function cookieOptions(maxAgeSeconds: number) {
@@ -84,13 +104,15 @@ async function createSession(
     staffUserId?: string;
     customerAccountId?: string;
     userAgent?: string;
+    /** UI-only: this sign-in was on a floor tablet or counter terminal. */
+    sharedDevice?: boolean;
   },
   /** Runs the insert on the caller's transaction, so it commits with their locks. */
   client?: PoolClient,
 ): Promise<string> {
   const token = newToken();
-  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_account_id, restaurant_id, user_agent, expires_at)
-     values ($1, $2, $3, $4, $5, $6, now() + ($7 || ' days')::interval)`;
+  const sql = `insert into sessions (token_hash, subject_type, staff_user_id, customer_account_id, restaurant_id, user_agent, shared_device, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' days')::interval)`;
   const values = [
     hashToken(token),
     params.subjectType,
@@ -98,6 +120,7 @@ async function createSession(
     params.customerAccountId ?? null,
     params.restaurantId ?? null,
     params.userAgent?.slice(0, 300) ?? null,
+    params.sharedDevice ?? false,
     String(SESSION_DAYS),
   ];
   if (client) await client.query(sql, values);
@@ -116,6 +139,8 @@ export async function startStaffSession(params: {
   restaurantId: string;
   staffUserId: string;
   userAgent?: string;
+  /** UI-only: mark the session as belonging to a shared device. */
+  sharedDevice?: boolean;
   /** The hash this login just verified; re-checked under the row lock. */
   verifiedPasswordHash: string;
 }): Promise<boolean> {
@@ -153,6 +178,7 @@ export async function createStaffSessionIfCurrent(params: {
   restaurantId: string;
   staffUserId: string;
   userAgent?: string;
+  sharedDevice?: boolean;
   verifiedPasswordHash: string;
 }): Promise<string | null> {
   return withTransaction(async (client) => {
@@ -171,6 +197,7 @@ export async function createStaffSessionIfCurrent(params: {
         restaurantId: params.restaurantId,
         staffUserId: params.staffUserId,
         userAgent: params.userAgent,
+        sharedDevice: params.sharedDevice,
       },
       client,
     );
@@ -286,8 +313,9 @@ async function readSession(cookieName: string) {
     staff_user_id: string | null;
     customer_account_id: string | null;
     restaurant_id: string | null;
+    shared_device: boolean;
   }>(
-    `select id, subject_type, staff_user_id, customer_account_id, restaurant_id
+    `select id, subject_type, staff_user_id, customer_account_id, restaurant_id, shared_device
        from sessions
       where token_hash = $1 and expires_at > now()`,
     [hashToken(token)],
@@ -330,6 +358,7 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     email: staff.email,
     name: staff.name,
     role: staff.role,
+    sharedDevice: session.shared_device === true,
   };
 }
 
@@ -379,16 +408,12 @@ export class HttpError extends Error {
  * What a role may do, as opposed to who they are.
  *
  * Routes ask for a capability rather than listing roles, so adding a role does
- * not mean auditing every route that might have forgotten to include it. The
- * shared `workspace` login gets the floor and kitchen capabilities and nothing
- * administrative, which is what keeps a tablet on the pass from being able to
- * edit the menu or add staff.
+ * not mean auditing every route that might have forgotten to include it.
  */
 export type StaffCapability = 'messages' | 'reservations' | 'orders' | 'kitchen' | 'admin';
 
 const ROLE_CAPABILITIES: Record<StaffRole, readonly StaffCapability[]> = {
   manager: ['messages', 'reservations', 'orders', 'kitchen', 'admin'],
-  workspace: ['messages', 'reservations', 'orders', 'kitchen'],
   waiter: ['messages', 'reservations', 'orders', 'kitchen'],
   kitchen: ['orders', 'kitchen'],
 };

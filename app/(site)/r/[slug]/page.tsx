@@ -8,14 +8,28 @@ import { resolveHero, type ThemeSettings } from '@/lib/theme';
 
 export const dynamic = 'force-dynamic';
 
+/** "Fri 24 Apr" for a restaurant-local calendar date, without any zone shift. */
+function shortDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
 export default async function HomePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { restaurant, hours, now, todayWeekday } = await getSiteContext(slug);
+  const { restaurant, hours, now, todayWeekday, todayISO, calendar } = await getSiteContext(slug);
   const theme = restaurant.theme;
   const base = `/r/${restaurant.slug}`;
   const menu = await getMenu(restaurant.id);
   const featured = menu.flatMap((category) => category.items).filter((item) => item.is_featured).slice(0, 3);
-  const todayHours = hours.find((h) => h.weekday === todayWeekday);
+  // Today's row comes from the resolved calendar, not the weekly table: a date
+  // with its own hours (or a one-day closure) must be what the guest reads here.
+  const today = calendar[0] ?? null;
+  const upcoming = calendar.slice(1, 8);
 
   const headline = theme.heroHeadline?.trim() || restaurant.name;
   const subheadline = theme.heroSubheadline?.trim() || (theme.taglineVisible ? restaurant.tagline : null);
@@ -143,11 +157,30 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
             <div data-section="hours" className="site-surface card border p-5 sm:p-6">
               <h3 className="text-[13px] font-semibold tracking-wide uppercase">Today</h3>
               <p className="mt-2 text-xl font-semibold">
-                {!todayHours || todayHours.is_closed
+                {!today || !today.open
                   ? 'Closed today'
-                  : `${formatTime(todayHours.opens_at)} – ${formatTime(todayHours.closes_at)}`}
+                  : `${formatTime(today.opensAt)} – ${formatTime(today.closesAt)}`}
               </p>
-              {todayHours?.note ? <p className="site-muted mt-1 text-[13px]">{todayHours.note}</p> : null}
+              {today?.note ? <p className="site-muted mt-1 text-[13px]">{today.note}</p> : null}
+
+              {upcoming.some((day) => day.exceptional) ? (
+                <div className="mt-4">
+                  <h4 className="text-[11px] font-semibold tracking-wide uppercase">Coming up</h4>
+                  <ul className="mt-1.5 space-y-1">
+                    {upcoming
+                      .filter((day) => day.exceptional)
+                      .map((day) => (
+                        <li key={day.date} className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                          <span className="site-muted">{shortDate(day.date)}</span>
+                          <span className="text-right font-medium">
+                            {day.open ? `${formatTime(day.opensAt)}–${formatTime(day.closesAt)}` : 'Closed'}
+                            {day.note ? <span className="site-muted block text-[11.5px] font-normal">{day.note}</span> : null}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ) : null}
 
               <ul className="site-border mt-5 divide-y border-t">
                 {hours

@@ -16,7 +16,7 @@ export default async function StaffMessagesPage() {
         <InboxClient
           currentStaffName={staff.name}
           currentStaffId={staff.staffUserId}
-          currentStaffRole={staff.role === 'manager' ? 'manager' : staff.role === 'workspace' ? 'workspace' : 'waiter'}
+          currentStaffRole={staff.role === 'manager' ? 'manager' : 'waiter'}
         />
       </Suspense>
     </ToastProvider>

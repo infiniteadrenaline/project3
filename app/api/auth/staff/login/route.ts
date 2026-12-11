@@ -96,6 +96,7 @@ export const POST = route(async (req) => {
     restaurantId: staff.restaurant_id,
     staffUserId: staff.id,
     userAgent: req.headers.get('user-agent') ?? undefined,
+    sharedDevice: body.sharedDevice ?? false,
     verifiedPasswordHash: staff.password_hash,
   });
   if (!started) {
@@ -117,6 +118,7 @@ export const POST = route(async (req) => {
       name: staff.name,
       role: staff.role,
       restaurantSlug: staff.restaurant_slug,
+      sharedDevice: body.sharedDevice ?? false,
     },
   });
 });

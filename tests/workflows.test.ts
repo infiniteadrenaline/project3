@@ -995,47 +995,52 @@ test('a wrong password is refused without revealing whether the account exists',
   assert.equal(wrong.data.error?.message, unknown.data.error?.message, 'both refusals read the same');
 });
 
-test('a workspace login runs the floor and the kitchen but not administration', async (t) => {
+test('staff are individual accounts: no shared role, and actions are attributable', async (t) => {
   const manager = await staffSession(MANAGER);
-  const email = `workspace-${stamp}@example.com`;
-  const password = 'WorkspacePass123';
 
-  const created = await manager(`${MANAGER_BASE}/staff`, {
-    body: { name: 'Floor Tablet', email, password, role: 'workspace' },
+  // The shared `workspace` role is gone. A manager cannot create it, and the
+  // database rejects it too, so a device can never become an identity again.
+  const rejected = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Floor Tablet', email: `ws-${stamp}@example.com`, password: 'WorkspacePass123', role: 'workspace' },
   });
-  // The fixture restaurant is shared with every other test, and the one-workspace
-  // index is per restaurant, so this row must go before the suite can run again.
+  assert.equal(rejected.status, 422, 'the shared workspace role no longer exists');
+  assert.equal(rejected.data.error?.code, 'validation_error');
+
+  // Two waiters, both individual people on the same floor.
+  const firstEmail = `floor-a-${stamp}@example.com`;
+  const secondEmail = `floor-b-${stamp}@example.com`;
+  const password = 'FloorPass12345';
+  const first = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Ana Floor', email: firstEmail, password, role: 'waiter' },
+  });
+  const second = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Ben Floor', email: secondEmail, password, role: 'waiter' },
+  });
   t.after(async () => {
-    await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
+    await manager(`${MANAGER_BASE}/staff/${first.data.id}`, { method: 'DELETE' });
+    await manager(`${MANAGER_BASE}/staff/${second.data.id}`, { method: 'DELETE' });
   });
-  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(second.status, 201, JSON.stringify(second.data));
 
-  // One shared login per restaurant: a second would make "who is on the tablet?"
-  // unanswerable, and the database index refuses it too.
-  const duplicate = await manager(`${MANAGER_BASE}/staff`, {
-    body: { name: 'Second Tablet', email: `workspace2-${stamp}@example.com`, password, role: 'workspace' },
-  });
-  assert.equal(duplicate.status, 409, 'a restaurant may have only one workspace login');
-  assert.equal(duplicate.data.error?.code, 'workspace_exists');
+  const ana = await staffSession({ email: firstEmail, password });
+  const ben = await staffSession({ email: secondEmail, password });
 
-  const workspace = await staffSession({ email, password });
+  // Operational boards: allowed for a waiter.
+  assert.equal((await ana('/api/staff/dashboard')).status, 200);
+  assert.equal((await ana('/api/staff/conversations')).status, 200);
+  assert.equal((await ana('/api/staff/reservations')).status, 200);
+  assert.equal((await ana('/api/staff/orders')).status, 200);
 
-  // Operational boards: allowed.
-  assert.equal((await workspace('/api/staff/dashboard')).status, 200);
-  assert.equal((await workspace('/api/staff/conversations')).status, 200);
-  assert.equal((await workspace('/api/staff/reservations')).status, 200);
-  assert.equal((await workspace('/api/staff/orders')).status, 200);
-
-  // Administration: refused. The tablet at the pass must not edit the menu or
-  // add staff.
+  // Administration: refused. A waiter is not a manager.
   assert.equal(
-    (await workspace(`${MANAGER_BASE}/menu/items`, { body: { name: 'Not allowed' } })).status,
+    (await ana(`${MANAGER_BASE}/menu/items`, { body: { name: 'Not allowed' } })).status,
     403,
     'no menu administration',
   );
   assert.equal(
     (
-      await workspace(`${MANAGER_BASE}/staff`, {
+      await ana(`${MANAGER_BASE}/staff`, {
         body: { name: 'Not allowed', email: `nope-${stamp}@example.com`, password: 'NopePass123', role: 'waiter' },
       })
     ).status,
@@ -1043,17 +1048,82 @@ test('a workspace login runs the floor and the kitchen but not administration', 
     'no team administration',
   );
 
-  // And it can move an order through the pass, which a shared device must.
-  const customer = await customerSession('workspace-order');
+  // The order Ana accepts records Ana, not a shared login. This is the whole
+  // point of removing the device identity: "who took this order?" has an answer.
+  const customer = await customerSession('attribution');
   const item = await orderableItem(customer);
   const placed = await customer('/api/orders', {
     body: { channel: 'takeaway', items: [{ menuItemId: item.id, quantity: 1, optionIds: item.optionIds }] },
   });
   assert.equal(placed.status, 201, JSON.stringify(placed.data));
   const id = placed.data.order.id;
-  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'accept' } })).status, 200);
-  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'start_preparing' } })).status, 200);
-  assert.equal((await workspace(`/api/staff/orders/${id}`, { body: { action: 'mark_ready' } })).status, 200);
+
+  assert.equal((await ana(`/api/staff/orders/${id}`, { body: { action: 'accept' } })).status, 200);
+  assert.equal((await ben(`/api/staff/orders/${id}`, { body: { action: 'start_preparing' } })).status, 200);
+  assert.equal((await ben(`/api/staff/orders/${id}`, { body: { action: 'mark_ready' } })).status, 200);
+
+  const { queryOne } = await import('@/lib/db');
+  const row = await queryOne<{ accepted_by: string | null }>(
+    'select accepted_by from orders where id = $1',
+    [id],
+  );
+  assert.equal(row?.accepted_by, first.data.id, 'the order is attributed to the waiter who accepted it');
+});
+
+test('a shift PIN signs a person in on a shared device, and is not a weaker door', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const email = `pin-${stamp}@example.com`;
+  const password = 'PinPersonPass123';
+  const pin = '4821';
+
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Pin Person', email, password, role: 'waiter', pin },
+  });
+  t.after(async () => {
+    await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // The PIN signs in, and the session is marked as a shared device.
+  const viaPin = await fetch(`${BASE}/api/auth/staff/pin`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, pin }),
+  });
+  assert.equal(viaPin.status, 200, await viaPin.clone().text());
+  const payload = await viaPin.json();
+  assert.equal(payload.staff.sharedDevice, true, 'a PIN sign-in is a shared-device session');
+
+  // A wrong PIN is refused and reads exactly like a wrong password.
+  const wrong = await fetch(`${BASE}/api/auth/staff/pin`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, pin: '0000' }),
+  });
+  assert.equal(wrong.status, 401);
+
+  // A PIN for an account that has none is refused, not silently accepted.
+  const noPinEmail = `nopin-${stamp}@example.com`;
+  const noPin = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'No Pin', email: noPinEmail, password: 'NoPinPass123', role: 'waiter' },
+  });
+  t.after(async () => {
+    await manager(`${MANAGER_BASE}/staff/${noPin.data.id}`, { method: 'DELETE' });
+  });
+  const attempted = await fetch(`${BASE}/api/auth/staff/pin`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: noPinEmail, pin: '1111' }),
+  });
+  assert.equal(attempted.status, 401, 'an account with no PIN cannot sign in with one');
+
+  // The password still works, so setting a PIN never locks anyone out.
+  const viaPassword = await fetch(`${BASE}/api/auth/staff/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(viaPassword.status, 200);
 });
 
 test('role-restricted pages redirect instead of erroring', async () => {
@@ -1076,9 +1146,9 @@ test('role-restricted pages redirect instead of erroring', async () => {
 
 test('the kitchen board closes a collected order only for floor-capable roles', async () => {
   // The kitchen board is one screen used by two kinds of account. A pure
-  // kitchen login can cook but must not hand a plate over; the shared workspace
-  // login and the floor can. The flag is computed on the server, so it is
-  // visible in the rendered payload and cannot be flipped from the client.
+  // kitchen login can cook but must not hand a plate over; the floor can. The
+  // flag is computed on the server, so it is visible in the rendered payload
+  // and cannot be flipped from the client.
   const flag = (html: string): string | undefined => html.match(/canComplete\\?"?\s*:\s*(true|false)/)?.[1];
 
   const kitchen = await staffSession(KITCHEN);
@@ -1221,16 +1291,16 @@ test('a signed-in customer sees the gateway reflect their session', async () => 
   assert.match(html, /Continue browsing/);
 });
 
-test('the complete journey: customer orders, workspace runs it, owner is separate', async (t) => {
+test('the complete journey: customer orders, floor staff run it, owner is separate', async (t) => {
   // The proof the product actually works as one connected thing, driven only
   // through the HTTP routes the browser uses. Nothing here is mocked.
   const manager = await staffSession(MANAGER);
 
-  // 1. The owner creates the restaurant's single shared workspace login.
-  const email = `journey-ws-${stamp}@example.com`;
+  // 1. A manager creates an individual waiter account for the floor.
+  const email = `journey-waiter-${stamp}@example.com`;
   const password = 'JourneyPass123';
   const created = await manager(`${MANAGER_BASE}/staff`, {
-    body: { name: 'Journey Tablet', email, password, role: 'workspace' },
+    body: { name: 'Journey Waiter', email, password, role: 'waiter' },
   });
   t.after(async () => {
     await manager(`${MANAGER_BASE}/staff/${created.data.id}`, { method: 'DELETE' });
@@ -1256,27 +1326,27 @@ test('the complete journey: customer orders, workspace runs it, owner is separat
   assert.equal(placed.status, 201, JSON.stringify(placed.data));
   const orderId = placed.data.order.id;
 
-  // 5. The workspace — not a manager account — sees both, and works the order.
-  const workspace = await staffSession({ email, password });
+  // 5. The waiter — not a manager account — sees both, and works the order.
+  const waiter = await staffSession({ email, password });
 
-  const inbox = await workspace('/api/staff/conversations');
+  const inbox = await waiter('/api/staff/conversations');
   assert.equal(inbox.status, 200);
   assert.ok(
     inbox.data.conversations.some((c: any) => c.id === thread.data.conversationId),
-    'the customer message reaches the shared workspace',
+    'the customer message reaches the floor',
   );
 
-  const board = await workspace('/api/staff/orders');
+  const board = await waiter('/api/staff/orders');
   assert.equal(board.status, 200);
   assert.ok(
     board.data.orders.some((o: any) => o.id === orderId),
-    'the customer order reaches the shared workspace',
+    'the customer order reaches the floor',
   );
 
-  // 6. The kitchen processes it, and the customer follows every step.
+  // 6. The floor processes it, and the customer follows every step.
   for (const action of ['accept', 'start_preparing', 'mark_ready', 'complete']) {
-    const step = await workspace(`/api/staff/orders/${orderId}`, { body: { action } });
-    assert.equal(step.status, 200, `${action} should succeed for the workspace: ${JSON.stringify(step.data)}`);
+    const step = await waiter(`/api/staff/orders/${orderId}`, { body: { action } });
+    assert.equal(step.status, 200, `${action} should succeed for the waiter: ${JSON.stringify(step.data)}`);
   }
   const history = await customer('/api/orders');
   assert.equal(
@@ -1285,8 +1355,8 @@ test('the complete journey: customer orders, workspace runs it, owner is separat
     'the customer sees the finished order',
   );
 
-  // 7. The workspace cannot reach owner-only administration.
-  assert.equal((await workspace(`${MANAGER_BASE}/menu/items`, { body: { name: 'Nope' } })).status, 403);
+  // 7. The waiter cannot reach manager-only administration.
+  assert.equal((await waiter(`${MANAGER_BASE}/menu/items`, { body: { name: 'Nope' } })).status, 403);
 });
 
 test('a second customer on the same device cannot see the first one’s activity', async () => {
@@ -3753,4 +3823,244 @@ test('the order page offers arrival slots on the restaurant clock', async () => 
     String(orderPage.data).includes(timezone),
     'the zone reaches the order page so slots align to it',
   );
+});
+
+// ---------------------------------------------------------------------------
+// Opening calendar: per-date overrides of the weekly schedule.
+// ---------------------------------------------------------------------------
+
+/** The resolved window for a date, from the manager calendar API. */
+async function calendarDay(manager: Awaited<ReturnType<typeof staffSession>>, date: string) {
+  const result = await manager(`${MANAGER_BASE}/calendar`);
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  const day = result.data.days.find((entry: any) => entry.date === date);
+  assert.ok(day, `the calendar window should include ${date}`);
+  return day;
+}
+
+/** A date inside the four-week window, offset from the restaurant's today. */
+async function dateInWindow(manager: Awaited<ReturnType<typeof staffSession>>, offset: number) {
+  const result = await manager(`${MANAGER_BASE}/calendar`);
+  const date: string = result.data.days[offset].date;
+  return date;
+}
+
+test('closing one date does not change any other date', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const target = await dateInWindow(manager, 10);
+  const neighbour = await dateInWindow(manager, 17); // same weekday, next week
+  assert.notEqual(target, neighbour);
+
+  const before = await calendarDay(manager, neighbour);
+
+  const closed = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date: target, isClosed: true, note: 'Private event' },
+  });
+  assert.equal(closed.status, 200, JSON.stringify(closed.data));
+  t.after(() => manager(`${MANAGER_BASE}/calendar?date=${target}`, { method: 'DELETE' }));
+
+  const day = await calendarDay(manager, target);
+  assert.equal(day.open, false, 'the chosen date is closed');
+  assert.equal(day.source, 'exception');
+  assert.equal(day.exceptional, true);
+  assert.equal(day.note, 'Private event');
+
+  const after = await calendarDay(manager, neighbour);
+  assert.deepEqual(after, before, 'the same weekday in another week is untouched');
+
+  // And the weekly default is still intact underneath.
+  const weekly = await manager(`${MANAGER_BASE}/calendar`);
+  assert.ok(weekly.data.weekly.length > 0, 'the weekly schedule is unchanged');
+});
+
+test('a custom-hours exception wins over the weekly row and can be removed', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const date = await dateInWindow(manager, 5);
+
+  const saved = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: false, opensAt: '11:30', closesAt: '15:00', note: 'Lunch only' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  t.after(() => manager(`${MANAGER_BASE}/calendar?date=${date}`, { method: 'DELETE' }));
+
+  const day = await calendarDay(manager, date);
+  assert.equal(day.open, true);
+  assert.equal(day.opensAt, '11:30');
+  assert.equal(day.closesAt, '15:00');
+  assert.equal(day.source, 'exception');
+
+  // Removing the override restores the weekly schedule for that date.
+  const weekly = await manager(`${MANAGER_BASE}/calendar`);
+  const weekday = weekly.data.days.find((entry: any) => entry.date === date).weekday;
+  const weeklyRow = weekly.data.weekly.find((row: any) => row.weekday === weekday);
+  const expectedOpen = Boolean(weeklyRow && !weeklyRow.is_closed && weeklyRow.opens_at);
+
+  const removed = await manager(`${MANAGER_BASE}/calendar?date=${date}`, { method: 'DELETE' });
+  assert.equal(removed.status, 200);
+
+  const restored = await calendarDay(manager, date);
+  assert.equal(restored.exceptional, false, 'the date is no longer an exception');
+  assert.equal(restored.open, expectedOpen, 'it falls back to the weekly schedule');
+});
+
+test('an open exception without both times is rejected', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const date = await dateInWindow(manager, 7);
+
+  const missing = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: false, opensAt: '18:00' },
+  });
+  assert.equal(missing.status, 422, 'an open day needs an opening and a closing time');
+
+  const same = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: false, opensAt: '18:00', closesAt: '18:00' },
+  });
+  assert.equal(same.status, 422, 'a zero-length window is not a window');
+
+  // A nonsense date is refused rather than rolled into the next month.
+  const bad = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date: '2026-02-31', isClosed: true },
+  });
+  assert.equal(bad.status, 422, '31 February is not a date');
+});
+
+test('only managers can change the calendar; the customer sees the result', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const date = await dateInWindow(manager, 3);
+
+  // A waiter may read operations but not edit the restaurant's schedule.
+  const waiter = await staffSession(WAITER);
+  const denied = await waiter(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: true },
+  });
+  assert.ok(denied.status === 403 || denied.status === 401, 'a waiter cannot close a date');
+
+  const saved = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: true, note: 'Staff night off' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  t.after(() => manager(`${MANAGER_BASE}/calendar?date=${date}`, { method: 'DELETE' }));
+
+  // The guest-facing calendar is rendered from the same resolution, so the
+  // closure the manager just made is visible to a customer with no session.
+  const page = await fetch(`${BASE}/r/${SEEDED_SLUG}/hours`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Staff night off/, 'the customer calendar shows the closure note');
+  assert.match(html, /Changed/, 'and marks the date as changed');
+});
+
+test('a calendar change in one restaurant does not affect another', async (t) => {
+  // The fixture restaurant is one tenant; an owner-created restaurant is
+  // another. A closure belongs to exactly one of them.
+  const manager = await staffSession(MANAGER);
+  const date = await dateInWindow(manager, 12);
+
+  const otherSlug = `cal-other-${stamp}`;
+  const owner = session();
+  const otherPassword = 'OtherOwnerPass123';
+  const registered = await owner('/api/auth/owner/register', {
+    body: {
+      name: 'Other Owner',
+      email: `cal-other-owner-${stamp}@example.com`,
+      password: otherPassword,
+      confirmPassword: otherPassword,
+    },
+  });
+  assert.equal(registered.status, 201, JSON.stringify(registered.data));
+  const created = await owner('/api/owner/restaurants', {
+    body: { name: 'Calendar Other', slug: otherSlug, timezone: 'UTC' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const saved = await manager(`${MANAGER_BASE}/calendar`, {
+    method: 'PUT',
+    body: { date, isClosed: true, note: 'Tenant one closure' },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  t.after(() => manager(`${MANAGER_BASE}/calendar?date=${date}`, { method: 'DELETE' }));
+
+  const otherHours = await owner(`/api/manager/${otherSlug}/calendar`);
+  assert.equal(otherHours.status, 200, JSON.stringify(otherHours.data));
+  const leaked = otherHours.data.days.find((entry: any) => entry.date === date);
+  assert.equal(leaked?.exceptional, false, 'the other restaurant has no exception on that date');
+});
+
+test('a manager can issue, change and remove a teammate’s shift PIN', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const email = `issued-pin-${stamp}@example.com`;
+  const password = 'IssuedPinPass123';
+
+  const created = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Issued Pin', email, password, role: 'waiter' },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const id = created.data.id;
+  t.after(() => manager(`${MANAGER_BASE}/staff/${id}`, { method: 'DELETE' }));
+
+  const signIn = async (pin: string) => {
+    const response = await fetch(`${BASE}/api/auth/staff/pin`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, pin }),
+    });
+    return response.status;
+  };
+
+  // No PIN yet, so the PIN door is shut.
+  assert.equal(await signIn('2468'), 401);
+
+  // A manager issues one.
+  const issued = await manager(`${MANAGER_BASE}/staff/${id}`, { method: 'PATCH', body: { pin: '2468' } });
+  assert.equal(issued.status, 200, JSON.stringify(issued.data));
+  assert.equal(await signIn('2468'), 200, 'the issued PIN now signs the teammate in');
+
+  // Changing it retires the old one.
+  const replaced = await manager(`${MANAGER_BASE}/staff/${id}`, { method: 'PATCH', body: { pin: '9753' } });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.data));
+  assert.equal(await signIn('2468'), 401, 'the previous PIN stops working');
+  assert.equal(await signIn('9753'), 200);
+
+  // Clearing it closes the door again.
+  const cleared = await manager(`${MANAGER_BASE}/staff/${id}`, { method: 'PATCH', body: { pin: null } });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.data));
+  assert.equal(await signIn('9753'), 401, 'a cleared PIN no longer signs in');
+
+  // The roster reports PIN state so a manager can see who has one.
+  const roster = await manager(`${MANAGER_BASE}/staff`);
+  const row = roster.data.staff.find((member: any) => member.id === id);
+  assert.equal(row?.has_pin, false, 'the roster shows no PIN after clearing');
+});
+
+test('two people cannot share a PIN', async (t) => {
+  const manager = await staffSession(MANAGER);
+  const password = 'SharePinPass123';
+  const first = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Pin One', email: `share-a-${stamp}@example.com`, password, role: 'waiter', pin: '1357' },
+  });
+  const second = await manager(`${MANAGER_BASE}/staff`, {
+    body: { name: 'Pin Two', email: `share-b-${stamp}@example.com`, password, role: 'waiter' },
+  });
+  t.after(async () => {
+    await manager(`${MANAGER_BASE}/staff/${first.data.id}`, { method: 'DELETE' });
+    await manager(`${MANAGER_BASE}/staff/${second.data.id}`, { method: 'DELETE' });
+  });
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(second.status, 201, JSON.stringify(second.data));
+
+  // A duplicate would make "who signed in?" unanswerable, which is the whole
+  // point of individual accounts, so it is refused.
+  const duplicate = await manager(`${MANAGER_BASE}/staff/${second.data.id}`, {
+    method: 'PATCH',
+    body: { pin: '1357' },
+  });
+  assert.equal(duplicate.status, 409, 'a duplicate PIN is rejected');
+  assert.equal(duplicate.data.error?.code, 'pin_taken');
 });
