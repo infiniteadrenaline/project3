@@ -3977,13 +3977,75 @@ test('only managers can change the calendar; the customer sees the result', asyn
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
   t.after(() => manager(`${MANAGER_BASE}/calendar?date=${date}`, { method: 'DELETE' }));
 
-  // The guest-facing calendar is rendered from the same resolution, so the
-  // closure the manager just made is visible to a customer with no session.
-  const page = await fetch(`${BASE}/r/${SEEDED_SLUG}/hours`);
-  assert.equal(page.status, 200);
-  const html = await page.text();
-  assert.match(html, /Staff night off/, 'the customer calendar shows the closure note');
-  assert.match(html, /Changed/, 'and marks the date as changed');
+  // The guest-facing calendar resolves through the same rule, so the closure the
+  // manager just made is visible to a customer with no session. The note is
+  // asserted on the day payload rather than the page HTML because the grid only
+  // shows it once the guest selects that date.
+  const guest = await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}&month=${date.slice(0, 7)}`);
+  assert.equal(guest.status, 200);
+  const body = await guest.json();
+  const closed = body.days.find((entry: any) => entry.date === date);
+  assert.equal(closed.open, false, 'the closure reaches the guest calendar');
+  assert.equal(closed.exceptional, true, 'and is marked as a change from the weekly schedule');
+  assert.equal(closed.note, 'Staff night off');
+});
+
+test('the guest calendar is a month of resolved days, open to anyone', async () => {
+  const manager = await staffSession(MANAGER);
+  const today: string = (await manager(`${MANAGER_BASE}/calendar`)).data.days[0].date;
+  const month = today.slice(0, 7);
+
+  const response = await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}`);
+  assert.equal(response.status, 200, 'no session is needed to read opening hours');
+  const body = await response.json();
+
+  assert.equal(body.month, month, 'it defaults to the month containing today');
+  assert.equal(body.today, today, 'and reports the restaurant\'s today, not the server\'s');
+  assert.ok(Array.isArray(body.days) && body.days.length > 0);
+
+  const expectedLength = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  assert.equal(body.days.length, expectedLength, 'every date in the month is resolved');
+
+  // Days are the resolver's own shape, so the guest grid cannot invent fields.
+  const first = body.days[0];
+  assert.equal(first.date, `${month}-01`);
+  assert.equal(typeof first.open, 'boolean');
+  assert.ok(['exception', 'weekly', 'none'].includes(first.source));
+});
+
+test('the guest calendar spans any month, including leap February', async () => {
+  const leap = await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}&month=2028-02`);
+  assert.equal(leap.status, 200, JSON.stringify(await leap.clone().json()));
+  const leapBody = await leap.json();
+  assert.equal(leapBody.month, '2028-02');
+  assert.equal(leapBody.days.length, 29, '2028 is a leap year');
+  assert.equal(leapBody.days[28].date, '2028-02-29');
+
+  const january = await (await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}&month=2027-01`)).json();
+  assert.equal(january.days[0].date, '2027-01-01');
+  assert.equal(january.days.at(-1).date, '2027-01-31');
+});
+
+test('a malformed month is refused rather than guessed', async () => {
+  for (const month of ['2026-13', '2026-00', '26-01', '2026-1', 'nonsense']) {
+    const response = await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}&month=${month}`);
+    assert.equal(response.status, 422, `${month} should be rejected`);
+  }
+});
+
+test('the guest calendar is read-only and needs a restaurant', async () => {
+  // A guest must not be able to change a schedule through the endpoint that
+  // renders it. Only GET exists, so anything else is a method error.
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const response = await fetch(`${BASE}/api/hours?slug=${SEEDED_SLUG}`, { method });
+    assert.equal(response.status, 405, `${method} must not be handled`);
+  }
+
+  const noSlug = await fetch(`${BASE}/api/hours`);
+  assert.equal(noSlug.status, 400, 'the tenant must be named explicitly');
+
+  const unknown = await fetch(`${BASE}/api/hours?slug=not-a-restaurant`);
+  assert.equal(unknown.status, 404);
 });
 
 test('a calendar change in one restaurant does not affect another', async (t) => {
