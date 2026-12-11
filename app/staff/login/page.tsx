@@ -16,15 +16,31 @@ export const metadata: Metadata = { title: 'Staff sign in', robots: { index: fal
  * opened, and a page that named one would imply every other tenant's staff were
  * in the wrong place. The restaurant appears immediately after sign-in, on the
  * workspace itself.
+ *
+ * `?switch=1` is how a signed-in person hands the device to the next one, so
+ * that request has to reach the form even though it arrives with a valid
+ * session. Bouncing every signed-in visitor to `/staff` — which is what this
+ * page used to do — made "Switch account" land back on the dashboard they were
+ * trying to leave. The flag only suppresses the redirect: it grants nothing,
+ * and `StaffShell` ends the previous session before navigating here.
  */
-export default async function StaffLoginPage() {
-  const staff = await getStaffSession();
-  if (staff) redirect('/staff');
+export default async function StaffLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ switch?: string }>;
+}) {
+  const params = await searchParams;
+  const switching = params.switch === '1';
+
+  if (!switching) {
+    const staff = await getStaffSession();
+    if (staff) redirect('/staff');
+  }
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-ink-900 p-12 lg:flex">
-        <p className="font-display text-xl font-semibold text-cream-50">Restaurant platform</p>
+        <p className="font-display text-xl font-semibold text-cream-50">Lemon Circuit</p>
         <div>
           <h1 className="font-display text-4xl leading-tight font-semibold text-cream-50">
             The floor, the kitchen,
@@ -42,7 +58,7 @@ export default async function StaffLoginPage() {
 
       <div className="flex items-center justify-center px-5 py-14">
         <div className="w-full max-w-sm">
-          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">Restaurant platform</p>
+          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">Lemon Circuit</p>
           <p className="mt-6 text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase lg:mt-0">
             Staff access
           </p>

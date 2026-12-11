@@ -17,8 +17,8 @@ const body = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Restaurant platform',
-    template: '%s · Restaurant platform',
+    default: 'Lemon Circuit',
+    template: '%s · Lemon Circuit',
   },
   description: 'Customer messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
   formatDetection: { telephone: true, address: true, email: true },

@@ -1144,6 +1144,35 @@ test('role-restricted pages redirect instead of erroring', async () => {
   assert.equal((await waiter('/staff/reservations')).status, 200);
 });
 
+test('switching account reaches the sign-in form instead of bouncing to the dashboard', async () => {
+  // "Switch account" used to send a signed-in person to /staff/login?switch=1,
+  // where an unconditional `redirect('/staff')` threw them straight back to the
+  // dashboard they were trying to leave — the control appeared to do nothing.
+  const signedIn = await staffSession(WAITER);
+
+  const plain = await signedIn('/staff/login');
+  assert.equal(plain.status, 307, 'a signed-in visitor is still sent to their workspace');
+  assert.match(String(plain.data), /\/staff/, 'and lands on the dashboard');
+
+  const switching = await signedIn('/staff/login?switch=1');
+  assert.equal(switching.status, 200, 'switch=1 renders the form rather than redirecting');
+  assert.doesNotMatch(String(switching.data), /NEXT_REDIRECT/, 'the switch form does not redirect');
+
+  // The flag is not an authentication bypass: it grants nothing on its own, so
+  // it must not be possible to reach a protected board through it.
+  const bypass = await session()('/staff/login?switch=1');
+  assert.equal(bypass.status, 200, 'an anonymous switch request still just shows the form');
+  assert.equal((await session()('/staff')).status, 307, 'and the workspace stays closed');
+
+  // Handing the device over ends the previous session, so the next person
+  // cannot inherit it — and the form is not immediately bounced again.
+  const ended = await signedIn('/api/auth/staff/logout', { method: 'POST' });
+  assert.equal(ended.status, 200);
+  const afterSwitch = await signedIn('/staff/login?switch=1');
+  assert.equal(afterSwitch.status, 200, 'after signing out, the switch form is still reachable');
+  assert.equal((await signedIn('/staff')).status, 307, 'and the old session is really gone');
+});
+
 test('the kitchen board closes a collected order only for floor-capable roles', async () => {
   // The kitchen board is one screen used by two kinds of account. A pure
   // kitchen login can cook but must not hand a plate over; the floor can. The
@@ -1192,8 +1221,8 @@ test('the customer sign-in page renders with no restaurant coupling', async () =
   const html = await response.text();
 
   // It is the platform's sign-in, not one restaurant's.
-  assert.match(html, /Restaurant platform/);
-  assert.match(html, /any restaurant on the platform/);
+  assert.match(html, /Lemon Circuit/);
+  assert.match(html, /any restaurant on Lemon Circuit/);
 
   // No storefront links: a login page that links to /r/<slug> would tie the
   // identity to a tenant that may not exist, and would leak which one exists.
@@ -1251,7 +1280,7 @@ test('platform landing page renders without any restaurant dependency', async ()
   const response = await fetch(`${BASE}/`, { redirect: 'manual' });
   assert.equal(response.status, 200, 'the landing page must render on a bare deployment');
   const html = await response.text();
-  assert.match(html, /Restaurant platform/i);
+  assert.match(html, /Lemon Circuit/i);
   // The three identities are discovered through one gateway, so the landing
   // page offers a single sign-in door instead of two role-specific ones.
   assert.match(html, /\/restaurant/);
