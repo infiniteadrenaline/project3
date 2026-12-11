@@ -97,11 +97,18 @@ unless `ALLOW_REMOTE_TESTS=1`.
   table in `lib/orders.ts`, and the nav in `StaffShell.tsx`.
 - **There is no shared `workspace` role.** A floor tablet is a shared *device*,
   not a shared identity: `sessions.shared_device` (set by the login form's
-  checkbox) only drives UI — a badge and a "switch operator" link — and grants
+  checkbox) only drives UI — a badge and a "switch operator" control — and grants
   nothing. Speed at the pass comes from an optional per-person shift PIN
   (`staff_users.pin_hash`), signed in with email + PIN at
   `/api/auth/staff/pin`. A wrong PIN spends the same lockout budget as a wrong
   password, and PINs are unique per restaurant so attribution stays unambiguous.
+- **Switching account ends the session first.** `StaffShell` posts to
+  `/api/auth/staff/logout` and *then* goes to `/staff/login?switch=1`, so the
+  next person on a tablet cannot inherit the previous one. `?switch=1` must
+  reach the form even with a live session, which is why that page suppresses its
+  `redirect('/staff')` when the flag is set — an unconditional redirect made
+  "Switch account" bounce straight back to the dashboard. The flag grants
+  nothing; it only skips the redirect.
 - **Opening hours have two layers.** `opening_hours` is the weekly default;
   `opening_exceptions` overrides one date and always wins. Both are resolved by
   `resolveDay`/`getAvailability` in `lib/opening-hours.ts` — never re-implement
