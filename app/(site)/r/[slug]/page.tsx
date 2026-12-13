@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { getSiteContext, formatTime } from '@/lib/site';
 import { getMenu, type MenuItem } from '@/lib/menu';
-import { getUpcomingEvents, type RestaurantEvent } from '@/lib/events-data';
+import { getUpcomingEvents } from '@/lib/events-data';
 import { WEEKDAYS } from '@/lib/restaurant';
 
 export const dynamic = 'force-dynamic';
