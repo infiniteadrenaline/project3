@@ -192,6 +192,17 @@ unless `ALLOW_REMOTE_TESTS=1`.
   `/api/dish-images/…` path that still names a photo on that dish — otherwise a
   stale form resurrects a deleted photo's URL. Mirror the same rule in the
   editor: when the gallery empties, clear the URL field in local state.
+- **Cast `date` and `time` columns to text in SQL.** The pg driver returns a
+  `date` as a JS `Date` at server-local midnight, which serialises as an instant
+  and shifts the day for a guest in another timezone — and React cannot render
+  a `Date` at all, so a server component throws. Use
+  `to_char(start_date, 'YYYY-MM-DD')` / `to_char(opens_at, 'HH24:MI')`, as
+  `opening-hours.ts` and `events-data.ts` do.
+- **A preset must be a whole direction, not a diff.** Applying one resets every
+  other design token to `DESIGN_TOKEN_DEFAULTS` first, or switching from
+  Social to Editorial inherits Social's uppercase headings and texture. Do the
+  reset server-side in `updateSettings`, not only in the form, so the picker and
+  a script agree.
 - **Do not read after a write inside the same transaction with the pool.**
   `query()` grabs a different connection, so it sees pre-commit state and
   silently returns stale rows. Return a marker from the transaction and list
