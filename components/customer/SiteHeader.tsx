@@ -54,14 +54,8 @@ export function SiteHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  /*
-   * The overlay bar is only legible over the hero photograph. The reference is a
-   * single page, so its white-on-image header always has an image underneath.
-   * Ours is shared by every guest route, and the inner pages open on paper, so
-   * "transparent" is honoured on the home page only — and only when the owner's
-   * hero actually shows a photo. Everywhere else it falls back to the solid bar,
-   * which is what keeps the links readable.
-   */
+  // The homepage uses the reference's transparent, overlaid navigation. Inner
+  // customer routes retain a solid bar so links stay legible over page content.
   const isHome = pathname === base;
   const overlay = isHome;\n  const links = isHome ? HOME_LINKS : INNER_LINKS;
 
@@ -79,7 +73,7 @@ export function SiteHeader({
         // `overlay` is the bar sitting on top of the hero photograph in white,
         // exactly as the reference does. It scrolls away rather than sticking.
         overlay
-          ? 'absolute inset-x-0 top-0 text-white'
+          ? 'absolute inset-x-0 top-0 z-50 text-white'
           : 'sticky top-0 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
       )}
     >
