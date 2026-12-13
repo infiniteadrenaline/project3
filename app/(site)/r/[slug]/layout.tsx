@@ -5,7 +5,7 @@ import { getCustomerSession } from '@/lib/auth';
 import { WEEKDAYS } from '@/lib/restaurant';
 import { SiteHeader } from '@/components/customer/SiteHeader';
 import { BottomNav } from '@/components/customer/BottomNav';
-import { themeStyle, resolveHero, heroShowsPhoto } from '@/lib/theme';
+import { themeStyle } from '@/lib/theme';
 
 /** The guest site carries the restaurant's own branding, not the platform's. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -65,11 +65,8 @@ export default async function SiteLayout({
         isOpen={now.open}
         statusLabel={now.label}
         customer={customer ? { name: customer.name } : null}
-        navStyle={restaurant.theme.navStyle}
-        heroHasPhoto={
-          heroShowsPhoto(resolveHero(restaurant.theme.homeLayout, restaurant.theme.heroStyle)) &&
-          Boolean(restaurant.theme.heroImageUrl)
-        }
+        navStyle="transparent"
+        heroHasPhoto={true}
       />
       <main className="flex-1 pb-20 md:pb-0">{children}</main>
 
