@@ -32,6 +32,11 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
   const allItems = menu.flatMap((category) => category.items);
   const featured = allItems.filter((item) => item.is_featured).slice(0, 3);
+  // A restaurant's first published food photograph is a useful visual fallback
+  // until the owner uploads a dedicated hero. Never ship a blank, text-only
+  // storefront when the restaurant already has photography in its menu.
+  const heroImageUrl = theme.heroImageUrl ?? featured.find((item) => item.image_url)?.image_url ?? allItems.find((item) => item.image_url)?.image_url ?? null;
+  const storyImageUrl = allItems.find((item) => item.image_url && item.image_url !== heroImageUrl)?.image_url ?? heroImageUrl;
   // Today's row comes from the resolved calendar, not the weekly table: a date
   // with its own hours (or a one-day closure) must be what the guest reads here.
   const today = calendar[0] ?? null;
@@ -129,10 +134,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
           {/* Right: the photograph with the note card hanging off its corner. */}
           <div className="relative">
-            {restaurant.heroImageUrl ? (
+            {storyImageUrl ? (
               <div className="relative aspect-[4/5] w-full overflow-hidden bg-cream sm:aspect-[4/3] lg:aspect-[5/6]">
                 <Image
-                  src={restaurant.heroImageUrl}
+                  src={storyImageUrl}
                   alt=""
                   fill
                   sizes="(max-width: 1024px) 100vw, 55vw"
@@ -242,6 +247,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
     <>
       <Hero
         theme={theme}
+        heroImageUrl={heroImageUrl}
         headline={headline}
         subheadline={subheadline}
         cuisine={restaurant.cuisine}
@@ -603,6 +609,7 @@ function HoursList({
  */
 function Hero({
   theme,
+  heroImageUrl,
   headline,
   subheadline,
   cuisine,
@@ -614,6 +621,7 @@ function Hero({
   phone,
 }: {
   theme: ThemeSettings;
+  heroImageUrl: string | null;
   headline: string;
   subheadline: string | null;
   cuisine: string | null;
@@ -663,11 +671,11 @@ function Hero({
    * address, phone). The vertical label on the right edge and the hairline rule
    * above the detail row are what stop it reading as a stock hero.
    */
-  if (treatment === 'editorial' && theme.heroImageUrl) {
+  if (treatment === 'editorial' && heroImageUrl) {
     return (
       <section className="relative isolate overflow-hidden bg-ink">
         <div className="absolute inset-0 -z-10">
-          <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+          <Image src={heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
           {/* Two scrims: one left-to-right for the copy, one bottom-up for the detail row. */}
           <div
             className="absolute inset-0"
@@ -684,7 +692,7 @@ function Hero({
           />
         </div>
 
-        <div className="mx-auto flex min-h-[min(88vh,860px)] w-full max-w-[1500px] flex-col justify-end px-[clamp(24px,6vw,90px)] pt-32 pb-[clamp(36px,5vw,64px)]">
+        <div className="mx-auto flex min-h-[100svh] w-full max-w-[1500px] flex-col justify-end px-[clamp(24px,6vw,90px)] pt-36 pb-[clamp(36px,5vw,64px)]">
           <div className="flex items-end justify-between gap-8">
             <div className="min-w-0 flex-1">
               {eyebrow ? (
@@ -783,10 +791,10 @@ function Hero({
             {actions}
             {status}
           </div>
-          {theme.heroImageUrl ? (
+          {heroImageUrl ? (
             <div className={`site-media relative bg-[var(--site-sunken)] ${stacked ? 'aspect-[21/9] order-1' : 'aspect-[4/3]'}`}>
               <Image
-                src={theme.heroImageUrl}
+                src={heroImageUrl}
                 alt=""
                 fill
                 priority
@@ -804,11 +812,11 @@ function Hero({
   // no scrim, no gradient, no palette tint — so the copy sits below the image
   // rather than over it. Overlaying text would mean darkening the picture to keep
   // the text readable, which is the overlay this layout is meant to avoid.
-  if (theme.heroImageUrl) {
+  if (heroImageUrl) {
     return (
       <section>
         <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[21/9]">
-          <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+          <Image src={heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
         </div>
         <div className="container-page pt-10 pb-6">
           {eyebrow ? <p className="site-accent text-[11px] font-semibold tracking-[0.28em] uppercase">{eyebrow}</p> : null}
