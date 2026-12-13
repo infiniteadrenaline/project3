@@ -957,3 +957,14 @@
   .sugar-hero-image { animation: none; }
   .sugar-dish-image>.sugar-cover-image { transition: none; }
 }
+
+
+.sugar-footer { padding: 66px clamp(24px,6vw,96px) 28px; color: white; background: #161310; text-align: center; }
+.sugar-footer-brand { display: inline-block; font-family: var(--font-editorial),Georgia,serif; font-size: clamp(38px,5vw,62px); line-height: 1; letter-spacing: -.045em; }
+.sugar-footer-tagline { max-width: 520px; margin: 18px auto 0; color: rgba(255,255,255,.48); font-size: 12px; line-height: 1.7; }
+.sugar-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px clamp(22px,4vw,48px); margin-top: 44px; padding-bottom: 42px; border-bottom: 1px solid rgba(255,255,255,.15); }
+.sugar-footer-links a { font-size: 10px; letter-spacing: .15em; text-transform: uppercase; transition: color .2s; }
+.sugar-footer-links a:hover { color: var(--sugar-gold); }
+.sugar-footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding-top: 25px; color: rgba(255,255,255,.38); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.sugar-footer-bottom a:hover { color: white; }
+@media(max-width:600px) { .sugar-footer-links { gap: 18px 22px; } .sugar-footer-bottom { flex-direction: column; align-items: center; } }
