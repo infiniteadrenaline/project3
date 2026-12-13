@@ -59,7 +59,7 @@ export default async function SiteLayout({
         customer={customer ? { name: customer.name } : null}
         navStyle="transparent"
       />
-      <main className="flex-1">{children}</main>
+      <main className="sugar-customer-main flex-1">{children}</main>
 
       <footer className="sugar-footer">
         <Link href={`/r/${restaurant.slug}`} className="sugar-footer-brand">{restaurant.name}</Link>
