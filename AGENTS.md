@@ -212,3 +212,27 @@ unless `ALLOW_REMOTE_TESTS=1`.
 
 Files are applied in filename order and hashed into `schema_migrations`.
 Editing an already-applied file throws by design — add a new migration instead.
+- **A CSS change can be dead on arrival if the stored row still holds the old
+  value.** `app/globals.css` is only the *fallback* layer: the live `--site-*`
+  variables come from `resolveTheme()`, and the columns behind them carry
+  defaults set by whichever migration created them. Restyling means fixing all
+  three — the CSS, the resolver fallbacks, and the column defaults plus any rows
+  already written. Check what the page actually emits (`curl | grep -- --site-`)
+  rather than trusting the stylesheet.
+
+## Local verification
+
+- **`npm run start` serves the last `npm run build`, not your edits.** The dev
+  loop here is edit → `npm run build` → restart the server. A stale production
+  build will happily serve the old design while every source file looks right,
+  which is exactly how a "finished" restyle can render unchanged. Find the live
+  listener by reading `/proc/*/cmdline`; the `next-server` entries in `ps` are
+  often zombies.
+- **Rate limiting lives in the server process, not the test runner.** The suite
+  signs up many customers, so repeated runs trip the limiter and fail with 429
+  rather than a real assertion. Start the server with `RATE_LIMIT_DISABLED=1`
+  before running the tests; the flag on the test command alone does nothing.
+- **A transparent nav is only legible over a photo.** The reference is one page
+  with a hero image behind the bar; our header is shared by every guest route,
+  and the inner pages open on paper. Honour `nav_style: transparent` on the home
+  page only, and only when the hero actually renders an image.
