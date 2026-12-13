@@ -35,12 +35,8 @@ export function SiteHeader({
   statusLabel: string;
   /** Null for a visitor browsing the menu without an account. */
   customer?: { name: string } | null;
-  /** How the bar presents itself. Set by the owner in the design settings. */
+  /** Inner-page navigation alignment retained for owner theme compatibility. */
   navStyle?: NavStyle;
-  /**
-   * Whether the home hero puts a photograph behind the bar. A transparent bar
-   * over paper is unreadable, so this decides whether the overlay can be used.
-   */
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
