@@ -25,6 +25,7 @@ export function SiteHeader({
   statusLabel,
   customer,
   navStyle = 'solid',
+  heroHasPhoto = false,
 }: {
   slug: string;
   name: string;
@@ -36,11 +37,27 @@ export function SiteHeader({
   customer?: { name: string } | null;
   /** How the bar presents itself. Set by the owner in the design settings. */
   navStyle?: NavStyle;
+  /**
+   * Whether the home hero puts a photograph behind the bar. A transparent bar
+   * over paper is unreadable, so this decides whether the overlay can be used.
+   */
+  heroHasPhoto?: boolean;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  /*
+   * The overlay bar is only legible over the hero photograph. The reference is a
+   * single page, so its white-on-image header always has an image underneath.
+   * Ours is shared by every guest route, and the inner pages open on paper, so
+   * "transparent" is honoured on the home page only — and only when the owner's
+   * hero actually shows a photo. Everywhere else it falls back to the solid bar,
+   * which is what keeps the links readable.
+   */
+  const isHome = pathname === base;
+  const overlay = navStyle === 'transparent' && isHome && heroHasPhoto;
 
   const signOut = async () => {
     setSigningOut(true);
@@ -53,10 +70,9 @@ export function SiteHeader({
   return (
     <header
       className={clsx(
-        // Overlay: the bar sits on top of the hero photograph in white, exactly as
-        // the reference does. It scrolls away rather than sticking, because a
-        // transparent bar over the paper body would be unreadable.
-        navStyle === 'transparent'
+        // `overlay` is the bar sitting on top of the hero photograph in white,
+        // exactly as the reference does. It scrolls away rather than sticking.
+        overlay
           ? 'absolute inset-x-0 top-0 text-white'
           : 'sticky top-0 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
       )}
@@ -67,7 +83,7 @@ export function SiteHeader({
           navStyle === 'centered'
             ? 'h-auto flex-col justify-center gap-2 py-3'
             : 'h-[72px] justify-between gap-6',
-          navStyle === 'transparent' && 'text-white',
+          overlay && 'text-white',
         )}
       >
         <Link href={base} className="group flex items-center gap-2.5">
@@ -98,7 +114,7 @@ export function SiteHeader({
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
                   'text-[10px] tracking-[0.17em] uppercase transition-colors',
-                  active ? (navStyle === 'transparent' ? 'text-gold' : 'text-gold-deep') : 'hover:text-gold',
+                  active ? (overlay ? 'text-gold' : 'text-gold-deep') : 'hover:text-gold',
                 )}
               >
                 {link.label}
@@ -111,7 +127,7 @@ export function SiteHeader({
           <span
             className={clsx(
               'hidden items-center gap-1.5 text-[10px] tracking-[0.14em] uppercase sm:inline-flex',
-              isOpen ? (navStyle === 'transparent' ? 'text-gold' : 'text-gold-deep') : 'opacity-50',
+              isOpen ? (overlay ? 'text-gold' : 'text-gold-deep') : 'opacity-50',
             )}
           >
             <span className={clsx('size-1 rounded-full bg-current', isOpen && 'animate-pulse-dot')} aria-hidden />

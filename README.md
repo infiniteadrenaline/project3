@@ -431,7 +431,8 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 | `surface_treatment` | `flat`, `elevated`, `outlined` or `soft` — how a card separates from the page. |
 | `button_style`, `button_shape` | `solid`/`soft`/`outline`/`underline`, and `square`/`rounded`/`pill`. |
 | `media_shape` | `square`, `rounded` or `arch` for every dish and event photograph. |
-| `nav_style` | `solid`, `transparent` or `centered`. |
+| `nav_style` | `solid`, `transparent` or `centered`. `transparent` draws the bar in white over the hero photograph, so it is honoured on the home page only, and only when the hero actually shows a photo; every other route keeps the solid bar. |
+| Defaults | New restaurants start on the house palette: gold `#b99a5d` accent and button, paper `#fbf8f1` ground, Playfair Display over DM Sans, 500 weight, square corners, outlined surfaces and a transparent home bar. `017_reference_design_defaults.sql` applies these defaults and moves any row still holding the previous defaults (terracotta `#c2410c`, Fraunces/Inter, rounded corners, elevated surfaces) onto them, leaving deliberately chosen values alone. |
 | `texture` | `none`, `grain`, `dots` or `lines` over the page background. |
 | `menu_style`, `dish_layout`, `gallery_style` | How the menu list, the dish page and the photo gallery are presented. |
 | `featured_style`, `events_style`, `hours_style` | `cards`/`spotlight`/`list`, `list`/`cards`/`poster`, and `calendar`/`list`. |

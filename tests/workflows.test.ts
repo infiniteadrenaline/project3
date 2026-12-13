@@ -2405,9 +2405,9 @@ test('customization cannot cross restaurants', async () => {
   const slug = `custom-${stamp}`;
   await owner('/api/owner/restaurants', { body: { name: 'Custom Bistro', slug, timezone: 'America/Los_Angeles' } });
 
-  // The new restaurant starts on the defaults, not on the seeded one's colours.
+  // The new restaurant starts on the house defaults, not on the seeded one's colours.
   const fresh = await owner(`/api/manager/${slug}/restaurant`);
-  assert.equal(fresh.data.restaurant.primary_color, '#c2410c');
+  assert.equal(fresh.data.restaurant.primary_color, '#b99a5d');
   assert.equal(fresh.data.restaurant.home_layout, 'classic');
 
   // Repainting this restaurant leaves the seeded one untouched.

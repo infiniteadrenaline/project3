@@ -606,8 +606,9 @@ export function resolveTheme(input: {
   sections?: unknown;
   section_order?: unknown;
 }): ThemeSettings {
-  const primaryColor = safeColor(input.primary_color) ?? safeColor(input.accent_color) ?? '#c2410c';
-  const backgroundColor = safeColor(input.background_color) ?? '#fdfbf7';
+  // The house palette: gold accent, wine button, warm paper ground.
+  const primaryColor = safeColor(input.primary_color) ?? safeColor(input.accent_color) ?? '#b99a5d';
+  const backgroundColor = safeColor(input.background_color) ?? '#fbf8f1';
   const dark = isDark(backgroundColor);
   return {
     name: input.name,
@@ -617,7 +618,7 @@ export function resolveTheme(input: {
     logoText: input.logo_text ?? null,
     primaryColor,
     backgroundColor,
-    buttonColor: safeColor(input.button_color) ?? safeColor(input.accent_color) ?? '#c2410c',
+    buttonColor: safeColor(input.button_color) ?? safeColor(input.accent_color) ?? '#b99a5d',
     // Colour roles fall back to a derivation rather than a stored value, so a
     // preset only has to store what it overrides. The surface steps away from
     // the background in the direction that reads as "raised": white on a light
@@ -626,19 +627,19 @@ export function resolveTheme(input: {
     textColor: safeColor(input.text_color) ?? readableOn(backgroundColor),
     borderColor: safeColor(input.border_color) ?? (dark ? shade(backgroundColor, 0.22) : tint(primaryColor, 0.82)),
     secondaryColor: safeColor(input.secondary_color) ?? primaryColor,
-    headingFont: FONT_KEYS.includes(input.heading_font as FontKey) ? (input.heading_font as string) : 'fraunces',
-    bodyFont: FONT_KEYS.includes(input.body_font as FontKey) ? (input.body_font as string) : 'inter',
-    accentFont: FONT_KEYS.includes(input.accent_font as FontKey) ? (input.accent_font as string) : 'inter',
+    headingFont: FONT_KEYS.includes(input.heading_font as FontKey) ? (input.heading_font as string) : 'playfair',
+    bodyFont: FONT_KEYS.includes(input.body_font as FontKey) ? (input.body_font as string) : 'dm-sans',
+    accentFont: FONT_KEYS.includes(input.accent_font as FontKey) ? (input.accent_font as string) : 'dm-sans',
     typeScale: clampRange(input.type_scale, 0.8, 1.3, 1),
     bodySize: clampRange(input.body_size, 0.85, 1.25, 1),
     headingWeight: clampWeight(input.heading_weight),
-    headingTracking: clampRange(input.heading_tracking, -0.06, 0.16, -0.02),
+    headingTracking: clampRange(input.heading_tracking, -0.06, 0.16, -0.045),
     headingCase: pick(input.heading_case, ['none', 'upper'], 'none'),
-    surfaceTreatment: pick(input.surface_treatment, ['flat', 'elevated', 'outlined', 'soft'], 'elevated'),
+    surfaceTreatment: pick(input.surface_treatment, ['flat', 'elevated', 'outlined', 'soft'], 'outlined'),
     buttonStyle: pick(input.button_style, ['solid', 'soft', 'outline', 'underline'], 'solid'),
-    buttonShape: pick(input.button_shape, ['square', 'rounded', 'pill'], 'rounded'),
-    mediaShape: pick(input.media_shape, ['square', 'rounded', 'arch'], 'rounded'),
-    navStyle: pick(input.nav_style, ['solid', 'transparent', 'centered'], 'solid'),
+    buttonShape: pick(input.button_shape, ['square', 'rounded', 'pill'], 'square'),
+    mediaShape: pick(input.media_shape, ['square', 'rounded', 'arch'], 'square'),
+    navStyle: pick(input.nav_style, ['solid', 'transparent', 'centered'], 'transparent'),
     texture: pick(input.texture, ['none', 'grain', 'dots', 'lines'], 'none'),
     homeLayout: pick(input.home_layout, ['classic', 'split', 'minimal'], 'classic'),
     heroStyle: pick(input.hero_style, ['editorial', 'image_overlay', 'solid', 'split', 'banner'], 'editorial'),
@@ -672,7 +673,7 @@ function clampRange(value: number | string | null | undefined, min: number, max:
 
 function clampWeight(value: number | null | undefined): number {
   const allowed = [400, 500, 600, 700, 800];
-  if (typeof value !== 'number' || !allowed.includes(value)) return 600;
+  if (typeof value !== 'number' || !allowed.includes(value)) return 500;
   return value;
 }
 
