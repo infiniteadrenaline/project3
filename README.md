@@ -1,4 +1,4 @@
-# Lemon Circuit — customer & operations app
+# Sugar People — customer & operations app
 
 A working restaurant application, deployed first for one restaurant and built as
 a platform so a second restaurant is a row in the database rather than a fork.
