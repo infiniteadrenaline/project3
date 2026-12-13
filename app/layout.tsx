@@ -78,8 +78,8 @@ const classicSerif = DM_Serif_Display({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Lemon Circuit',
-    template: '%s · Lemon Circuit',
+    default: 'Sugar People',
+    template: '%s · Sugar People',
   },
   description: 'Customer messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
   formatDetection: { telephone: true, address: true, email: true },
