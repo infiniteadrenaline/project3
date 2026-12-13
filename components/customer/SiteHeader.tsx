@@ -57,7 +57,8 @@ export function SiteHeader({
   // The homepage uses the reference's transparent, overlaid navigation. Inner
   // customer routes retain a solid bar so links stay legible over page content.
   const isHome = pathname === base;
-  const overlay = isHome;\n  const links = isHome ? HOME_LINKS : INNER_LINKS;
+  const overlay = isHome;
+  const links = isHome ? HOME_LINKS : INNER_LINKS;
 
   const signOut = async () => {
     setSigningOut(true);
