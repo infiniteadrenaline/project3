@@ -1228,8 +1228,8 @@ test('the customer sign-in page renders with no restaurant coupling', async () =
   const html = await response.text();
 
   // It is the platform's sign-in, not one restaurant's.
-  assert.match(html, /Lemon Circuit/);
-  assert.match(html, /any restaurant on Lemon Circuit/);
+  assert.match(html, /Sugar People/);
+  assert.match(html, /any restaurant on Sugar People/);
 
   // No storefront links: a login page that links to /r/<slug> would tie the
   // identity to a tenant that may not exist, and would leak which one exists.
@@ -1287,7 +1287,7 @@ test('platform landing page renders without any restaurant dependency', async ()
   const response = await fetch(`${BASE}/`, { redirect: 'manual' });
   assert.equal(response.status, 200, 'the landing page must render on a bare deployment');
   const html = await response.text();
-  assert.match(html, /Lemon Circuit/i);
+  assert.match(html, /Sugar People/i);
   // The three identities are discovered through one gateway, so the landing
   // page offers a single sign-in door instead of two role-specific ones.
   assert.match(html, /\/restaurant/);
