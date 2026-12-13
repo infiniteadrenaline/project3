@@ -979,7 +979,7 @@
 /* Shared Sugar People identity for every customer route beyond the homepage.
    The homepage has its own composition; inner pages keep their workflows but
    inherit the same paper, wine, gold, typography and editorial controls. */
-.site-scope {
+.site-scope.sugar-brand-scope {
   --site-bg: #fbf8f1 !important;
   --site-sunken: #f3eee4 !important;
   --site-surface: #fbf8f1 !important;
@@ -1003,48 +1003,48 @@
   --site-media-radius: 0 !important;
 }
 
-.sugar-customer-main:not(:has(.sugar-storefront)) {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) {
   min-height: 62vh;
   color: #181714;
   background: #fbf8f1;
   font-family: var(--font-humanist), Arial, sans-serif;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) h1,
-.sugar-customer-main:not(:has(.sugar-storefront)) h2,
-.sugar-customer-main:not(:has(.sugar-storefront)) h3,
-.sugar-customer-main:not(:has(.sugar-storefront)) .font-display {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .font-display {
   color: #181714;
   font-family: var(--font-editorial), Georgia, serif;
   font-weight: 500;
   letter-spacing: -.045em;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) h1 em,
-.sugar-customer-main:not(:has(.sugar-storefront)) h2 em,
-.sugar-customer-main:not(:has(.sugar-storefront)) h3 em {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1 em,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2 em,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3 em {
   color: #b99a5d;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow,
-.sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow-gold {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow-gold {
   color: #8a6e3e;
   font-size: 10px;
   font-weight: 400;
   letter-spacing: .25em;
   text-transform: uppercase;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) p {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) p {
   line-height: 1.8;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .card,
-.sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-xl"],
-.sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-2xl"] {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-xl"],
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-2xl"] {
   border-radius: 0;
   box-shadow: none;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .card {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card {
   border: 1px solid rgb(24 23 20 / 18%);
   background: #fffdf8;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .btn {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn {
   min-height: 54px;
   border-radius: 0;
   font-family: var(--font-humanist), Arial, sans-serif;
@@ -1054,66 +1054,66 @@
   text-transform: uppercase;
   transition: background .2s, color .2s, border-color .2s;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold {
   color: #fbf8f1;
   background: #4b1718;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold:hover {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold:hover {
   background: #2d0e0f;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .btn-outline {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-outline {
   border: 1px solid rgb(24 23 20 / 35%);
   color: #181714;
   background: transparent;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) input,
-.sugar-customer-main:not(:has(.sugar-storefront)) select,
-.sugar-customer-main:not(:has(.sugar-storefront)) textarea {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea {
   border-radius: 0;
   border-color: rgb(24 23 20 / 28%);
   background-color: #fffdf8;
   color: #181714;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) input:focus,
-.sugar-customer-main:not(:has(.sugar-storefront)) select:focus,
-.sugar-customer-main:not(:has(.sugar-storefront)) textarea:focus {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input:focus,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select:focus,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea:focus {
   border-color: #b99a5d;
   outline-color: #b99a5d;
   box-shadow: 0 0 0 2px rgb(185 154 93 / 14%);
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) button[aria-selected="true"],
-.sugar-customer-main:not(:has(.sugar-storefront)) button[aria-pressed="true"] {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-selected="true"],
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-pressed="true"] {
   color: #fbf8f1;
   background: #4b1718;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) a:not([class*="btn"]):hover {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) a:not([class*="btn"]):hover {
   color: #8a6e3e;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .border-t,
-.sugar-customer-main:not(:has(.sugar-storefront)) .border-b,
-.sugar-customer-main:not(:has(.sugar-storefront)) .border-y {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-t,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-b,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-y {
   border-color: rgb(24 23 20 / 18%);
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink,
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink-900 {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink-900 {
   background-color: #4b1718;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .text-gold,
-.sugar-customer-main:not(:has(.sugar-storefront)) .text-gold-deep {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .text-gold,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .text-gold-deep {
   color: #8a6e3e;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-paper {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-paper {
   background-color: #fbf8f1;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-cream {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-cream {
   background-color: #f3eee4;
 }
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine,
-.sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine-dark {
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine-dark {
   background-color: #4b1718;
 }
 @media (max-width: 640px) {
-  .sugar-customer-main:not(:has(.sugar-storefront)) {
+  .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) {
     min-height: 70vh;
   }
 }
