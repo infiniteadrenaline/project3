@@ -2,9 +2,16 @@
 
 **Status:** supersedes the "design system" acceptance criteria in PR
 `design-system-expansion`. That work is functionally complete and visually
-insufficient. Both are true; see [Why the current work is not finished](#why-the-current-work-is-not-finished).
+insufficient. Both are true; see [§3](#3-where-our-engine-actually-falls-short).
 
 **Reference benchmark:** <https://1947onvilakazi.co.za/> — the floor, not the ceiling.
+
+**Naming note.** "Mosaic Engine" is the name being used for the composition
+engine this brief specifies. It does not exist in the repository yet: the only
+"Mosaic" today is a `GalleryStyle` value in `lib/theme.ts`. Likewise "Sugar
+People" is the restaurant that must demonstrate the engine; the repo currently
+ships "Lemon Circuit" (platform brand) and "The Lemon Room" (demo tenant). Both
+are naming decisions to be made explicitly, not assumed — see §5.
 
 ---
 
