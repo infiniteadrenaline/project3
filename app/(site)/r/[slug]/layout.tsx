@@ -54,13 +54,10 @@ export default async function SiteLayout({
       <SiteHeader
         slug={restaurant.slug}
         name={restaurant.name}
-        logoText={restaurant.logoText}
-        logoUrl={restaurant.theme.logoUrl}
         isOpen={now.open}
         statusLabel={now.label}
         customer={customer ? { name: customer.name } : null}
         navStyle="transparent"
-        heroHasPhoto={true}
       />
       <main className="flex-1">{children}</main>
 
