@@ -8,12 +8,18 @@ import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
 import type { NavStyle } from '@/lib/theme';
 
-const LINKS = [
-  { path: '/menu', label: 'Menu' },
-  { path: '/reserve', label: 'Reserve' },
-  { path: '/order', label: 'Order' },
-  { path: '/chat', label: 'Chat' },
-  { path: '/my', label: 'My visits' },
+const HOME_LINKS = [
+  { href: '#story', label: 'Our story' },
+  { href: '#menu', label: 'Menu' },
+  { href: '#experience', label: 'Experience' },
+  { href: '#visit', label: 'Visit' },
+];
+const INNER_LINKS = [
+  { href: '/menu', label: 'Menu' },
+  { href: '/reserve', label: 'Reserve' },
+  { href: '/order', label: 'Order' },
+  { href: '/chat', label: 'Chat' },
+  { href: '/my', label: 'My visits' },
 ];
 
 export function SiteHeader({
@@ -57,7 +63,7 @@ export function SiteHeader({
    * which is what keeps the links readable.
    */
   const isHome = pathname === base;
-  const overlay = navStyle === 'transparent' && isHome && heroHasPhoto;
+  const overlay = isHome;\n  const links = isHome ? HOME_LINKS : INNER_LINKS;
 
   const signOut = async () => {
     setSigningOut(true);
@@ -98,15 +104,15 @@ export function SiteHeader({
             />
           ) : (
             <span className="font-display text-[19px] leading-none font-medium tracking-[-0.03em]">
-              {logoText ?? name}
+              {name}
             </span>
           )}
         </Link>
 
         <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
-          {LINKS.map((link) => {
-            const href = `${base}${link.path}`;
-            const active = pathname.startsWith(href);
+          {links.map((link) => {
+            const href = isHome ? link.href : `${base}${link.href}`;
+            const active = !isHome && pathname.startsWith(href);
             return (
               <Link
                 key={href}
@@ -135,10 +141,10 @@ export function SiteHeader({
           </span>
 
           <Link
-            href={`${base}/chat`}
+            href={`${base}/reserve`}
             className="hidden h-10 items-center border border-current px-4 text-[10px] tracking-[0.17em] uppercase transition-colors hover:bg-white hover:text-wine sm:inline-flex"
           >
-            Message us
+            Reserve a table
           </Link>
 
           {customer ? (
@@ -191,10 +197,10 @@ export function SiteHeader({
       {menuOpen ? (
         <div className="fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
           <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
-            {LINKS.map((link) => (
+            {links.map((link) => (
               <Link
-                key={link.path}
-                href={`${base}${link.path}`}
+                key={link.href}
+                href={isHome ? link.href : `${base}${link.href}`}
                 onClick={() => setMenuOpen(false)}
                 className="display-md border-b border-white/12 py-5 text-white"
               >
@@ -221,6 +227,7 @@ export function SiteHeader({
                 Sign in
               </Link>
             )}
+            <Link href={`${base}/reserve`} onClick={() => setMenuOpen(false)} className="mt-8 inline-flex h-12 items-center border border-white/60 px-5 text-[10px] tracking-[0.17em] uppercase">Reserve a table</Link>
             <p className="mt-6 text-[10px] tracking-[0.17em] text-white/35 uppercase">
               {isOpen ? statusLabel : 'Closed now'}
             </p>
