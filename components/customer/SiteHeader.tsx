@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -25,18 +24,13 @@ const INNER_LINKS = [
 export function SiteHeader({
   slug,
   name,
-  logoText,
-  logoUrl,
   isOpen,
   statusLabel,
   customer,
   navStyle = 'solid',
-  heroHasPhoto = false,
 }: {
   slug: string;
   name: string;
-  logoText: string | null;
-  logoUrl?: string | null;
   isOpen: boolean;
   statusLabel: string;
   /** Null for a visitor browsing the menu without an account. */
@@ -47,7 +41,6 @@ export function SiteHeader({
    * Whether the home hero puts a photograph behind the bar. A transparent bar
    * over paper is unreadable, so this decides whether the overlay can be used.
    */
-  heroHasPhoto?: boolean;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
@@ -71,8 +64,7 @@ export function SiteHeader({
   return (
     <header
       className={clsx(
-        // `overlay` is the bar sitting on top of the hero photograph in white,
-        // exactly as the reference does. It scrolls away rather than sticking.
+        // Transparent over the homepage hero; solid on inner customer routes.
         overlay
           ? 'absolute inset-x-0 top-0 z-50 text-white'
           : 'sticky top-0 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
@@ -87,22 +79,7 @@ export function SiteHeader({
           overlay && 'text-white',
         )}
       >
-        <Link href={base} className="group flex items-center gap-2.5">
-          {logoUrl ? (
-            <Image
-              src={logoUrl}
-              alt={name}
-              width={160}
-              height={48}
-              className="h-8 w-auto max-w-[10rem] object-contain"
-              unoptimized
-            />
-          ) : (
-            <span className="font-display text-[19px] leading-none font-medium tracking-[-0.03em]">
-              {name}
-            </span>
-          )}
-        </Link>
+        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}</Link>
 
         <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
           {links.map((link) => {
@@ -137,7 +114,7 @@ export function SiteHeader({
 
           <Link
             href={`${base}/reserve`}
-            className="hidden h-10 items-center border border-current px-4 text-[10px] tracking-[0.17em] uppercase transition-colors hover:bg-white hover:text-wine sm:inline-flex"
+            className="sugar-header-booking hidden sm:inline-flex"
           >
             Reserve a table
           </Link>
