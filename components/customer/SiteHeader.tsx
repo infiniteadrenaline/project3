@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
+import type { NavStyle } from '@/lib/theme';
 
 const LINKS = [
   { path: '/menu', label: 'Menu' },
@@ -23,6 +24,7 @@ export function SiteHeader({
   isOpen,
   statusLabel,
   customer,
+  navStyle = 'solid',
 }: {
   slug: string;
   name: string;
@@ -32,6 +34,8 @@ export function SiteHeader({
   statusLabel: string;
   /** Null for a visitor browsing the menu without an account. */
   customer?: { name: string } | null;
+  /** How the bar presents itself. Set by the owner in the design settings. */
+  navStyle?: NavStyle;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
@@ -47,8 +51,27 @@ export function SiteHeader({
   };
 
   return (
-    <header className="site-surface sticky top-0 z-40 border-b backdrop-blur-md">
-      <div className="container-page flex h-16 items-center justify-between gap-4">
+    <header
+      className={clsx(
+        'sticky top-0 z-40 backdrop-blur-md transition-colors',
+        navStyle === 'transparent'
+          ? // Overlay: no fill or rule at rest, so the hero photograph shows
+            // through. It still blurs on scroll, which keeps the links legible
+            // once content passes beneath.
+            'border-b border-transparent bg-transparent'
+          : 'site-surface border-b border-[var(--site-border)]',
+      )}
+    >
+      <div
+        className={clsx(
+          'container-page flex items-center gap-4',
+          navStyle === 'centered'
+            ? // Centred: wordmark on its own line, links beneath it. Height is
+              // auto so the two rows are not crammed into the 4rem bar.
+              'h-auto flex-col justify-center gap-2 py-3'
+            : 'h-16 justify-between',
+        )}
+      >
         <Link href={base} className="group flex items-center gap-2.5">
           {logoUrl ? (
             // A real logo replaces the wordmark. Height is capped rather than

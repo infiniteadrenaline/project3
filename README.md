@@ -225,6 +225,7 @@ be used to enumerate restaurants from an address alone.
 | `platform_sessions`, `platform_login_attempts` | Owner sessions and the per-account lockout counter, kept separate from staff auth. |
 | `opening_hours` | Seven rows per restaurant, one per weekday — the recurring schedule. |
 | `opening_exceptions` | Per-date overrides of the weekly schedule: closed all day, or different hours, with an optional note. Unique on `(restaurant_id, date)`; always wins over `opening_hours`. |
+| `restaurant_events` | Dated or recurring things worth leading with — a supper, a band, a tasting. `start_date`/`end_date` are plain `date` columns, `starts_at` is a wall clock, and `is_published` is what hides a draft from guests. |
 | `staff_users` | Employees with role (`manager`/`waiter`/`kitchen`) and status, plus an optional bcrypt `pin_hash`/`pin_set_at` for shared-device sign-in. |
 | `customer_accounts` | Platform-level customer logins (name, email, phone, bcrypt hash), independent of any restaurant. |
 | `customers` | A customer *at one restaurant*: `restaurant_id` + `account_id`, created on first booking or order there. Keeps tenant data anchored to a `restaurant_id` without duplicating the login. |
@@ -254,10 +255,11 @@ be reachable only from a storefront footer and the owner door only from the
 landing page; both are now one link away. A `?next=` value is forwarded to each
 door so a blocked worker still lands on the page they asked for.
 
-Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/order`,
-`/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`, `/r/<slug>/hours`
-(the next three weeks, resolved through the opening calendar), and
-`/r/<slug>/t/[token]` (QR landing that pins the order to a table).
+Customer site: `/r/<slug>` plus `/r/<slug>/menu`, `/r/<slug>/menu/<dish>`,
+`/r/<slug>/order`, `/r/<slug>/chat`, `/r/<slug>/reserve`, `/r/<slug>/my`,
+`/r/<slug>/hours` (the next three weeks, resolved through the opening
+calendar), and `/r/<slug>/t/[token]` (QR landing that pins the order to a
+table).
 `/login/customer` is the one customer sign-in/sign-up screen; it is not
 tenant-scoped, because the account it creates works at every restaurant.
 The storefront home and `/r/<slug>/menu` are public; `order`, `chat`,
@@ -275,7 +277,7 @@ Staff: `/staff/login`, `/staff` (overview), `/staff/messages`,
 
 Manager: `/manager/<slug>` (menu), `/manager/<slug>/team`,
 `/manager/<slug>/tables`, `/manager/<slug>/hours`,
-`/manager/<slug>/calendar` (per-date exceptions),
+`/manager/<slug>/events`, `/manager/<slug>/calendar` (per-date exceptions),
 `/manager/<slug>/settings`. `/manager` on its own forwards to the signed-in
 worker's restaurant, and owners reach the same console from their dashboard.
 
@@ -421,9 +423,46 @@ platform token, so without a theme the staff UI is byte-for-byte unchanged.
 | `hero_style` | `image_overlay`, `solid`, `split` or `banner`. Refines the hero on a `classic` layout; the other layouts decide their own hero. `image_overlay` shows as "Full-width photo" in the manager UI: the photo runs full width with the copy beneath it, and nothing is drawn over the image. |
 | `hero_headline`, `hero_subheadline` | Copy for the hero, falling back to the restaurant name and tagline. |
 | `tagline_visible` | Whether the tagline shows under the name. |
-| `sections` | JSON toggles for `actions`, `featured`, `about`, `hours`, `dine_in`. A disabled section is not rendered at all. |
+| `sections` | JSON toggles for `actions`, `featured`, `events`, `about`, `hours`, `dineIn`. A disabled section is not rendered at all. |
+| `section_order` | The order homepage sections appear in. Any stored value is repaired into a full permutation of the six keys, so an order saved before a section existed still renders every section. |
+| `surface_color`, `text_color`, `border_color`, `secondary_color` | Colour roles. Left NULL they are derived from the primary and background, so a preset does not have to store six derived values. |
+| `accent_font` | A third font for kickers, prices and eyebrows, independent of heading and body. |
+| `type_scale`, `body_size`, `heading_weight`, `heading_tracking`, `heading_case` | Typographic rhythm. `type_scale` multiplies every heading size; `heading_tracking` is in em. |
+| `surface_treatment` | `flat`, `elevated`, `outlined` or `soft` — how a card separates from the page. |
+| `button_style`, `button_shape` | `solid`/`soft`/`outline`/`underline`, and `square`/`rounded`/`pill`. |
+| `media_shape` | `square`, `rounded` or `arch` for every dish and event photograph. |
+| `nav_style` | `solid`, `transparent` or `centered`. |
+| `texture` | `none`, `grain`, `dots` or `lines` over the page background. |
+| `menu_style`, `dish_layout`, `gallery_style` | How the menu list, the dish page and the photo gallery are presented. |
+| `featured_style`, `events_style`, `hours_style` | `cards`/`spotlight`/`list`, `list`/`cards`/`poster`, and `calendar`/`list`. |
+| `design_preset` | A label for the picker, never a constraint: every token above stays editable. |
 | `menu_layout`, `menu_columns` | `list`, `grid` or `compact`, and one to three columns. |
 | `logo_url`, `hero_image_url` | Images uploaded through the asset endpoints. |
+
+### Presets are whole directions, not diffs
+
+`DESIGN_PRESETS` in `lib/theme.ts` holds five starting points — Editorial,
+Social, Refined, Urban, Heritage. A preset names only the tokens that make its
+direction recognisable, but applying one resets every other design token to
+`DESIGN_TOKEN_DEFAULTS` first. Without that step, switching from Social to
+Editorial would inherit Social's uppercase headings and dot texture, and
+"apply preset" would mean "apply a preset on top of the last one". Identity
+fields — name, logo, hero copy, section choices — are never touched, so picking
+a preset after setting a logo does not drop the logo.
+
+The reset happens **server-side** in `updateSettings`, not only in the form.
+The form uses the same `applyPreset` helper for an instant preview, but a
+preset has to mean the same thing whether it arrives from the picker or from a
+script, and a client-side-only reset would leave the two disagreeing.
+
+### Section composition
+
+The homepage is not a fixed sequence of blocks. `page.tsx` builds each section
+into a map keyed by `SectionKey` and emits them in `theme.sectionOrder`, skipping
+the ones switched off. That is what lets a nightlife venue lead with its events
+and a bistro lead with its food without forking the page. `resolveSectionOrder`
+repairs a partial or stale stored order into a complete permutation, so a row
+written before a section existed still renders everything.
 
 Contrast is derived rather than configured: `resolveTheme` picks readable text
 over the chosen background and mixes muted text toward that background, so an
@@ -470,7 +509,11 @@ cannot repaint another.
 
 ## API
 
-Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables` — each takes `?slug=` to select the tenant and 404s an unknown slug. Dish photos are served from `GET /api/dish-images/:id`.
+Public reads: `GET /api/restaurant`, `GET /api/menu`, `GET /api/tables`,
+`GET /api/events-public` — each takes `?slug=` to select the tenant and 404s an
+unknown slug. `events-public` returns published, upcoming events only; an
+unpublished event is invisible to a guest, not merely hidden in the markup.
+Dish photos are served from `GET /api/dish-images/:id`.
 
 There is no availability endpoint. The app does not model which tables are
 free, so it cannot answer that question — staff do, in chat. A stub that
@@ -518,6 +561,8 @@ window; upsert one date's override; clear it back to the weekly schedule),
 reorder and promote),
 `DELETE /api/manager/:slug/menu/items/[id]/images/[imageId]`,
 `POST /api/manager/:slug/menu/reorder` (rewrite category or dish order),
+`GET|POST /api/manager/:slug/events`,
+`PATCH|DELETE /api/manager/:slug/events/[id]`,
 `GET|POST /api/manager/:slug/staff`, `PATCH /api/manager/:slug/staff/[id]`,
 `GET|POST /api/manager/:slug/tables`,
 `PATCH|POST|DELETE /api/manager/:slug/tables/[id]`,
@@ -632,6 +677,30 @@ The public directory therefore lists exactly what exists. On a new deployment it
 is empty and says so, and the only way a restaurant appears is an owner creating
 one through `/owner`. Nothing filters rows by a "demo" flag, because there is no
 such flag to filter on.
+
+## Events
+
+A venue that leads with its nights should be able to say so without a second
+product. `/manager/<slug>/events` is a plain list editor: title, summary,
+optional long description, dates, wall-clock times, a recurring note, a price
+note, a picture, and published/featured toggles. `/api/events-public?slug=`
+serves only published, upcoming events to the storefront.
+
+Dates are `YYYY-MM-DD` strings and times are wall clocks, not instants, for the
+same reason reservations are: "Friday at 8" is what the venue means, and it must
+read identically to a guest in another timezone. The columns are therefore cast
+to text in SQL (`to_char(start_date, 'YYYY-MM-DD')`) rather than read as
+`date`. The pg driver turns a `date` into a JS `Date` at server-local midnight,
+which serialises as an instant and shifts the day for anyone east or west of the
+server — and a `Date` cannot be rendered by React at all, which is how the
+manager screen first failed.
+
+`getUpcomingEvents` filters past one-off events but keeps an event whose
+`end_date` is today or later, so a two-night run stays visible on its second
+night. Events with no date (a recurring night) sort after dated ones instead of
+disappearing: they are still true, just not scheduled. `limit` caps the
+homepage feed; the manager list returns everything, drafts and past events
+included, because that is the screen where they are edited.
 
 ## Reservation workflow
 

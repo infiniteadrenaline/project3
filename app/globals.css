@@ -181,12 +181,104 @@
   background-color: var(--site-surface, #fff);
 }
 
-/* Headings follow the owner's heading font, body text their body font. */
-.site-scope h1,
-.site-scope h2,
-.site-scope h3,
-.site-scope .font-display {
+/*
+ * Headings: the owner's heading font, weight, tracking and case.
+ *
+ * `:where()` keeps specificity at zero, so a component's own text size still
+ * wins for size. That matters because the type scale multiplies those sizes
+ * rather than replacing them: a component keeps its designed proportions and
+ * the theme nudges the whole system.
+ */
+:where(.site-scope h1),
+:where(.site-scope h2),
+:where(.site-scope h3),
+:where(.site-scope h4),
+:where(.site-scope .font-display) {
   font-family: var(--site-heading-font, var(--font-display));
+  font-weight: var(--site-heading-weight, 600);
+  letter-spacing: var(--site-heading-tracking, -0.02em);
+  text-transform: var(--site-heading-case, none);
+}
+
+/*
+ * The type scale. Each level keeps its own clamp so the relationship between an
+ * h1 and an h2 survives the multiplier instead of collapsing to one size.
+ */
+.site-scope h1 {
+  font-size: calc(clamp(2.1rem, 6vw, 3.4rem) * var(--site-type-scale, 1));
+}
+.site-scope h2 {
+  font-size: calc(clamp(1.5rem, 3.4vw, 2rem) * var(--site-type-scale, 1));
+}
+.site-scope h3 {
+  font-size: calc(clamp(1.15rem, 2.2vw, 1.35rem) * var(--site-type-scale, 1));
+}
+
+/* Body copy follows the owner's body size, as a gentle multiplier. */
+.site-scope .site-body {
+  font-size: calc(1rem * var(--site-body-size, 1));
+}
+
+/* The accent role: eyebrows, dates and small labels. */
+.site-scope .site-eyebrow {
+  font-family: var(--site-accent-font, var(--font-body));
+}
+
+/*
+ * Background textures.
+ *
+ * All three are gradients or inline SVG, not image files: nothing to download,
+ * nothing to keep in sync with the palette, and they tint themselves from the
+ * page colour so they work on a light and a dark theme alike.
+ */
+.site-texture-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+.site-texture-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--site-text, #000) 12%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+.site-texture-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--site-text, #000) 6%, transparent) 0px,
+    color-mix(in srgb, var(--site-text, #000) 6%, transparent) 1px,
+    transparent 1px,
+    transparent 9px
+  );
+}
+
+/* Photography: one radius for every image frame in the theme. */
+.site-media {
+  border-radius: var(--site-media-radius, 1rem);
+  overflow: hidden;
+}
+
+/* Cards and panels: fill, border and shadow all follow the surface treatment. */
+.site-panel {
+  background-color: var(--site-surface-fill, var(--site-surface, #fff));
+  border: var(--site-surface-border, 1px solid transparent);
+  box-shadow: var(--site-surface-shadow, none);
+  border-radius: var(--site-card-radius, 1.25rem);
+}
+
+/* A hairline that follows the palette rather than a hardcoded cream. */
+.site-rule {
+  border-color: var(--site-border);
+}
+
+/* An eyebrow label above a heading. */
+.site-kicker {
+  font-family: var(--site-accent-font, var(--font-body));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--site-primary);
 }
 
 /*
@@ -263,12 +355,65 @@
  * console: outside a theme every variable falls back to the platform palette,
  * so staff buttons are unchanged.
  */
+/*
+ * The primary action. Colour, label and radius all come from the theme, so one
+ * class covers the four button finishes and three shapes:
+ *
+ *   solid      filled, label chosen for contrast on the fill
+ *   soft       pale tint of the button colour, accent label
+ *   outline    transparent, accent border and label
+ *   underline  text with a rule beneath, no box at all
+ *
+ * `themeStyle` emits the matching `--site-button-text` and `--site-button-hover`
+ * per style, so this rule does not need to know which one is active.
+ */
 .site-cta {
   background-color: var(--site-button, var(--color-terracotta-500));
   color: var(--site-button-text, #fff);
+  border-radius: var(--site-button-radius, 0.75rem);
 }
 .site-cta:hover {
   background-color: var(--site-button-hover, var(--color-terracotta-600));
+}
+
+/* Soft: a tinted fill rather than the full colour. */
+.site-scope[data-button-style='soft'] .site-cta,
+.site-scope[data-button-style='soft'] .site-button {
+  background-color: var(--site-surface-soft, var(--site-primary-soft));
+  color: var(--site-button-text, var(--site-primary-strong));
+  box-shadow: none;
+}
+.site-scope[data-button-style='soft'] .site-cta:hover,
+.site-scope[data-button-style='soft'] .site-button:hover {
+  background-color: var(--site-button-hover);
+}
+
+/* Outline: no fill, a coloured hairline. */
+.site-scope[data-button-style='outline'] .site-cta,
+.site-scope[data-button-style='outline'] .site-button {
+  background-color: transparent;
+  color: var(--site-button-text, var(--site-button));
+  box-shadow: inset 0 0 0 1.5px var(--site-button);
+}
+.site-scope[data-button-style='outline'] .site-cta:hover,
+.site-scope[data-button-style='outline'] .site-button:hover {
+  background-color: var(--site-button-hover);
+}
+
+/* Underline: the most editorial finish. No box, just a rule. */
+.site-scope[data-button-style='underline'] .site-cta,
+.site-scope[data-button-style='underline'] .site-button {
+  background-color: transparent;
+  color: var(--site-button-text, var(--site-button));
+  box-shadow: inset 0 -1.5px 0 0 var(--site-button);
+  border-radius: 0;
+  padding-inline: 0.25rem;
+}
+.site-scope[data-button-style='underline'] .site-cta:hover,
+.site-scope[data-button-style='underline'] .site-button:hover {
+  background-color: transparent;
+  color: var(--site-button-hover);
+  box-shadow: inset 0 -2px 0 0 var(--site-button-hover);
 }
 
 /* Secondary action: the raised surface with a themed outline. */

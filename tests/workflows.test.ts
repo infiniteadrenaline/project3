@@ -10,7 +10,14 @@ import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { config as loadEnv } from 'dotenv';
 import { RESTAURANT_PARAMS, RESTAURANT_PREDICATE, TEST_TABLE_PREDICATE } from '@/lib/test-fixtures';
-import { HOME_LAYOUTS, HERO_STYLES, heroShowsPhoto, resolveHero } from '@/lib/theme';
+import {
+  DESIGN_PRESETS,
+  HOME_LAYOUTS,
+  HERO_STYLES,
+  SECTION_KEYS,
+  heroShowsPhoto,
+  resolveHero,
+} from '@/lib/theme';
 
 // Only the audit assertions read the database directly; dotenv does not
 // override variables already set, so an explicit DATABASE_URL still wins.
@@ -4154,4 +4161,556 @@ test('two people cannot share a PIN', async (t) => {
   });
   assert.equal(duplicate.status, 409, 'a duplicate PIN is rejected');
   assert.equal(duplicate.data.error?.code, 'pin_taken');
+});
+
+// ---------------------------------------------------------------------------
+// Individual dish pages
+//
+// The design overhaul replaced the "every dish is a small card" presentation
+// with a page per dish. These tests cover the parts that would silently rot:
+// the slug survives a rename, a sold-out dish still explains itself, the page
+// is tenant-scoped, and the detail fields actually reach the guest.
+// ---------------------------------------------------------------------------
+
+/** Create a dish and return its id and slug, read back from the public menu. */
+async function createDish(
+  manager: any,
+  categoryId: string,
+  body: Record<string, unknown>,
+): Promise<{ id: string; slug: string; name: string }> {
+  const name = body.name as string;
+  const created = await manager(`${MANAGER_BASE}/menu/items`, {
+    body: { categoryId, priceCents: 1200, ...body },
+  });
+  assert.equal(created.status, 201, `dish create failed: ${JSON.stringify(created.data)}`);
+  // The menu API is the only public source of a slug, so read it back rather
+  // than reimplementing the slug rule here — that would test the test.
+  const menu = await session()(`/api/menu?slug=${SEEDED_SLUG}`);
+  for (const category of menu.data.categories) {
+    for (const item of category.items) {
+      if (item.id === created.data.id) return { id: item.id, slug: item.slug, name };
+    }
+  }
+  throw new Error(`created dish ${created.data.id} did not appear in the menu`);
+}
+
+async function fixtureCategoryId(manager: any): Promise<string> {
+  const menu = await manager(`${MANAGER_BASE}/menu`);
+  return menu.data.categories[0].id;
+}
+
+test('a dish gets a stable slug that survives a rename', async () => {
+  const manager = await staffSession(MANAGER);
+  const categoryId = await fixtureCategoryId(manager);
+
+  const dish = await createDish(manager, categoryId, {
+    name: `Slug Test ${stamp}`,
+    description: 'Created to prove the address is stable.',
+    priceCents: 1500,
+  });
+  assert.equal(dish.slug, `slug-test-${stamp}`, 'the slug is derived from the name');
+
+  // Renaming must not move the page. A slug is a shared address: a guest has
+  // messaged it, or a QR poster prints it.
+  const renamed = await manager(`${MANAGER_BASE}/menu/items/${dish.id}`, {
+    method: 'PATCH',
+    body: {
+      categoryId,
+      name: `Renamed Dish ${stamp}`,
+      description: 'Renamed after creation.',
+      priceCents: 1600,
+      optionGroups: [],
+    },
+  });
+  assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+
+  const page = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${dish.slug}`);
+  assert.equal(page.status, 200, 'the dish page still answers at its original address');
+  assert.ok((await page.text()).includes(`Renamed Dish ${stamp}`), 'the page shows the new name');
+
+  // And the rename did not silently create a second, unreachable slug.
+  const menu = await session()(`/api/menu?slug=${SEEDED_SLUG}`);
+  const all = menu.data.categories.flatMap((category: any) => category.items);
+  const match = all.find((item: any) => item.id === dish.id);
+  assert.equal(match.slug, dish.slug, 'the stored slug is unchanged after a rename');
+});
+
+test('two dishes with the same name get distinct slugs', async () => {
+  const manager = await staffSession(MANAGER);
+  const categoryId = await fixtureCategoryId(manager);
+  const name = `House Bread ${stamp}`;
+
+  const first = await createDish(manager, categoryId, { name, priceCents: 600 });
+  const second = await createDish(manager, categoryId, { name, priceCents: 900 });
+
+  assert.notEqual(first.slug, second.slug, 'a duplicate name does not collide');
+  assert.equal(first.slug, `house-bread-${stamp}`);
+  assert.equal(second.slug, `house-bread-${stamp}-2`, 'the second gets a numeric suffix');
+
+  // Both pages resolve, and each shows its own price rather than the other's.
+  const firstPage = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${first.slug}`);
+  const secondPage = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${second.slug}`);
+  assert.equal(firstPage.status, 200);
+  assert.equal(secondPage.status, 200);
+  assert.ok((await firstPage.text()).includes('6.00'));
+  assert.ok((await secondPage.text()).includes('9.00'));
+});
+
+test('a dish page carries the detail fields and the ordering controls', async () => {
+  const manager = await staffSession(MANAGER);
+  const categoryId = await fixtureCategoryId(manager);
+
+  const dish = await createDish(manager, categoryId, {
+    name: `Detail Dish ${stamp}`,
+    description: 'Short menu description.',
+    longDescription: 'A much longer story about this dish, written for its own page.',
+    ingredients: 'Tomato, basil, olive oil',
+    allergens: 'Gluten, dairy',
+    dietaryInfo: 'Vegetarian',
+    priceCents: 2400,
+    optionGroups: [
+      {
+        name: 'Sauce',
+        minSelect: 1,
+        maxSelect: 1,
+        options: [
+          { name: 'Classic', priceDeltaCents: 0 },
+          { name: 'Spicy', priceDeltaCents: 200 },
+        ],
+      },
+    ],
+  });
+
+  const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${dish.slug}`)).text();
+  assert.ok(html.includes('A much longer story about this dish'), 'the long description renders');
+  assert.ok(html.includes('Tomato, basil, olive oil'), 'ingredients render');
+  assert.ok(html.includes('Gluten, dairy'), 'allergens render');
+  assert.ok(html.includes('Vegetarian'), 'dietary info renders');
+  assert.ok(html.includes('24.00'), 'the price renders');
+  assert.ok(html.includes('Sauce'), 'the option group renders');
+
+  // The kitchen note must never reach a guest. It is staff-only in `getMenu`
+  // and the dish page reads through the same rule.
+  const withNote = await manager(`${MANAGER_BASE}/menu/items/${dish.id}`, {
+    method: 'PATCH',
+    body: {
+      categoryId,
+      name: `Detail Dish ${stamp}`,
+      priceCents: 2400,
+      preparationNotes: 'STAFF ONLY: do not tell the guest about the substitution.',
+      optionGroups: [],
+    },
+  });
+  assert.equal(withNote.status, 200, JSON.stringify(withNote.data));
+  const afterNote = await (await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${dish.slug}`)).text();
+  assert.ok(!afterNote.includes('STAFF ONLY'), 'preparation notes stay off the public page');
+});
+
+test('a sold-out dish still has a page that says so', async () => {
+  const manager = await staffSession(MANAGER);
+  const categoryId = await fixtureCategoryId(manager);
+
+  const dish = await createDish(manager, categoryId, {
+    name: `Sold Out Dish ${stamp}`,
+    priceCents: 1100,
+  });
+
+  // 86 it. `getMenu` drops unavailable dishes, so the overview will no longer
+  // list it — but a link someone already has must still explain itself.
+  const off = await manager(`${MANAGER_BASE}/menu/items/${dish.id}`, {
+    method: 'PATCH',
+    body: { isAvailable: false },
+  });
+  assert.equal(off.status, 200, JSON.stringify(off.data));
+
+  const menu = await session()(`/api/menu?slug=${SEEDED_SLUG}`);
+  const listed = menu.data.categories
+    .flatMap((category: any) => category.items)
+    .some((item: any) => item.id === dish.id);
+  assert.equal(listed, false, 'the menu overview hides a sold-out dish');
+
+  const page = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/${dish.slug}`);
+  assert.equal(page.status, 200, 'the dish page still resolves');
+  assert.ok(/sold out/i.test(await page.text()), 'the page says the dish is sold out');
+});
+
+test('a dish page is scoped to its own restaurant', async () => {
+  const manager = await staffSession(MANAGER);
+  const categoryId = await fixtureCategoryId(manager);
+  const dish = await createDish(manager, categoryId, { name: `Scoped Dish ${stamp}`, priceCents: 1000 });
+
+  // The same slug under another tenant must 404 rather than leak the dish.
+  const other = await fetch(`${BASE}/r/not-this-restaurant-${stamp}/menu/${dish.slug}`);
+  assert.equal(other.status, 404, 'another tenant cannot read this dish by slug');
+
+  const missing = await fetch(`${BASE}/r/${SEEDED_SLUG}/menu/no-such-dish-${stamp}`);
+  assert.equal(missing.status, 404, 'an unknown slug is a 404, not a crash');
+});
+
+// ---------------------------------------------------------------------------
+// The expanded design system
+// ---------------------------------------------------------------------------
+
+/** The token values a preset sets, without the descriptive fields. */
+function presetTokens(key: string) {
+  const preset = DESIGN_PRESETS.find((item) => item.key === key);
+  assert.ok(preset, `preset ${key} exists`);
+  return { ...preset.theme };
+}
+
+/**
+ * A PATCH body that puts every design token back to what the row held.
+ *
+ * Written out rather than spread from the row because the API field names are
+ * camelCase while the columns are snake_case; a silent mismatch here would leave
+ * the fixture restaurant repainted for every later test.
+ */
+function restoreShape(row: any) {
+  return {
+    primaryColor: row.primary_color,
+    backgroundColor: row.background_color,
+    buttonColor: row.button_color,
+    headingFont: row.heading_font,
+    bodyFont: row.body_font,
+    accentFont: row.accent_font,
+    homeLayout: row.home_layout,
+    heroStyle: row.hero_style,
+    heroHeadline: row.hero_headline ?? '',
+    heroSubheadline: row.hero_subheadline ?? '',
+    menuLayout: row.menu_layout,
+    menuColumns: row.menu_columns,
+    taglineVisible: row.tagline_visible,
+    sections: row.sections,
+    sectionOrder: row.section_order,
+    surfaceColor: row.surface_color ?? '',
+    textColor: row.text_color ?? '',
+    borderColor: row.border_color ?? '',
+    secondaryColor: row.secondary_color ?? '',
+    typeScale: Number(row.type_scale),
+    bodySize: Number(row.body_size),
+    headingWeight: row.heading_weight,
+    headingTracking: Number(row.heading_tracking),
+    headingCase: row.heading_case,
+    surfaceTreatment: row.surface_treatment,
+    buttonStyle: row.button_style,
+    buttonShape: row.button_shape,
+    mediaShape: row.media_shape,
+    navStyle: row.nav_style,
+    texture: row.texture,
+    menuStyle: row.menu_style,
+    dishLayout: row.dish_layout,
+    galleryStyle: row.gallery_style,
+    featuredStyle: row.featured_style,
+    eventsStyle: row.events_style,
+    hoursStyle: row.hours_style,
+    designPreset: row.design_preset,
+  };
+}
+
+/** Section defaults, for tests that need to switch one on without a helper import. */
+function sectionDefaults(raw: unknown): Record<string, boolean> {
+  const defaults = { actions: true, featured: true, events: true, about: true, hours: true, dineIn: true };
+  if (!raw || typeof raw !== 'object') return defaults;
+  return { ...defaults, ...(raw as Record<string, boolean>) };
+}
+
+test('a design preset repaints the site and every token round-trips', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const painted = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { ...presetTokens('social'), designPreset: 'social' },
+  });
+  assert.equal(painted.status, 200, JSON.stringify(painted.data));
+
+  // The public API resolves the same way the page renders, so a token missing
+  // here would also be missing from the guest site.
+  const resolved = (await session()('/api/restaurant')).data.restaurant.theme;
+  assert.equal(resolved.designPreset, 'social');
+  assert.equal(resolved.headingFont, 'anton');
+  assert.equal(resolved.headingCase, 'upper');
+  assert.equal(resolved.buttonShape, 'pill');
+  assert.equal(resolved.texture, 'dots');
+  assert.equal(resolved.dishLayout, 'immersive');
+  assert.equal(resolved.eventsStyle, 'poster');
+  assert.equal(resolved.typeScale, 1.12);
+  assert.equal(resolved.headingWeight, 400);
+
+  // The rendered page carries the type, shape and texture choices as CSS
+  // variables and data attributes, which is what the stylesheet keys off.
+  const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+  assert.match(html, /--site-type-scale:1\.12/, 'the type scale reaches the page');
+  assert.match(html, /--site-button-radius:999px/, 'a pill button shape reaches the page');
+  assert.match(html, /--site-heading-case:uppercase/, 'heading case reaches the page');
+  assert.match(html, /site-texture-dots/, 'the texture class is applied');
+  assert.match(html, /data-button-style="solid"/, 'the button finish is exposed to CSS');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: restoreShape(original) });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('switching presets does not inherit the previous direction', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  // Social sets uppercase headings and a dot texture. Editorial does not name
+  // either, so it must revert to the neutral value rather than keep them —
+  // otherwise "pick a preset" would mean "pick a preset and hope".
+  await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { ...presetTokens('social'), designPreset: 'social' },
+  });
+  await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { ...presetTokens('editorial'), designPreset: 'editorial' },
+  });
+
+  const resolved = (await session()('/api/restaurant')).data.restaurant.theme;
+  assert.equal(resolved.designPreset, 'editorial');
+  assert.equal(resolved.headingCase, 'none', 'uppercase from the previous preset is cleared');
+  assert.equal(resolved.texture, 'grain', 'editorial states its own texture');
+  assert.equal(resolved.headingFont, 'playfair');
+  assert.notEqual(resolved.buttonShape, 'pill', 'the previous pill shape is gone');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: restoreShape(original) });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('a colour role left empty is derived rather than stored', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  // An empty string clears the override. This is what makes a preset that only
+  // sets some roles work: the rest fall back to the derivation.
+  const cleared = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { primaryColor: '#9a3412', backgroundColor: '#faf6ef', surfaceColor: '', textColor: '' },
+  });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.data));
+
+  const resolved = (await session()('/api/restaurant')).data.restaurant.theme;
+  assert.ok(resolved.surfaceColor, 'a surface colour is always resolved');
+  assert.ok(resolved.textColor, 'a text colour is always resolved');
+  assert.notEqual(resolved.textColor.toLowerCase(), '#faf6ef', 'text is not the background colour');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: restoreShape(original) });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('section order controls what the homepage renders and is returned in full', async () => {
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const reordered = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: {
+      sectionOrder: ['events', 'featured', 'actions', 'about', 'hours', 'dineIn'],
+      sections: { ...sectionDefaults(original.sections), events: true },
+    },
+  });
+  assert.equal(reordered.status, 200, JSON.stringify(reordered.data));
+
+  const resolved = (await session()('/api/restaurant')).data.restaurant.theme;
+  assert.deepEqual(
+    resolved.sectionOrder,
+    ['events', 'featured', 'actions', 'about', 'hours', 'dineIn'],
+    'the stored order is returned as saved',
+  );
+
+  // The section really is in the page, so the order is not merely stored.
+  const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+  assert.ok(html.includes('data-section="actions"'), 'the actions section renders');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: restoreShape(original) });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('a partial or stale section order is repaired, never truncated', async () => {
+  // The resolver is the guarantee: an owner who saved before a section existed,
+  // or a row written by an older build, must not lose a section from the page.
+  const manager = await staffSession(MANAGER);
+  const before = await manager(`${MANAGER_BASE}/restaurant`);
+  const original = before.data.restaurant;
+
+  const partial = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { sectionOrder: ['hours'] },
+  });
+  assert.equal(partial.status, 200, JSON.stringify(partial.data));
+
+  const resolved = (await session()('/api/restaurant')).data.restaurant.theme;
+  assert.equal(resolved.sectionOrder.length, SECTION_KEYS.length, 'every section is present');
+  assert.equal(resolved.sectionOrder[0], 'hours', 'the explicit order is kept');
+  assert.equal(new Set(resolved.sectionOrder).size, SECTION_KEYS.length, 'no duplicates');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body: restoreShape(original) });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('invalid design tokens are refused rather than stored', async () => {
+  const manager = await staffSession(MANAGER);
+
+  for (const body of [
+    { typeScale: 9 },
+    { headingWeight: 950 },
+    { buttonStyle: 'invisible' },
+    { texture: 'plaid' },
+    { dishLayout: 'holographic' },
+    { designPreset: 'neon-nights' },
+    { surfaceColor: 'red' },
+    { headingTracking: 5 },
+    { sectionOrder: ['not-a-section'] },
+  ]) {
+    const result = await manager(`${MANAGER_BASE}/restaurant`, { method: 'PATCH', body });
+    assert.equal(result.status, 422, `expected 422 for ${JSON.stringify(body)}, got ${result.status}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+test('a manager can publish an event and a guest can see it', async () => {
+  const manager = await staffSession(MANAGER);
+
+  // A future date, comfortably ahead of "today" in any timezone.
+  const future = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const created = await manager(`${MANAGER_BASE}/events`, {
+    body: {
+      title: `Test Night ${stamp}`,
+      summary: 'One evening only.',
+      startDate: future,
+      startsAt: '20:00',
+      priceNote: 'R280 per person',
+      isPublished: true,
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  // The public feed is scoped to the tenant and shows only published events.
+  const feed = await session()(`/api/events-public?slug=${SEEDED_SLUG}`);
+  assert.equal(feed.status, 200);
+  const listed = feed.data.events.find((event: any) => event.id === created.data.id);
+  assert.ok(listed, 'the event is in the public feed');
+  assert.equal(listed.starts_at, '20:00');
+  assert.equal(listed.price_note, 'R280 per person');
+
+  // And it reaches the rendered homepage when the events section is on.
+  const current = (await manager(`${MANAGER_BASE}/restaurant`)).data.restaurant;
+  await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { sections: { ...sectionDefaults(current.sections), events: true } },
+  });
+  const html = await (await fetch(`${BASE}/r/${SEEDED_SLUG}`)).text();
+  assert.ok(html.includes(`Test Night ${stamp}`), 'the event renders on the homepage');
+
+  // Another tenant must not see it.
+  const other = await session()(`/api/events-public?slug=not-this-restaurant-${stamp}`);
+  assert.equal(other.status, 404, 'an unknown tenant is a 404, not an empty list');
+
+  const restore = await manager(`${MANAGER_BASE}/restaurant`, {
+    method: 'PATCH',
+    body: { sections: current.sections },
+  });
+  assert.equal(restore.status, 200, JSON.stringify(restore.data));
+});
+
+test('an unpublished event is hidden from guests but kept for the manager', async () => {
+  const manager = await staffSession(MANAGER);
+  const future = new Date(Date.now() + 9 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const created = await manager(`${MANAGER_BASE}/events`, {
+    body: { title: `Draft Night ${stamp}`, startDate: future, isPublished: false },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const feed = await session()(`/api/events-public?slug=${SEEDED_SLUG}`);
+  assert.ok(
+    !feed.data.events.some((event: any) => event.id === created.data.id),
+    'a draft is not in the public feed',
+  );
+
+  const managerList = await manager(`${MANAGER_BASE}/events`);
+  assert.ok(
+    managerList.data.events.some((event: any) => event.id === created.data.id),
+    'the manager still sees the draft',
+  );
+
+  // Publishing reveals it.
+  const published = await manager(`${MANAGER_BASE}/events/${created.data.id}`, {
+    method: 'PATCH',
+    body: { title: `Draft Night ${stamp}`, startDate: future, isPublished: true },
+  });
+  assert.equal(published.status, 200, JSON.stringify(published.data));
+  const after = await session()(`/api/events-public?slug=${SEEDED_SLUG}`);
+  assert.ok(after.data.events.some((event: any) => event.id === created.data.id), 'publishing reveals it');
+});
+
+test('event dates come back as plain days, not instants', async () => {
+  // A `date` column read through the pg driver becomes a JS Date at
+  // server-local midnight, which serialises as an instant and shifts the day
+  // for a guest in another timezone. The manager screen also cannot render a
+  // Date at all, so the shape is a correctness issue, not just cosmetics.
+  const manager = await staffSession(MANAGER);
+  const created = await manager(`${MANAGER_BASE}/events`, {
+    body: { title: `Date Shape ${stamp}`, startDate: '2027-03-05', endDate: '2027-03-07', isPublished: true },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const list = await manager(`${MANAGER_BASE}/events`);
+  const row = list.data.events.find((event: any) => event.id === created.data.id);
+  assert.equal(row.start_date, '2027-03-05', 'the start is the day that was saved');
+  assert.equal(row.end_date, '2027-03-07', 'the end is the day that was saved');
+  assert.equal(typeof row.start_date, 'string', 'a day is a string, not a Date');
+
+  // The manager screen renders the list server-side, so a 500 here is the
+  // symptom a Date object produces.
+  const cookies = [...manager.__jar].map(([key, value]) => `${key}=${value}`).join('; ');
+  const page = await fetch(`${BASE}/manager/${SEEDED_SLUG}/events`, { headers: { cookie: cookies } });
+  assert.equal(page.status, 200, 'the events screen renders');
+});
+
+test('an event with an end before its start is refused', async () => {
+  const manager = await staffSession(MANAGER);
+  const result = await manager(`${MANAGER_BASE}/events`, {
+    body: { title: `Backwards ${stamp}`, startDate: '2027-06-10', endDate: '2027-06-01' },
+  });
+  assert.equal(result.status, 422, 'a backwards date range is rejected');
+  assert.equal(result.data.error?.code, 'date_order');
+});
+
+test('a past event drops out of the guest feed', async () => {
+  const manager = await staffSession(MANAGER);
+  const past = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const created = await manager(`${MANAGER_BASE}/events`, {
+    body: { title: `Last Month ${stamp}`, startDate: past, isPublished: true },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+
+  const feed = await session()(`/api/events-public?slug=${SEEDED_SLUG}`);
+  assert.ok(
+    !feed.data.events.some((event: any) => event.id === created.data.id),
+    'a one-off event in the past is not offered to guests',
+  );
+
+  const managerList = await manager(`${MANAGER_BASE}/events`);
+  assert.ok(
+    managerList.data.events.some((event: any) => event.id === created.data.id),
+    'but the manager can still see and edit it',
+  );
+});
+
+test('only staff of the restaurant can write events', async () => {
+  const guest = session();
+  const denied = await guest(`${MANAGER_BASE}/events`, { body: { title: `Unauthorised ${stamp}` } });
+  assert.ok(denied.status === 401 || denied.status === 403, `a guest cannot create an event (got ${denied.status})`);
+
+  const kitchen = await staffSession(KITCHEN);
+  const alsoDenied = await kitchen(`${MANAGER_BASE}/events`, { body: { title: `Kitchen ${stamp}` } });
+  assert.ok(alsoDenied.status === 403, `a kitchen account cannot manage the website (got ${alsoDenied.status})`);
 });

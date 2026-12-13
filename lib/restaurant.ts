@@ -42,6 +42,31 @@ export type Restaurant = {
   menu_layout: string;
   menu_columns: number;
   sections: unknown;
+  /** Expanded design system (migration 015). */
+  surface_color: string | null;
+  text_color: string | null;
+  border_color: string | null;
+  secondary_color: string | null;
+  accent_font: string;
+  type_scale: string;
+  body_size: string;
+  heading_weight: number;
+  heading_tracking: string;
+  heading_case: string;
+  surface_treatment: string;
+  button_style: string;
+  button_shape: string;
+  media_shape: string;
+  nav_style: string;
+  texture: string;
+  section_order: unknown;
+  menu_style: string;
+  dish_layout: string;
+  gallery_style: string;
+  featured_style: string;
+  events_style: string;
+  hours_style: string;
+  design_preset: string;
   /** Platform account that owns this restaurant; null until an owner claims it. */
   owner_account_id: string | null;
 };

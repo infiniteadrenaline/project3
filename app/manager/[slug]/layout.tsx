@@ -16,6 +16,7 @@ const TABS = [
   { href: '/team', label: 'Team' },
   { href: '/tables', label: 'Tables' },
   { href: '/hours', label: 'Hours' },
+  { href: '/events', label: 'Events' },
   { href: '/calendar', label: 'Calendar' },
   { href: '/settings', label: 'Restaurant' },
 ];

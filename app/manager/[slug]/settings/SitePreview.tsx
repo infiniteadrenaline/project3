@@ -24,6 +24,31 @@ export type PreviewInput = {
   sections: unknown;
   cuisine: string;
   city: string;
+  // Expanded design system (migration 015)
+  surfaceColor: string;
+  textColor: string;
+  borderColor: string;
+  secondaryColor: string;
+  accentFont: string;
+  typeScale: number;
+  bodySize: number;
+  headingWeight: number;
+  headingTracking: number;
+  headingCase: string;
+  surfaceTreatment: string;
+  buttonStyle: string;
+  buttonShape: string;
+  mediaShape: string;
+  navStyle: string;
+  texture: string;
+  sectionOrder: unknown;
+  menuStyle: string;
+  dishLayout: string;
+  galleryStyle: string;
+  featuredStyle: string;
+  eventsStyle: string;
+  hoursStyle: string;
+  designPreset: string;
 };
 
 /**
@@ -66,6 +91,32 @@ export function SitePreview({
         menu_layout: input.menuLayout,
         menu_columns: input.menuColumns,
         sections: input.sections,
+        // An empty string means "derive it", which is why these pass through
+        // as null rather than as an empty colour.
+        surface_color: input.surfaceColor || null,
+        text_color: input.textColor || null,
+        border_color: input.borderColor || null,
+        secondary_color: input.secondaryColor || null,
+        accent_font: input.accentFont,
+        type_scale: input.typeScale,
+        body_size: input.bodySize,
+        heading_weight: input.headingWeight,
+        heading_tracking: input.headingTracking,
+        heading_case: input.headingCase,
+        surface_treatment: input.surfaceTreatment,
+        button_style: input.buttonStyle,
+        button_shape: input.buttonShape,
+        media_shape: input.mediaShape,
+        nav_style: input.navStyle,
+        texture: input.texture,
+        section_order: input.sectionOrder,
+        menu_style: input.menuStyle,
+        dish_layout: input.dishLayout,
+        gallery_style: input.galleryStyle,
+        featured_style: input.featuredStyle,
+        events_style: input.eventsStyle,
+        hours_style: input.hoursStyle,
+        design_preset: input.designPreset,
       }),
     [input],
   );
@@ -82,12 +133,17 @@ export function SitePreview({
 
   return (
     <div
-      className="site-scope overflow-hidden rounded-xl border shadow-[var(--shadow-card)]"
+      className={`site-scope site-texture-${theme.texture} overflow-hidden rounded-xl border shadow-[var(--shadow-card)]`}
       style={{ ...themeStyle(theme), borderColor: 'var(--site-border)' }}
       data-preview-root
       data-home-layout={theme.homeLayout}
       data-hero-style={theme.heroStyle}
       data-menu-layout={theme.menuLayout}
+      // The same attributes the live layout sets, so the preview's buttons and
+      // surfaces respond to the finish the owner just chose.
+      data-button-style={theme.buttonStyle}
+      data-surface={theme.surfaceTreatment}
+      data-media={theme.mediaShape}
     >
       {/* Header */}
       <div

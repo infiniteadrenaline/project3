@@ -5,7 +5,7 @@ import { audit, type AuditActor } from '@/lib/menu-admin';
 import { emitEvent } from '@/lib/events';
 import { imageUrlSchema } from '@/lib/image-hosts';
 import { isValidTimeZone, safeTimeZone } from '@/lib/timezone';
-import { FONT_KEYS, SECTION_KEYS } from '@/lib/theme';
+import { DESIGN_TOKEN_DEFAULTS, FONT_KEYS, PRESET_KEYS, SECTION_KEYS, applyPreset } from '@/lib/theme';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #c2410c.');
 
@@ -49,6 +49,33 @@ export const settingsSchema = z.object({
   heroSubheadline: z.string().trim().max(240).optional(),
   menuLayout: z.enum(['list', 'grid', 'compact']).optional(),
   menuColumns: z.coerce.number().int().min(1).max(3).optional(),
+
+  // The expanded design system (migration 015). Every enum mirrors a CHECK
+  // constraint there and a union in lib/theme.ts.
+  surfaceColor: z.union([hexColor, z.literal('')]).optional(),
+  textColor: z.union([hexColor, z.literal('')]).optional(),
+  borderColor: z.union([hexColor, z.literal('')]).optional(),
+  secondaryColor: z.union([hexColor, z.literal('')]).optional(),
+  accentFont: z.enum(FONT_KEYS as [string, ...string[]]).optional(),
+  typeScale: z.coerce.number().min(0.8).max(1.3).optional(),
+  bodySize: z.coerce.number().min(0.85).max(1.25).optional(),
+  headingWeight: z.union([z.literal(400), z.literal(500), z.literal(600), z.literal(700), z.literal(800)]).optional(),
+  headingTracking: z.coerce.number().min(-0.06).max(0.16).optional(),
+  headingCase: z.enum(['none', 'upper']).optional(),
+  surfaceTreatment: z.enum(['flat', 'elevated', 'outlined', 'soft']).optional(),
+  buttonStyle: z.enum(['solid', 'soft', 'outline', 'underline']).optional(),
+  buttonShape: z.enum(['square', 'rounded', 'pill']).optional(),
+  mediaShape: z.enum(['square', 'rounded', 'arch']).optional(),
+  navStyle: z.enum(['solid', 'transparent', 'centered']).optional(),
+  texture: z.enum(['none', 'grain', 'dots', 'lines']).optional(),
+  menuStyle: z.enum(['cards', 'editorial', 'bare']).optional(),
+  dishLayout: z.enum(['editorial', 'immersive', 'compact']).optional(),
+  galleryStyle: z.enum(['strip', 'mosaic', 'stack']).optional(),
+  featuredStyle: z.enum(['cards', 'spotlight', 'list']).optional(),
+  eventsStyle: z.enum(['list', 'cards', 'poster']).optional(),
+  hoursStyle: z.enum(['calendar', 'list']).optional(),
+  designPreset: z.enum(['custom', 'editorial', 'social', 'refined', 'urban', 'heritage']).optional(),
+  sectionOrder: z.array(z.enum(SECTION_KEYS as [string, ...string[]])).max(SECTION_KEYS.length).optional(),
   sections: z
     .object(
       Object.fromEntries(
@@ -109,14 +136,58 @@ const SETTINGS_COLUMNS: Array<{
   { key: 'heroSubheadline', column: 'hero_subheadline', blankToNull: true },
   { key: 'menuLayout', column: 'menu_layout' },
   { key: 'menuColumns', column: 'menu_columns' },
+  { key: 'surfaceColor', column: 'surface_color', blankToNull: true },
+  { key: 'textColor', column: 'text_color', blankToNull: true },
+  { key: 'borderColor', column: 'border_color', blankToNull: true },
+  { key: 'secondaryColor', column: 'secondary_color', blankToNull: true },
+  { key: 'accentFont', column: 'accent_font' },
+  { key: 'typeScale', column: 'type_scale' },
+  { key: 'bodySize', column: 'body_size' },
+  { key: 'headingWeight', column: 'heading_weight' },
+  { key: 'headingTracking', column: 'heading_tracking' },
+  { key: 'headingCase', column: 'heading_case' },
+  { key: 'surfaceTreatment', column: 'surface_treatment' },
+  { key: 'buttonStyle', column: 'button_style' },
+  { key: 'buttonShape', column: 'button_shape' },
+  { key: 'mediaShape', column: 'media_shape' },
+  { key: 'navStyle', column: 'nav_style' },
+  { key: 'texture', column: 'texture' },
+  { key: 'menuStyle', column: 'menu_style' },
+  { key: 'dishLayout', column: 'dish_layout' },
+  { key: 'galleryStyle', column: 'gallery_style' },
+  { key: 'featuredStyle', column: 'featured_style' },
+  { key: 'eventsStyle', column: 'events_style' },
+  { key: 'hoursStyle', column: 'hours_style' },
+  { key: 'designPreset', column: 'design_preset' },
+  { key: 'sectionOrder', column: 'section_order', json: true },
   { key: 'sections', column: 'sections', json: true },
 ];
+
+/**
+ * A preset is a whole design direction, not a diff.
+ *
+ * When the payload names one, every token the preset does not set is written as
+ * its neutral value. Without this, switching from "Social" to "Editorial" would
+ * inherit Social's uppercase headings and dot texture, and "apply preset" would
+ * mean "apply a preset on top of the last one". Tokens the caller states
+ * explicitly still win, so picking a preset and then editing a colour in the
+ * same request behaves as expected.
+ */
+function expandPreset(input: z.infer<typeof settingsSchema>): z.infer<typeof settingsSchema> {
+  const preset = input.designPreset;
+  if (!preset || !PRESET_KEYS.includes(preset)) return input;
+  const expanded = applyPreset({ ...DESIGN_TOKEN_DEFAULTS }, preset) as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...expanded, ...input };
+  delete out.designPreset;
+  return { ...out, designPreset: preset } as z.infer<typeof settingsSchema>;
+}
 
 export async function updateSettings(
   restaurantId: string,
   auditActor: AuditActor,
-  input: z.infer<typeof settingsSchema>,
+  rawInput: z.infer<typeof settingsSchema>,
 ) {
+  const input = expandPreset(rawInput);
   // Only touch the columns the caller actually sent. Writing the whole row from
   // a partial payload is how a PATCH silently resets every field it omitted —
   // editing the phone number would clear the tagline, address and branding.

@@ -52,6 +52,34 @@ export default async function ManagerSettingsPage({ params }: { params: Promise<
           menuLayout: restaurant.menu_layout,
           menuColumns: restaurant.menu_columns,
           sections: restaurant.sections,
+          // Expanded design system (migration 015). Colours are nullable in the
+          // database because NULL means "derive it", so an absent override maps
+          // to an empty string here and the field renders as "Derived".
+          surfaceColor: restaurant.surface_color ?? '',
+          textColor: restaurant.text_color ?? '',
+          borderColor: restaurant.border_color ?? '',
+          secondaryColor: restaurant.secondary_color ?? '',
+          accentFont: restaurant.accent_font,
+          // `numeric` arrives as a string from Postgres.
+          typeScale: Number(restaurant.type_scale),
+          bodySize: Number(restaurant.body_size),
+          headingWeight: restaurant.heading_weight,
+          headingTracking: Number(restaurant.heading_tracking),
+          headingCase: restaurant.heading_case,
+          surfaceTreatment: restaurant.surface_treatment,
+          buttonStyle: restaurant.button_style,
+          buttonShape: restaurant.button_shape,
+          mediaShape: restaurant.media_shape,
+          navStyle: restaurant.nav_style,
+          texture: restaurant.texture,
+          sectionOrder: restaurant.section_order,
+          menuStyle: restaurant.menu_style,
+          dishLayout: restaurant.dish_layout,
+          galleryStyle: restaurant.gallery_style,
+          featuredStyle: restaurant.featured_style,
+          eventsStyle: restaurant.events_style,
+          hoursStyle: restaurant.hours_style,
+          designPreset: restaurant.design_preset,
         }}
         publicUrl={`/r/${slug}`}
         restaurantName={restaurant.name}

@@ -44,7 +44,19 @@ export default async function SiteLayout({
     // The theme lands on this wrapper, so every page and component below it
     // inherits the owner's colours and fonts. `site-scope` switches the shared
     // Tailwind classes onto those variables (see globals.css).
-    <div className="site-scope flex min-h-dvh flex-col" style={themeStyle(restaurant.theme)}>
+    //
+    // The `data-*` attributes expose the discrete choices (button finish,
+    // surface treatment, texture) to CSS, which is what lets one `.site-cta`
+    // rule cover four button styles without a class per variant at each call
+    // site. `themeStyle` carries the continuous values.
+    <div
+      className={`site-scope site-texture-${restaurant.theme.texture} flex min-h-dvh flex-col`}
+      style={themeStyle(restaurant.theme)}
+      data-button-style={restaurant.theme.buttonStyle}
+      data-surface={restaurant.theme.surfaceTreatment}
+      data-media={restaurant.theme.mediaShape}
+      data-preset={restaurant.theme.designPreset}
+    >
       <SiteHeader
         slug={restaurant.slug}
         name={restaurant.name}
@@ -53,6 +65,7 @@ export default async function SiteLayout({
         isOpen={now.open}
         statusLabel={now.label}
         customer={customer ? { name: customer.name } : null}
+        navStyle={restaurant.theme.navStyle}
       />
       <main className="flex-1 pb-20 md:pb-0">{children}</main>
 

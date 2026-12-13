@@ -96,6 +96,48 @@ export async function deleteCategory(restaurantId: string, auditActor: AuditActo
   await emitEvent(null, { restaurantId, channel: 'menu', kind: 'menu.category_deleted', entityId: categoryId });
 }
 
+/**
+ * A URL-safe slug for a dish, unique within its restaurant.
+ *
+ * Generated on create and then never rewritten. The slug is a shared address —
+ * a guest messages it, a QR poster prints it — so renaming "Rigatoni" to
+ * "Rigatoni all'Amatriciana" must not break the link someone already has. The
+ * page still shows the current name; only the URL is frozen.
+ *
+ * Two dishes may share a name (a lunch and a dinner portion), so a collision
+ * gets a numeric suffix. `menu_items_slug_idx` is the real guarantee; this is
+ * what keeps a normal collision from surfacing as a constraint error.
+ */
+export function dishSlug(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'dish'
+  );
+}
+
+async function uniqueDishSlug(
+  client: { query: <T>(text: string, values: unknown[]) => Promise<{ rows: T[] }> },
+  restaurantId: string,
+  name: string,
+): Promise<string> {
+  const stem = dishSlug(name);
+  const existing = await client.query<{ slug: string }>(
+    `select slug from menu_items where restaurant_id = $1 and slug like $2`,
+    [restaurantId, `${stem}%`],
+  );
+  const taken = new Set(existing.rows.map((row) => row.slug));
+  if (!taken.has(stem)) return stem;
+  for (let suffix = 2; suffix < 500; suffix += 1) {
+    const candidate = `${stem}-${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${stem}-${Date.now().toString(36)}`;
+}
+
 export async function saveMenuItem(restaurantId: string, auditActor: AuditActor, item: MenuItemInput, itemId?: string) {
   const categoryOk = await query('select 1 from menu_categories where restaurant_id = $1 and id = $2', [
     restaurantId,
@@ -153,13 +195,14 @@ export async function saveMenuItem(restaurantId: string, auditActor: AuditActor,
       // Replacement is safe because order lines keep immutable price/option snapshots.
       await client.query('delete from menu_option_groups where restaurant_id = $1 and menu_item_id = $2', [restaurantId, id]);
     } else {
+      const slug = await uniqueDishSlug(client, restaurantId, item.name);
       const inserted = await client.query<{ id: string }>(
         `insert into menu_items (restaurant_id, category_id, name, description, long_description, ingredients,
                                  allergens, dietary_info, preparation_notes, price_cents, image_url,
-                                 is_available, is_featured, dietary_tags, sort_order)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+                                 is_available, is_featured, dietary_tags, sort_order, slug)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
         [restaurantId, item.categoryId, item.name, item.description ?? null, ...details,
-         item.priceCents, imageUrl, item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder],
+         item.priceCents, imageUrl, item.isAvailable, item.isFeatured, item.dietaryTags, item.sortOrder, slug],
       );
       id = inserted.rows[0].id;
     }

@@ -38,6 +38,8 @@ export default async function MenuPage({ params }: { params: Promise<{ slug: str
             acceptsOrders={restaurant.acceptsOrders}
             layout={restaurant.theme.menuLayout}
             columns={restaurant.theme.menuColumns}
+            menuStyle={restaurant.theme.menuStyle}
+            base={`/r/${restaurant.slug}`}
           />
           <CartBar href={`/r/${restaurant.slug}/order`} />
         </div>

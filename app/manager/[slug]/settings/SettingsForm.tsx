@@ -6,12 +6,26 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input, SegmentedControl, Select, Switch, Textarea } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import {
+  BUTTON_SHAPES,
+  BUTTON_STYLES,
+  DESIGN_PRESETS,
+  DISH_LAYOUTS,
+  EVENTS_STYLES,
+  FEATURED_STYLES,
   FONTS,
-  HOME_LAYOUTS,
+  GALLERY_STYLES,
   HERO_STYLES,
+  HOME_LAYOUTS,
+  HOURS_STYLES,
+  MEDIA_SHAPES,
   MENU_LAYOUTS,
+  MENU_STYLES,
+  NAV_STYLES,
   SECTION_KEYS,
   SECTION_LABELS,
+  SURFACE_TREATMENTS,
+  TEXTURES,
+  applyPreset,
   type HomeLayout,
   type HeroStyle,
   type MenuLayout,
@@ -57,15 +71,63 @@ export type RestaurantSettings = {
   menuLayout: string;
   menuColumns: number;
   sections: unknown;
+  // Expanded design system (migration 015)
+  surfaceColor: string;
+  textColor: string;
+  borderColor: string;
+  secondaryColor: string;
+  accentFont: string;
+  typeScale: number;
+  bodySize: number;
+  headingWeight: number;
+  headingTracking: number;
+  headingCase: string;
+  surfaceTreatment: string;
+  buttonStyle: string;
+  buttonShape: string;
+  mediaShape: string;
+  navStyle: string;
+  texture: string;
+  /** Raw from the database; `normaliseOrder` makes it a complete list. */
+  sectionOrder: unknown;
+  menuStyle: string;
+  dishLayout: string;
+  galleryStyle: string;
+  featuredStyle: string;
+  eventsStyle: string;
+  hoursStyle: string;
+  designPreset: string;
 };
 
 const DEFAULT_SECTIONS: Record<SectionKey, boolean> = {
   actions: true,
   featured: true,
+  events: true,
   about: true,
   hours: true,
   dineIn: true,
 };
+
+/**
+ * A complete, deduplicated section order.
+ *
+ * The stored order can be partial if it was written before a section existed,
+ * so anything missing is appended in the canonical order. The manager screen
+ * must never be able to save an order that drops a section: `resolveTheme`
+ * would repair it on read, and the owner's reordering would silently undo.
+ */
+function normaliseOrder(raw: unknown): SectionKey[] {
+  const seen: SectionKey[] = [];
+  if (Array.isArray(raw)) {
+    for (const value of raw) {
+      if (typeof value === 'string' && SECTION_KEYS.includes(value as SectionKey) && !seen.includes(value as SectionKey)) {
+        seen.push(value as SectionKey);
+      }
+    }
+  }
+  for (const key of SECTION_KEYS) if (!seen.includes(key)) seen.push(key);
+  return seen;
+}
 
 function normaliseSections(raw: unknown): Record<SectionKey, boolean> {
   const next = { ...DEFAULT_SECTIONS };
@@ -98,6 +160,7 @@ export function SettingsForm({
   const toast = useToast();
   const [form, setForm] = useState(initial);
   const [sections, setSections] = useState<Record<SectionKey, boolean>>(() => normaliseSections(initial.sections));
+  const [order, setOrder] = useState<SectionKey[]>(() => normaliseOrder(initial.sectionOrder));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<'logo' | 'hero' | null>(null);
   const [device, setDevice] = useState<'phone' | 'desktop'>('phone');
@@ -158,6 +221,28 @@ export function SettingsForm({
   const set = <K extends keyof RestaurantSettings>(key: K, value: RestaurantSettings[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  /** Swaps a section with its neighbour. Out-of-range moves are no-ops. */
+  const moveSection = (index: number, delta: number) => {
+    setOrder((current) => {
+      const target = index + delta;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  /**
+   * Applies a preset to the form without saving.
+   *
+   * The owner sees the preview change immediately and can then adjust it or
+   * pick another direction, which is the point of a preset: a starting point
+   * you can push around, not a commit.
+   */
+  const applyPresetToForm = (key: string) => {
+    setForm((current) => applyPreset(current, key) as RestaurantSettings);
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -203,6 +288,32 @@ export function SettingsForm({
           menuLayout: form.menuLayout,
           menuColumns: form.menuColumns,
           sections,
+          sectionOrder: order,
+          // Empty strings clear an override so the role falls back to its
+          // derivation; a preset that only sets some roles relies on this.
+          surfaceColor: form.surfaceColor,
+          textColor: form.textColor,
+          borderColor: form.borderColor,
+          secondaryColor: form.secondaryColor,
+          accentFont: form.accentFont,
+          typeScale: form.typeScale,
+          bodySize: form.bodySize,
+          headingWeight: form.headingWeight,
+          headingTracking: form.headingTracking,
+          headingCase: form.headingCase,
+          surfaceTreatment: form.surfaceTreatment,
+          buttonStyle: form.buttonStyle,
+          buttonShape: form.buttonShape,
+          mediaShape: form.mediaShape,
+          navStyle: form.navStyle,
+          texture: form.texture,
+          menuStyle: form.menuStyle,
+          dishLayout: form.dishLayout,
+          galleryStyle: form.galleryStyle,
+          featuredStyle: form.featuredStyle,
+          eventsStyle: form.eventsStyle,
+          hoursStyle: form.hoursStyle,
+          designPreset: form.designPreset,
         },
       });
       toast.push('Website saved — your live site is updated', 'success');
@@ -273,6 +384,30 @@ export function SettingsForm({
                   sections,
                   cuisine: form.cuisine || cuisine,
                   city: form.city || city,
+                  surfaceColor: form.surfaceColor,
+                  textColor: form.textColor,
+                  borderColor: form.borderColor,
+                  secondaryColor: form.secondaryColor,
+                  accentFont: form.accentFont,
+                  typeScale: form.typeScale,
+                  bodySize: form.bodySize,
+                  headingWeight: form.headingWeight,
+                  headingTracking: form.headingTracking,
+                  headingCase: form.headingCase,
+                  surfaceTreatment: form.surfaceTreatment,
+                  buttonStyle: form.buttonStyle,
+                  buttonShape: form.buttonShape,
+                  mediaShape: form.mediaShape,
+                  navStyle: form.navStyle,
+                  texture: form.texture,
+                  sectionOrder: order,
+                  menuStyle: form.menuStyle,
+                  dishLayout: form.dishLayout,
+                  galleryStyle: form.galleryStyle,
+                  featuredStyle: form.featuredStyle,
+                  eventsStyle: form.eventsStyle,
+                  hoursStyle: form.hoursStyle,
+                  designPreset: form.designPreset,
                 }}
               />
             </div>
@@ -307,6 +442,50 @@ export function SettingsForm({
             </div>
           </Section>
 
+          <Section title="Design direction">
+            <p className="-mt-0.5 mb-3 text-[12.5px] leading-relaxed text-ink-500">
+              A starting point, not a template. Pick the closest direction, then refine anything below — colours,
+              type, buttons and layout all stay editable.
+            </p>
+            <ul className="grid gap-2.5 sm:grid-cols-2">
+              {DESIGN_PRESETS.map((preset) => {
+                const active = form.designPreset === preset.key;
+                return (
+                  <li key={preset.key}>
+                    <button
+                      type="button"
+                      onClick={() => applyPresetToForm(preset.key)}
+                      aria-pressed={active}
+                      className={`w-full rounded-xl border p-3 text-left transition ${
+                        active ? 'border-terracotta-500 ring-2 ring-terracotta-100' : 'border-cream-300 hover:bg-cream-50'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="flex shrink-0 overflow-hidden rounded-full ring-1 ring-black/10" aria-hidden>
+                          {preset.swatch.map((colour) => (
+                            <span key={colour} className="size-4" style={{ background: colour }} />
+                          ))}
+                        </span>
+                        <span className="text-[13.5px] font-semibold text-ink-900">{preset.label}</span>
+                        {active ? (
+                          <span className="ml-auto text-[10.5px] font-semibold tracking-wide text-terracotta-600 uppercase">
+                            Selected
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="mt-1.5 block text-[12.5px] leading-snug text-ink-500">{preset.hint}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {form.designPreset === 'custom' ? (
+              <p className="mt-2.5 text-[12px] text-ink-500">
+                Currently hand-tuned. Choosing a direction above will overwrite the colours and type.
+              </p>
+            ) : null}
+          </Section>
+
           <Section title="Logo & branding">
             <div className="grid gap-4 sm:grid-cols-2">
               <ImageField
@@ -332,15 +511,31 @@ export function SettingsForm({
             </div>
 
             <div className="mt-4 grid gap-3.5 sm:grid-cols-3">
-              <ColorField label="Primary colour" value={form.primaryColor} onChange={(v) => set('primaryColor', v)} />
+              <ColorField label="Primary" value={form.primaryColor} onChange={(v) => set('primaryColor', v)} />
               <ColorField label="Background" value={form.backgroundColor} onChange={(v) => set('backgroundColor', v)} />
               <ColorField label="Buttons" value={form.buttonColor} onChange={(v) => set('buttonColor', v)} />
             </div>
+
+            <details className="mt-3.5 rounded-lg bg-cream-50 p-3 ring-1 ring-cream-200">
+              <summary className="cursor-pointer text-[13px] font-medium text-ink-700">
+                Fine-tune the colour roles
+              </summary>
+              <p className="mt-2 text-[12px] leading-relaxed text-ink-500">
+                Leave a field empty to derive it from the three above. Overriding a role is useful when a palette needs
+                a specific card or text tone the derivation cannot reach.
+              </p>
+              <div className="mt-3 grid gap-3.5 sm:grid-cols-2">
+                <ColorField label="Surface (cards)" value={form.surfaceColor} onChange={(v) => set('surfaceColor', v)} allowEmpty />
+                <ColorField label="Text" value={form.textColor} onChange={(v) => set('textColor', v)} allowEmpty />
+                <ColorField label="Border" value={form.borderColor} onChange={(v) => set('borderColor', v)} allowEmpty />
+                <ColorField label="Secondary accent" value={form.secondaryColor} onChange={(v) => set('secondaryColor', v)} allowEmpty />
+              </div>
+            </details>
             <p className="mt-2 text-[12.5px] text-ink-500">
               Text automatically switches between dark and light so it stays readable on your colours.
             </p>
 
-            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-3">
               <Field label="Heading font">
                 <Select value={form.headingFont} onChange={(event) => set('headingFont', event.target.value)}>
                   {FONTS.filter((font) => font.kind !== 'mono').map((font) => (
@@ -359,6 +554,76 @@ export function SettingsForm({
                   ))}
                 </Select>
               </Field>
+              <Field label="Accent font" hint="Eyebrows, dates, prices.">
+                <Select value={form.accentFont} onChange={(event) => set('accentFont', event.target.value)}>
+                  {FONTS.map((font) => (
+                    <option key={font.key} value={font.key}>
+                      {font.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <Field label="Heading weight">
+                <SegmentedControl
+                  size="sm"
+                  value={String(form.headingWeight)}
+                  onChange={(next) => set('headingWeight', Number(next))}
+                  options={[
+                    { value: '400', label: 'Light' },
+                    { value: '500', label: 'Book' },
+                    { value: '600', label: 'Semi' },
+                    { value: '700', label: 'Bold' },
+                    { value: '800', label: 'Heavy' },
+                  ]}
+                />
+              </Field>
+              <Field label="Heading case">
+                <SegmentedControl
+                  size="sm"
+                  value={form.headingCase}
+                  onChange={(next) => set('headingCase', next)}
+                  options={[
+                    { value: 'none', label: 'Normal' },
+                    { value: 'upper', label: 'UPPER' },
+                  ]}
+                />
+              </Field>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <SliderField
+                label="Type scale"
+                value={form.typeScale}
+                min={0.8}
+                max={1.3}
+                step={0.02}
+                format={(v) => `${Math.round(v * 100)}%`}
+                onChange={(v) => set('typeScale', v)}
+                hint="Multiplies every heading."
+              />
+              <SliderField
+                label="Body size"
+                value={form.bodySize}
+                min={0.85}
+                max={1.25}
+                step={0.01}
+                format={(v) => `${Math.round(v * 100)}%`}
+                onChange={(v) => set('bodySize', v)}
+                hint="Multiplies body copy."
+              />
+              <SliderField
+                label="Letter spacing"
+                value={form.headingTracking}
+                min={-0.06}
+                max={0.16}
+                step={0.005}
+                format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(3)}em`}
+                onChange={(v) => set('headingTracking', v)}
+                hint="Negative tightens a display face."
+              />
             </div>
 
             <div className="mt-4">
@@ -368,6 +633,78 @@ export function SettingsForm({
                 label="Show the tagline"
                 description="Display your tagline under the restaurant name on the homepage."
               />
+            </div>
+          </Section>
+
+          <Section title="Surfaces & buttons">
+            <Field label="Card and panel treatment">
+              <SegmentedControl
+                size="sm"
+                value={form.surfaceTreatment}
+                onChange={(next) => set('surfaceTreatment', next)}
+                options={SURFACE_TREATMENTS.map((option) => ({ value: option.value, label: option.label }))}
+              />
+            </Field>
+            <p className="mt-1.5 text-[12.5px] text-ink-500">
+              {SURFACE_TREATMENTS.find((option) => option.value === form.surfaceTreatment)?.hint}
+            </p>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <Field label="Button style">
+                <SegmentedControl
+                  size="sm"
+                  value={form.buttonStyle}
+                  onChange={(next) => set('buttonStyle', next)}
+                  options={BUTTON_STYLES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+              <Field label="Button shape">
+                <SegmentedControl
+                  size="sm"
+                  value={form.buttonShape}
+                  onChange={(next) => set('buttonShape', next)}
+                  options={BUTTON_SHAPES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+            </div>
+            <p className="mt-1.5 text-[12.5px] text-ink-500">
+              {BUTTON_STYLES.find((option) => option.value === form.buttonStyle)?.hint}
+            </p>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <Field label="Photo corners">
+                <SegmentedControl
+                  size="sm"
+                  value={form.mediaShape}
+                  onChange={(next) => set('mediaShape', next)}
+                  options={MEDIA_SHAPES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+              <Field label="Background texture">
+                <SegmentedControl
+                  size="sm"
+                  value={form.texture}
+                  onChange={(next) => set('texture', next)}
+                  options={TEXTURES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+            </div>
+            <p className="mt-1.5 text-[12.5px] text-ink-500">
+              {TEXTURES.find((option) => option.value === form.texture)?.hint}
+            </p>
+
+            <div className="mt-4">
+              <Field label="Navigation">
+                <SegmentedControl
+                  size="sm"
+                  value={form.navStyle}
+                  onChange={(next) => set('navStyle', next)}
+                  options={NAV_STYLES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+              <p className="mt-1.5 text-[12.5px] text-ink-500">
+                {NAV_STYLES.find((option) => option.value === form.navStyle)?.hint}
+              </p>
             </div>
           </Section>
 
@@ -416,23 +753,131 @@ export function SettingsForm({
             </div>
 
             <div className="mt-4">
-              <p className="mb-2 text-[13px] font-medium text-ink-700">Sections on the homepage</p>
-              <div className="space-y-3">
-                {SECTION_KEYS.map((key) => (
-                  <Switch
+              <p className="text-[13px] font-medium text-ink-700">Homepage sections</p>
+              <p className="mt-1 text-[12.5px] text-ink-500">
+                Drag-free ordering: use the arrows to move a section up or down. Switched-off sections stay in the list
+                so you can bring them back without losing their place.
+              </p>
+              <ol className="mt-2.5 space-y-2">
+                {order.map((key, index) => (
+                  <li
                     key={key}
-                    checked={sections[key]}
-                    onChange={(next) => setSections((current) => ({ ...current, [key]: next }))}
-                    label={SECTION_LABELS[key].label}
-                    description={SECTION_LABELS[key].hint}
-                  />
+                    className={`rounded-lg border p-3 transition ${
+                      sections[key] ? 'border-cream-300 bg-white' : 'border-dashed border-cream-300 bg-cream-50/60'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="flex shrink-0 flex-col gap-0.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => moveSection(index, -1)}
+                          disabled={index === 0}
+                          aria-label={`Move ${SECTION_LABELS[key].label} up`}
+                          className="grid size-6 place-items-center rounded border border-cream-300 text-ink-500 transition hover:bg-cream-100 disabled:opacity-30"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveSection(index, 1)}
+                          disabled={index === order.length - 1}
+                          aria-label={`Move ${SECTION_LABELS[key].label} down`}
+                          className="grid size-6 place-items-center rounded border border-cream-300 text-ink-500 transition hover:bg-cream-100 disabled:opacity-30"
+                        >
+                          ↓
+                        </button>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <label className="flex items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={sections[key]}
+                            onChange={(event) => setSections((current) => ({ ...current, [key]: event.target.checked }))}
+                            className="mt-0.5 size-4 rounded border-cream-300"
+                          />
+                          <span>
+                            <span className="block text-[13.5px] font-medium text-ink-900">
+                              {index + 1}. {SECTION_LABELS[key].label}
+                            </span>
+                            <span className="mt-0.5 block text-[12px] leading-snug text-ink-500">
+                              {SECTION_LABELS[key].hint}
+                            </span>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
           </Section>
 
-          <Section title="Menu design">
-            <Field label="Menu layout">
+          <Section title="Menu & dish pages">
+            <Field label="Menu overview style">
+              <SegmentedControl
+                size="sm"
+                value={form.menuStyle}
+                onChange={(next) => set('menuStyle', next)}
+                options={MENU_STYLES.map((option) => ({ value: option.value, label: option.label }))}
+              />
+            </Field>
+            <p className="mt-1.5 text-[12.5px] text-ink-500">
+              {MENU_STYLES.find((option) => option.value === form.menuStyle)?.hint}
+            </p>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <Field label="Dish page layout">
+                <SegmentedControl
+                  size="sm"
+                  value={form.dishLayout}
+                  onChange={(next) => set('dishLayout', next)}
+                  options={DISH_LAYOUTS.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+              <Field label="Dish photo gallery">
+                <SegmentedControl
+                  size="sm"
+                  value={form.galleryStyle}
+                  onChange={(next) => set('galleryStyle', next)}
+                  options={GALLERY_STYLES.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </Field>
+            </div>
+            <p className="mt-1.5 text-[12.5px] text-ink-500">
+              {DISH_LAYOUTS.find((option) => option.value === form.dishLayout)?.hint}
+            </p>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-3">
+              <Field label="Featured dishes">
+                <Select value={form.featuredStyle} onChange={(event) => set('featuredStyle', event.target.value)}>
+                  {FEATURED_STYLES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Events">
+                <Select value={form.eventsStyle} onChange={(event) => set('eventsStyle', event.target.value)}>
+                  {EVENTS_STYLES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Opening hours">
+                <Select value={form.hoursStyle} onChange={(event) => set('hoursStyle', event.target.value)}>
+                  {HOURS_STYLES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <Field label="Menu layout" className="mt-4">
               <SegmentedControl
                 value={form.menuLayout as MenuLayout}
                 onChange={(next) => set('menuLayout', next)}
@@ -659,14 +1104,18 @@ function ColorField({
   label,
   value,
   onChange,
+  allowEmpty = false,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
+  /** True for a derived role, where an empty value means "derive it". */
+  allowEmpty?: boolean;
 }) {
   const valid = /^#[0-9a-fA-F]{6}$/.test(value);
+  const emptyOk = allowEmpty && value === '';
   return (
-    <Field label={label} error={valid ? undefined : 'Use a hex value such as #c2410c.'}>
+    <Field label={label} error={valid || emptyOk ? undefined : 'Use a hex value such as #c2410c.'}>
       <div className="flex items-center gap-2">
         <input
           type="color"
@@ -678,12 +1127,68 @@ function ColorField({
         <Input
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="#c2410c"
+          placeholder={allowEmpty ? 'Derived' : '#c2410c'}
           spellCheck={false}
           className="font-mono"
         />
+        {emptyOk ? (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="shrink-0 rounded-md px-1.5 py-1 text-[11.5px] font-medium text-ink-500 hover:bg-cream-100"
+          >
+            Reset
+          </button>
+        ) : null}
       </div>
     </Field>
+  );
+}
+
+/**
+ * A labelled range input.
+ *
+ * A slider rather than a number box because these values are judgements, not
+ * specifications: an owner is nudging a type scale until it looks right, and
+ * seeing the effect while dragging is the point. The formatted value is shown
+ * so the current setting is still readable and reproducible.
+ */
+function SliderField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onChange: (next: number) => void;
+  hint?: string;
+}) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="text-[13px] font-medium text-ink-700">{label}</label>
+        <span className="font-mono text-[12px] text-ink-500">{format(value)}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="mt-2 w-full accent-terracotta-500"
+      />
+      {hint ? <p className="mt-1 text-[12px] text-ink-500">{hint}</p> : null}
+    </div>
   );
 }
 
