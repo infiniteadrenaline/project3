@@ -44,7 +44,7 @@ export const settingsSchema = z.object({
   headingFont: z.enum(FONT_KEYS as [string, ...string[]]).optional(),
   bodyFont: z.enum(FONT_KEYS as [string, ...string[]]).optional(),
   homeLayout: z.enum(['classic', 'split', 'minimal']).optional(),
-  heroStyle: z.enum(['image_overlay', 'solid', 'split', 'banner']).optional(),
+  heroStyle: z.enum(['editorial', 'image_overlay', 'solid', 'split', 'banner']).optional(),
   heroHeadline: z.string().trim().max(120).optional(),
   heroSubheadline: z.string().trim().max(240).optional(),
   menuLayout: z.enum(['list', 'grid', 'compact']).optional(),

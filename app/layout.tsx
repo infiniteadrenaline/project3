@@ -1,5 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces, Inter, Anton, Playfair_Display, Space_Grotesk, DM_Serif_Display } from 'next/font/google';
+import {
+  Fraunces,
+  Inter,
+  Anton,
+  Playfair_Display,
+  Space_Grotesk,
+  DM_Serif_Display,
+  DM_Sans,
+} from 'next/font/google';
 import './globals.css';
 
 /*
@@ -38,7 +46,21 @@ const poster = Anton({
 const editorialSerif = Playfair_Display({
   subsets: ['latin'],
   display: 'swap',
+  weight: ['500', '600'],
+  style: ['normal', 'italic'],
   variable: '--font-editorial',
+});
+
+/*
+ * The reference design's body face. DM Sans at 300 is what gives the copy its
+ * light, editorial texture against the Playfair display face; at 400/500 it
+ * carries UI labels without thinning out.
+ */
+const humanistSans = DM_Sans({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['300', '400', '500'],
+  variable: '--font-humanist',
 });
 
 const geometric = Space_Grotesk({
@@ -78,6 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     editorialSerif.variable,
     geometric.variable,
     classicSerif.variable,
+    humanistSans.variable,
   ].join(' ');
   return (
     <html lang="en" className={fontVars}>

@@ -4,55 +4,95 @@
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display), Georgia, 'Times New Roman', serif;
 
-  --color-cream-50: #fdfbf7;
-  --color-cream-100: #faf5ec;
-  --color-cream-200: #f2e9db;
-  --color-cream-300: #e6d7c3;
+  /*
+   * The house palette, taken from the reference design.
+   *
+   * Seven values, and that is the whole colour language: a near-black ink for
+   * text, a wine red for the loud bands, a deeper wine for the loudest, a muted
+   * gold for accents and emphasis, two warm neutrals for grounds, and one
+   * hairline. Restraint is what makes the identity recognisable — a palette you
+   * cannot list in one breath is not an identity.
+   */
+  --color-ink: #181714;
+  --color-ink-soft: #5c5851;
+  --color-wine: #4b1718;
+  --color-wine-dark: #2d0e0f;
+  --color-gold: #b99a5d;
+  --color-gold-deep: #8a6e3e;
+  --color-cream: #f3eee4;
+  --color-paper: #fbf8f1;
+  --color-night: #161310;
 
-  --color-ink-500: #6b6259;
-  --color-ink-700: #40382f;
-  --color-ink-900: #221d18;
+  --color-cream-50: #fbf8f1;
+  --color-cream-100: #f3eee4;
+  --color-cream-200: #e6dccb;
+  --color-cream-300: #d8cbb4;
 
-  --color-terracotta-50: #fdf4f0;
-  --color-terracotta-100: #fbe6dd;
-  --color-terracotta-300: #e9a98f;
-  --color-terracotta-500: #c2410c;
-  --color-terracotta-600: #a83a0b;
-  --color-terracotta-700: #8a300a;
+  --color-ink-500: #5c5851;
+  --color-ink-700: #3a352e;
+  --color-ink-900: #181714;
 
-  --color-olive-100: #eceee0;
-  --color-olive-500: #6b7a4f;
-  --color-olive-700: #4a5536;
+  --color-terracotta-50: #f6efe2;
+  --color-terracotta-100: #efe2cc;
+  --color-terracotta-300: #cdb487;
+  --color-terracotta-500: #b99a5d;
+  --color-terracotta-600: #a5874c;
+  --color-terracotta-700: #8a6e3e;
 
-  --color-status-submitted: #b45309;
-  --color-status-accepted: #1d4ed8;
-  --color-status-preparing: #7c3aed;
-  --color-status-ready: #15803d;
-  --color-status-completed: #52525b;
-  --color-status-rejected: #b91c1c;
+  --color-olive-100: #e8e3d6;
+  --color-olive-500: #6f6a52;
+  --color-olive-700: #4d4938;
 
-  --radius-card: 1.25rem;
-  --shadow-card: 0 1px 2px rgb(34 29 24 / 0.04), 0 8px 24px -12px rgb(34 29 24 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(34 29 24 / 0.05), 0 18px 40px -20px rgb(34 29 24 / 0.25);
+  --color-status-submitted: #8a6e3e;
+  --color-status-accepted: #3d5a80;
+  --color-status-preparing: #6b4a7a;
+  --color-status-ready: #3f6b4a;
+  --color-status-completed: #5c5851;
+  --color-status-rejected: #8f2d2d;
+
+  /* Square by default: the reference draws in hairlines, not rounded cards. */
+  --radius-card: 0.125rem;
+  --shadow-card: 0 1px 2px rgb(24 23 20 / 0.03);
+  --shadow-lift: 0 2px 4px rgb(24 23 20 / 0.04), 0 18px 40px -24px rgb(24 23 20 / 0.22);
+
+  /* Fluid section rhythm. One scale, used by every band. */
+  --space-band-y: clamp(72px, 11vw, 170px);
+  --space-band-x: clamp(24px, 8vw, 130px);
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: var(--color-cream-50);
-    color: var(--color-ink-900);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
     font-family: var(--font-sans);
+    font-weight: 300;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
-  h1, h2, h3 {
+  /*
+   * Display type. Playfair at 500 with tight tracking is the reference's voice;
+   * the negative tracking is what stops a high-contrast serif reading as soft.
+   * Italic emphasis is always gold — that single rule is the most recognisable
+   * move in the design, and it costs nothing to apply everywhere.
+   */
+  h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+  }
+
+  h1 em, h2 em, h3 em, h4 em {
+    color: var(--color-gold);
+    font-style: italic;
+    font-weight: 500;
   }
 
   /* Comfortable touch targets on mobile, per the brief. */
@@ -61,12 +101,22 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-terracotta-500);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-gold);
+    outline-offset: 4px;
   }
 
   ::selection {
-    background: var(--color-terracotta-100);
+    background: var(--color-gold);
+    color: var(--color-wine-dark);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
@@ -77,33 +127,226 @@
   max-width: 78rem;
 }
 
-@utility card {
-  background: #fff;
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  border: 1px solid rgb(230 215 195 / 0.6);
+/*
+ * Bands: the page's structural unit.
+ *
+ * The reference is built from full-width bands that alternate ground colour,
+ * each with its own generous vertical padding — not from a stack of equal cards
+ * inside one container. These three utilities are what make that expressible.
+ */
+@utility band {
+  padding-block: var(--space-band-y);
+  padding-inline: var(--space-band-x);
 }
 
+/* A band that must reach the viewport edge, whatever the container does. */
+@utility band-full {
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+}
+
+/* Editorial text measure. Long-form copy never runs wider than this. */
+@utility measure {
+  max-width: 34rem;
+}
+
+@utility measure-wide {
+  max-width: 42rem;
+}
+
+/*
+ * The small tracked label above a heading. 10px at .25em is deliberate: it
+ * reads as a caption, not as body copy, which is what separates an eyebrow from
+ * a paragraph that happens to be short.
+ */
+@utility eyebrow {
+  font-family: var(--site-body-font, var(--font-sans));
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.25em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+@utility eyebrow-gold {
+  color: var(--color-gold-deep);
+}
+
+@utility hairline {
+  border-color: rgb(24 23 20 / 0.18);
+}
+
+@utility card {
+  background: var(--color-paper);
+  border-radius: var(--radius-card);
+  border: 1px solid rgb(24 23 20 / 0.12);
+}
+
+/*
+ * Display sizes.
+ *
+ * Four steps, fluid, with the reference's line-heights — the hero at 0.82 so
+ * stacked lines lock together, section headings at 0.99, band headings at 0.94.
+ * Every step keeps the same tracking from the base layer, so the ramp reads as
+ * one voice rather than four unrelated sizes.
+ */
+@utility display-hero {
+  font-size: calc(clamp(52px, 9.3vw, 146px) * var(--site-type-scale, 1));
+  line-height: 0.82;
+}
+
+@utility display-xl {
+  font-size: calc(clamp(42px, 6vw, 94px) * var(--site-type-scale, 1));
+  line-height: 0.99;
+}
+
+@utility display-lg {
+  font-size: calc(clamp(34px, 5vw, 70px) * var(--site-type-scale, 1));
+  line-height: 1;
+}
+
+@utility display-md {
+  font-size: calc(clamp(24px, 2.4vw, 34px) * var(--site-type-scale, 1));
+  line-height: 1.15;
+}
+
+@utility display-sm {
+  font-size: calc(clamp(19px, 1.8vw, 24px) * var(--site-type-scale, 1));
+  line-height: 1.3;
+}
+
+/*
+ * Body copy, set to be read.
+ *
+ * 15px at 300 weight on a 1.85 line is the reference's texture: light, loose,
+ * and clearly prose rather than UI. `text-body` is the paragraph default;
+ * `text-body-sm` is for captions and secondary detail.
+ */
+@utility text-body {
+  font-size: 15px;
+  font-weight: 300;
+  line-height: 1.85;
+}
+
+@utility text-body-sm {
+  font-size: 13px;
+  font-weight: 300;
+  line-height: 1.75;
+}
+
+/* The lead paragraph: a serif standfirst that opens a section. */
+@utility text-lead {
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2vw, 26px);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+/*
+ * Buttons.
+ *
+ * The reference's button is a tracked caps label in a rectangle, with a wide
+ * gap before its arrow. Square corners, no shadow, 54px tall — closer to a
+ * printed invitation than an app control. `btn-*` are the three grounds; the
+ * arrow is handled by `btn` itself.
+ */
+@utility btn {
+  align-items: center;
+  display: inline-flex;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 400;
+  gap: 34px;
+  justify-content: center;
+  letter-spacing: 0.17em;
+  min-height: 54px;
+  padding: 0 27px;
+  text-transform: uppercase;
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+@utility btn-gold {
+  background: var(--color-gold);
+  color: var(--color-wine-dark);
+}
+
+@utility btn-outline {
+  border: 1px solid rgb(24 23 20 / 0.35);
+  color: var(--color-ink);
+}
+
+@utility btn-outline-light {
+  border: 1px solid rgb(255 255 255 / 0.5);
+  color: #fff;
+}
+
+@utility btn-light {
+  background: #fff;
+  color: var(--color-wine);
+}
+
+@utility btn-dark {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+/*
+ * The overlapping note card.
+ *
+ * A wine block that hangs off the bottom-right corner of a photograph. This is
+ * the reference's signature compositional move — it makes the image and the
+ * text read as one designed object rather than two stacked boxes.
+ */
+@utility note-card {
+  background: var(--color-wine);
+  color: #fff;
+  padding: 25px 28px;
+}
+
+/* Vertical running label, used on the hero and the image bands. */
+@utility vertical-label {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+}
+
+/*
+ * The reference's input: no box, no fill, a single rule beneath, and the value
+ * set in the display serif. A form that looks like a printed line to fill in
+ * rather than a widget.
+ */
 @utility field {
   width: 100%;
-  border-radius: 0.85rem;
-  border: 1px solid var(--color-cream-300);
-  background: #fff;
-  padding: 0.75rem 0.9rem;
-  font-size: 1rem;
-  color: var(--color-ink-900);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid rgb(24 23 20 / 0.25);
+  background: transparent;
+  padding: 11px 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--color-ink);
+  transition: border-color 120ms ease;
 }
 
 @utility field-focus {
-  border-color: var(--color-terracotta-300);
-  box-shadow: 0 0 0 3px var(--color-terracotta-50);
+  border-color: var(--color-gold);
 }
 
 .field:focus {
-  border-color: var(--color-terracotta-300);
-  box-shadow: 0 0 0 3px var(--color-terracotta-50);
+  border-color: var(--color-gold);
   outline: none;
+}
+
+/* A tracked caps label sitting above a field. */
+@utility field-label {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.17em;
+  margin-bottom: 9px;
+  text-transform: uppercase;
 }
 
 @keyframes rise {
@@ -189,11 +432,7 @@
  * rather than replacing them: a component keeps its designed proportions and
  * the theme nudges the whole system.
  */
-:where(.site-scope h1),
-:where(.site-scope h2),
-:where(.site-scope h3),
-:where(.site-scope h4),
-:where(.site-scope .font-display) {
+:where(.site-scope h1, .site-scope h2, .site-scope h3, .site-scope h4, .site-scope .font-display):not(.eyebrow) {
   font-family: var(--site-heading-font, var(--font-display));
   font-weight: var(--site-heading-weight, 600);
   letter-spacing: var(--site-heading-tracking, -0.02em);
@@ -201,21 +440,33 @@
 }
 
 /*
- * The type scale. Each level keeps its own clamp so the relationship between an
- * h1 and an h2 survives the multiplier instead of collapsing to one size.
+ * The type scale.
+ *
+ * These are *fallbacks*: they size a bare `h1`/`h2`/`h3` when a component sets
+ * no size of its own. They live in the `components` layer so the `display-*`
+ * utilities, which sit in Tailwind's `utilities` layer, always win. That has to
+ * be a layer and not just `:where()`: unlayered CSS outranks every layered
+ * rule, so the zero-specificity trick alone silently pinned every heading to
+ * the fallback size.
+ *
+ * Each `display-*` step multiplies by `--site-type-scale` itself, so an owner's
+ * "make the type bigger" control still moves every heading while the ramp
+ * between steps survives intact.
  */
-.site-scope h1 {
-  font-size: calc(clamp(2.1rem, 6vw, 3.4rem) * var(--site-type-scale, 1));
-}
-.site-scope h2 {
-  font-size: calc(clamp(1.5rem, 3.4vw, 2rem) * var(--site-type-scale, 1));
-}
-.site-scope h3 {
-  font-size: calc(clamp(1.15rem, 2.2vw, 1.35rem) * var(--site-type-scale, 1));
+@layer components {
+  :where(.site-scope h1) {
+    font-size: calc(clamp(2.1rem, 6vw, 3.4rem) * var(--site-type-scale, 1));
+  }
+  :where(.site-scope h2) {
+    font-size: calc(clamp(1.5rem, 3.4vw, 2rem) * var(--site-type-scale, 1));
+  }
+  :where(.site-scope h3) {
+    font-size: calc(clamp(1.15rem, 2.2vw, 1.35rem) * var(--site-type-scale, 1));
+  }
 }
 
 /* Body copy follows the owner's body size, as a gentle multiplier. */
-.site-scope .site-body {
+:where(.site-scope .site-body) {
   font-size: calc(1rem * var(--site-body-size, 1));
 }
 
@@ -273,10 +524,11 @@
 
 /* An eyebrow label above a heading. */
 .site-kicker {
-  font-family: var(--site-accent-font, var(--font-body));
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.22em;
+  font-family: var(--site-accent-font, var(--font-sans));
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.25em;
+  line-height: 1.4;
   text-transform: uppercase;
   color: var(--site-primary);
 }

@@ -69,83 +69,81 @@ export default async function SiteLayout({
       />
       <main className="flex-1 pb-20 md:pb-0">{children}</main>
 
-      <footer className="mt-16 border-t border-cream-200 bg-cream-100/70">
-        <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="sm:col-span-2">
-            <p className="font-display text-xl font-semibold text-ink-900">{restaurant.name}</p>
-            <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-500">
-              {restaurant.tagline ?? restaurant.description}
-            </p>
-            <p className="mt-4 text-sm text-ink-500">
-              {[restaurant.addressLine1, restaurant.city, restaurant.postalCode].filter(Boolean).join(', ')}
-            </p>
-          </div>
-
-          <div>
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Hours</h3>
-              <Link
-                href={`/r/${restaurant.slug}/hours`}
-                className="text-[11.5px] font-medium text-terracotta-600 hover:underline"
-              >
-                Calendar
-              </Link>
+      <footer className="mt-auto bg-night text-white">
+        <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] py-[clamp(56px,7vw,100px)]">
+          <div className="grid gap-x-[clamp(32px,5vw,80px)] gap-y-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
+            <div className="sm:col-span-2 lg:col-span-1">
+              <p className="display-md text-white">{restaurant.name}</p>
+              <p className="text-body-sm mt-4 max-w-[34ch] text-white/60">
+                {restaurant.tagline ?? restaurant.description}
+              </p>
+              <p className="mt-5 text-[12px] text-white/45">
+                {[restaurant.addressLine1, restaurant.city, restaurant.postalCode].filter(Boolean).join(', ')}
+              </p>
             </div>
-            <ul className="mt-3 space-y-1.5 text-sm text-ink-500">
-              {orderedDays.map((weekday) => {
-                const day = hours.find((h) => h.weekday === weekday);
-                return (
-                  <li key={weekday} className="flex justify-between gap-4">
-                    <span className={weekday === todayWeekday ? 'font-medium text-ink-900' : undefined}>
-                      {WEEKDAYS[weekday].slice(0, 3)}
-                    </span>
-                    <span className={weekday === todayWeekday ? 'font-medium text-ink-900' : undefined}>
-                      {!day || day.is_closed || !day.opens_at
-                        ? 'Closed'
-                        : `${formatTime(day.opens_at)}–${formatTime(day.closes_at)}`}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
 
-          <div>
-            <h3 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Contact</h3>
-            <ul className="mt-3 space-y-2 text-sm text-ink-500">
-              {restaurant.phone ? (
-                <li>
-                  <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className="hover:text-terracotta-600">
-                    {restaurant.phone}
-                  </a>
-                </li>
-              ) : null}
-              {restaurant.email ? (
-                <li>
-                  <a href={`mailto:${restaurant.email}`} className="hover:text-terracotta-600">
-                    {restaurant.email}
-                  </a>
-                </li>
-              ) : null}
-              {restaurant.mapsUrl ? (
-                <li>
-                  <a href={restaurant.mapsUrl} className="hover:text-terracotta-600" target="_blank" rel="noreferrer">
-                    Directions
-                  </a>
-                </li>
-              ) : null}
-              <li>
-                <Link href={`/r/${restaurant.slug}/chat`} className="hover:text-terracotta-600">
-                  Message the restaurant
+            <div>
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="eyebrow text-gold">Hours</h3>
+                <Link href={`/r/${restaurant.slug}/hours`} className="text-[10px] tracking-[0.12em] text-white/45 uppercase hover:text-white">
+                  Calendar
                 </Link>
-              </li>
-            </ul>
-            <p className="mt-6 text-[12px] text-ink-500/80">
-              Staff?{' '}
-              <Link href="/staff/login" className="underline decoration-cream-300 underline-offset-2 hover:text-terracotta-600">
-                Staff sign in
-              </Link>
-            </p>
+              </div>
+              <ul className="mt-4 space-y-1.5 text-[12.5px] text-white/55">
+                {orderedDays.map((weekday) => {
+                  const day = hours.find((h) => h.weekday === weekday);
+                  const today = weekday === todayWeekday;
+                  return (
+                    <li key={weekday} className="flex justify-between gap-4">
+                      <span className={today ? 'text-white' : undefined}>{WEEKDAYS[weekday].slice(0, 3)}</span>
+                      <span className={today ? 'text-white' : undefined}>
+                        {!day || day.is_closed || !day.opens_at
+                          ? 'Closed'
+                          : `${formatTime(day.opens_at)}–${formatTime(day.closes_at)}`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="eyebrow text-gold">Contact</h3>
+              <ul className="mt-4 space-y-2 text-[12.5px] text-white/55">
+                {restaurant.phone ? (
+                  <li>
+                    <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className="hover:text-white">
+                      {restaurant.phone}
+                    </a>
+                  </li>
+                ) : null}
+                {restaurant.email ? (
+                  <li>
+                    <a href={`mailto:${restaurant.email}`} className="hover:text-white">
+                      {restaurant.email}
+                    </a>
+                  </li>
+                ) : null}
+                {restaurant.mapsUrl ? (
+                  <li>
+                    <a href={restaurant.mapsUrl} className="hover:text-white" target="_blank" rel="noreferrer">
+                      Directions
+                    </a>
+                  </li>
+                ) : null}
+                <li>
+                  <Link href={`/r/${restaurant.slug}/chat`} className="hover:text-white">
+                    Message the restaurant
+                  </Link>
+                </li>
+              </ul>
+              <p className="mt-7 text-[10px] tracking-[0.12em] text-white/30 uppercase">
+                Staff?{' '}
+                <Link href="/staff/login" className="text-white/55 underline underline-offset-4 hover:text-white">
+                  Sign in
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </footer>

@@ -73,13 +73,13 @@ export function DishExperience({
         <div className="container-page">
           <header className="mx-auto -mt-16 max-w-2xl px-5 pt-6 pb-7 text-center sm:-mt-20 sm:px-8">
             <div className="site-panel px-6 py-6 sm:px-8 sm:py-7">
-              <p className="site-kicker">{categoryName}</p>
-              <h1 className="mt-2.5 text-balance">{item.name}</h1>
-              <p className="mt-2 text-[19px] font-semibold text-[var(--site-primary)]">{priceLabel}</p>
+              <p className="eyebrow eyebrow-gold">{categoryName}</p>
+              <h1 className="display-lg mt-4 text-balance">{item.name}</h1>
+              <p className="mt-4 text-[15px] text-gold-deep">{priceLabel}</p>
               {dietaryTags.length ? (
                 <ul className="mt-3 flex flex-wrap justify-center gap-1.5">
                   {dietaryTags.map((tag) => (
-                    <li key={tag} className="rounded-full bg-[var(--site-secondary-soft)] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[var(--site-secondary)] uppercase">
+                    <li key={tag} className="border border-[rgb(24_23_20_/_0.22)] px-2.5 py-1 text-[9px] tracking-[0.14em] text-ink-soft uppercase">
                       {tag}
                     </li>
                   ))}
@@ -102,19 +102,19 @@ export function DishExperience({
 
   if (layout === 'compact') {
     return (
-      <article className="container-page pt-6 pb-16">
+      <article className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] pt-8 pb-16">
         <BackBar categoryName={categoryName} categoryHref={categoryHref} base={base} />
-        <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start">
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start lg:gap-x-[clamp(32px,5vw,72px)]">
           <div className="lg:sticky lg:top-24">
             <DishGallery photos={photos} name={item.name} style={galleryStyle} priority />
           </div>
           <div>
-            <p className="site-kicker">{categoryName}</p>
-            <h1 className="mt-2">{item.name}</h1>
-            <p className="mt-2 text-[19px] font-semibold text-[var(--site-primary)]">{priceLabel}</p>
+            <p className="eyebrow eyebrow-gold">{categoryName}</p>
+            <h1 className="display-lg mt-4">{item.name}</h1>
+            <p className="mt-4 text-[15px] text-gold-deep">{priceLabel}</p>
             <DietaryTags tags={dietaryTags} className="mt-3" />
             {description ? (
-              <p className="site-body mt-4 text-[15.5px] leading-[1.7] text-[var(--site-muted)]">{description}</p>
+              <p className="text-body mt-5 max-w-[46ch] text-ink-soft">{description}</p>
             ) : null}
             <FactList facts={facts} dense />
             <OrderPanel item={item} acceptsOrders={acceptsOrders} showOrder={showOrder} setShowOrder={setShowOrder} />
@@ -127,19 +127,21 @@ export function DishExperience({
   // Editorial: the default. Photograph and story side by side, facts in a
   // narrow column so the prose keeps a readable measure.
   return (
-    <article className="container-page pt-6 pb-16">
-      <BackBar categoryName={categoryName} categoryHref={categoryHref} base={base} />
-      <div className="mt-5 grid gap-8 lg:grid-cols-2 lg:gap-12">
-        <div className="lg:sticky lg:top-24 lg:self-start">
+    <article>
+      <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] pt-8">
+        <BackBar categoryName={categoryName} categoryHref={categoryHref} base={base} />
+      </div>
+      <div className="mx-auto mt-[clamp(24px,3vw,40px)] grid w-full max-w-[1500px] gap-y-10 px-[clamp(24px,6vw,90px)] lg:grid-cols-[1.05fr_0.95fr] lg:gap-x-[clamp(40px,6vw,90px)] lg:gap-y-0">
+        <div className="lg:sticky lg:top-8 lg:self-start">
           <DishGallery photos={photos} name={item.name} style={galleryStyle} priority />
         </div>
-        <div>
-          <p className="site-kicker">{categoryName}</p>
-          <h1 className="mt-2.5">{item.name}</h1>
-          <p className="mt-3 text-[20px] font-semibold text-[var(--site-primary)]">{priceLabel}</p>
-          <DietaryTags tags={dietaryTags} className="mt-3" />
+        <div className="lg:py-[clamp(8px,2vw,32px)]">
+          <p className="eyebrow eyebrow-gold">{categoryName}</p>
+          <h1 className="display-xl mt-5">{item.name}</h1>
+          <p className="mt-5 text-[17px] text-gold-deep">{priceLabel}</p>
+          <DietaryTags tags={dietaryTags} className="mt-4" />
           {description ? (
-            <p className="site-body mt-5 max-w-prose text-[16.5px] leading-[1.75] text-[var(--site-muted)]">{description}</p>
+            <p className="text-body mt-6 max-w-[44ch] text-ink-soft">{description}</p>
           ) : null}
           <FactList facts={facts} />
           <OrderPanel item={item} acceptsOrders={acceptsOrders} showOrder={showOrder} setShowOrder={setShowOrder} />
@@ -156,7 +158,7 @@ function DietaryTags({ tags, className }: { tags: string[]; className?: string }
       {tags.map((tag) => (
         <li
           key={tag}
-          className="rounded-full bg-[var(--site-secondary-soft)] px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[var(--site-secondary)] uppercase"
+          className="border border-[rgb(24_23_20_/_0.22)] px-2.5 py-1 text-[9px] tracking-[0.14em] text-ink-soft uppercase"
         >
           {tag}
         </li>
@@ -176,13 +178,11 @@ function DietaryTags({ tags, className }: { tags: string[]; className?: string }
 function FactList({ facts, dense = false }: { facts: { label: string; value: string | null }[]; dense?: boolean }) {
   if (!facts.length) return null;
   return (
-    <dl className={clsx('space-y-4', dense ? 'mt-5' : 'mt-7')}>
+    <dl className={clsx('mt-8 border-b border-[rgb(24_23_20_/_0.18)]', dense && 'mt-6')}>
       {facts.map((fact) => (
-        <div key={fact.label} className="border-t border-[var(--site-border)] pt-4">
-          <dt className="site-eyebrow text-[11px] font-semibold tracking-[0.18em] text-[var(--site-muted)] uppercase">
-            {fact.label}
-          </dt>
-          <dd className="mt-1.5 text-[14.5px] leading-relaxed">{fact.value}</dd>
+        <div key={fact.label} className="grid grid-cols-[100px_1fr] items-baseline gap-4 border-t border-[rgb(24_23_20_/_0.18)] py-3.5 sm:grid-cols-[130px_1fr]">
+          <dt className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">{fact.label}</dt>
+          <dd className="text-body-sm text-ink">{fact.value}</dd>
         </div>
       ))}
     </dl>
@@ -212,15 +212,15 @@ function OrderPanel({
   const canOrder = acceptsOrders && item.is_available;
 
   return (
-    <div className="mt-8 border-t border-[var(--site-border)] pt-6">
+    <div className="mt-9 border-t border-[rgb(24_23_20_/_0.18)] pt-7">
       {!item.is_available ? (
-        <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-[var(--site-sunken)] px-3 py-1.5 text-[13px] font-medium text-[var(--site-muted)]">
+        <p className="mb-4 inline-flex items-center gap-2 border border-[rgb(24_23_20_/_0.22)] px-3 py-1.5 text-[10px] tracking-[0.14em] text-ink-soft uppercase">
           <span className="size-1.5 rounded-full bg-current opacity-60" aria-hidden />
           Sold out today
         </p>
       ) : null}
       {!acceptsOrders ? (
-        <p className="mb-3 text-[13px] text-[var(--site-muted)]">
+        <p className="text-body-sm mb-4 text-ink-soft">
           Online ordering is paused. Ask a member of the team at the table.
         </p>
       ) : null}
@@ -232,9 +232,10 @@ function OrderPanel({
           type="button"
           onClick={() => setShowOrder(true)}
           disabled={!canOrder}
-          className="site-cta flex h-13 w-full items-center justify-center px-5 text-[15px] font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn btn-gold w-full justify-between disabled:cursor-not-allowed disabled:opacity-50"
         >
           {item.is_available ? 'Choose options' : 'Sold out'}
+          <span aria-hidden>→</span>
         </button>
       )}
     </div>
@@ -251,12 +252,12 @@ function BackBar({
   base: string;
 }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-[var(--site-muted)]">
-      <a href={`${base}/menu`} className="hover:text-[var(--site-primary)] hover:underline">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-2.5 text-[10px] tracking-[0.14em] text-ink-soft uppercase">
+      <a href={`${base}/menu`} className="hover:text-gold-deep">
         Menu
       </a>
-      <span aria-hidden>/</span>
-      <a href={categoryHref} className="hover:text-[var(--site-primary)] hover:underline">
+      <span aria-hidden>·</span>
+      <a href={categoryHref} className="hover:text-gold-deep">
         {categoryName}
       </a>
     </nav>
@@ -273,11 +274,11 @@ function BackLinks({
   base: string;
 }) {
   return (
-    <div className="mt-10 flex flex-wrap gap-4 border-t border-[var(--site-border)] pt-6 text-[14px]">
-      <a href={categoryHref} className="font-medium text-[var(--site-primary)] hover:underline">
+    <div className="mt-10 flex flex-wrap gap-6 border-t border-[rgb(24_23_20_/_0.18)] pt-6 text-[10px] tracking-[0.14em] uppercase">
+      <a href={categoryHref} className="text-gold-deep hover:underline">
         More {categoryName.toLowerCase()}
       </a>
-      <a href={`${base}/menu`} className="font-medium text-[var(--site-primary)] hover:underline">
+      <a href={`${base}/menu`} className="text-gold-deep hover:underline">
         The full menu
       </a>
     </div>

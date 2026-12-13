@@ -144,7 +144,7 @@ function EmptyDirectory() {
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
           href="/owner/register"
-          className="inline-flex h-11 items-center rounded-xl bg-terracotta-500 px-5 text-[14px] font-medium text-white transition hover:bg-terracotta-600"
+          className="inline-flex h-11 items-center rounded-xl bg-gold px-5 text-[14px] font-medium text-wine-dark transition hover:bg-gold-deep hover:text-paper"
         >
           Create an owner account
         </Link>

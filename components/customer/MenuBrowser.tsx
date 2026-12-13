@@ -79,7 +79,7 @@ export function MenuBrowser({
 
   return (
     <div>
-      <div className="site-sticky sticky top-16 z-30 -mx-5 mb-6 border-b border-[var(--site-border)] px-5 py-3 backdrop-blur-md">
+      <div className="sticky top-0 z-30 -mx-[clamp(24px,6vw,90px)] mb-10 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 px-[clamp(24px,6vw,90px)] py-3 backdrop-blur-md">
         <div className="relative">
           <svg
             viewBox="0 0 24 24"
@@ -98,7 +98,7 @@ export function MenuBrowser({
             type="search"
             placeholder="Search dishes, or try ‘vegan’"
             aria-label="Search the menu"
-            className="site-input h-10 w-full rounded-full border pr-3 pl-10 text-[15px]"
+            className="h-10 w-full border-b border-[rgb(24_23_20_/_0.22)] bg-transparent pr-3 pl-9 text-[14px] outline-none focus:border-gold"
           />
         </div>
 
@@ -122,7 +122,7 @@ export function MenuBrowser({
           its own results and a promo row above them is noise. */}
       {!searching && featured.length > 0 && activeCategory === 'all' ? (
         <section aria-labelledby="featured-heading" className="mb-10">
-          <h2 id="featured-heading" className="site-kicker">
+          <h2 id="featured-heading" className="eyebrow eyebrow-gold">
             Worth the trip
           </h2>
           <ul className="mt-3 -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0">
@@ -130,9 +130,9 @@ export function MenuBrowser({
               <li key={item.id} className="w-[74%] shrink-0 snap-start sm:w-auto">
                 <Link
                   href={`${base}/menu/${item.slug}`}
-                  className="group block overflow-hidden rounded-[var(--site-card-radius)]"
+                  className="group block"
                 >
-                  <span className="site-media relative block aspect-[5/4] bg-[var(--site-sunken)]">
+                  <span className="relative block aspect-[4/5] w-full overflow-hidden bg-cream">
                     {item.image_url ? (
                       <Image
                         src={item.image_url}
@@ -142,11 +142,10 @@ export function MenuBrowser({
                         className="object-cover transition duration-500 group-hover:scale-[1.03]"
                       />
                     ) : null}
-                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10">
-                      <span className="block text-[15px] leading-tight font-semibold text-white">{item.name}</span>
-                      <span className="mt-0.5 block text-[13px] font-medium text-white/85">
-                        {formatMoney(item.price_cents)}
-                      </span>
+                    <span className="absolute inset-0" style={{ background: 'linear-gradient(0deg, rgba(20,10,6,0.8), rgba(20,10,6,0.1))' }} aria-hidden />
+                    <span className="absolute inset-x-0 bottom-0 p-4">
+                      <span className="display-sm block text-white">{item.name}</span>
+                      <span className="mt-1 block text-[12px] text-gold">{formatMoney(item.price_cents)}</span>
                     </span>
                   </span>
                 </Link>
@@ -157,7 +156,7 @@ export function MenuBrowser({
       ) : null}
 
       {shown.length === 0 ? (
-        <p className="py-16 text-center text-sm text-[var(--site-muted)]">
+        <p className="text-body py-16 text-center text-ink-soft">
           Nothing matches “{search}”. Try another word.
         </p>
       ) : null}
@@ -165,15 +164,12 @@ export function MenuBrowser({
       <div className={menuStyle === 'editorial' ? 'space-y-16' : 'space-y-12'}>
         {shown.map((category) => (
           <section key={category.id} aria-labelledby={`cat-${category.id}`} id={`category-${category.id}`}>
-            <div className={menuStyle === 'editorial' ? 'mb-6 border-b border-[var(--site-border)] pb-4' : 'mb-4'}>
-              <h2
-                id={`cat-${category.id}`}
-                className={clsx('font-semibold', menuStyle === 'editorial' ? 'text-[1.9rem]' : 'text-[1.5rem]')}
-              >
+            <div className="mb-7 border-b border-[rgb(24_23_20_/_0.18)] pb-4">
+              <h2 id={`cat-${category.id}`} className="display-md">
                 {category.name}
               </h2>
               {category.description ? (
-                <p className="mt-1.5 max-w-prose text-[14px] text-[var(--site-muted)]">{category.description}</p>
+                <p className="text-body-sm mt-2 max-w-[52ch] text-ink-soft">{category.description}</p>
               ) : null}
             </div>
 
@@ -230,10 +226,10 @@ function CategoryChip({
       onClick={onClick}
       aria-pressed={active}
       className={clsx(
-        'h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+        'h-9 shrink-0 border px-3.5 text-[10px] tracking-[0.14em] whitespace-nowrap uppercase transition-colors',
         active
-          ? 'site-selected'
-          : 'bg-[var(--site-surface)] text-[var(--site-muted)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]',
+          ? 'border-ink bg-ink text-paper'
+          : 'border-[rgb(24_23_20_/_0.22)] text-ink-soft hover:border-ink hover:text-ink',
       )}
     >
       {children}
@@ -273,13 +269,13 @@ function DishCard({
       {item.dietary_tags.map((tag) => (
         <span
           key={tag}
-          className="rounded-full bg-[var(--site-secondary-soft)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--site-secondary)] uppercase"
+          className="border border-[rgb(24_23_20_/_0.2)] px-2 py-0.5 text-[9px] tracking-[0.14em] text-ink-soft uppercase"
         >
           {tag}
         </span>
       ))}
       {!item.is_available ? (
-        <span className="rounded-full bg-[var(--site-sunken)] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--site-muted)] uppercase">
+        <span className="border border-[rgb(24_23_20_/_0.2)] px-2 py-0.5 text-[9px] tracking-[0.14em] text-ink-soft uppercase">
           Sold out
         </span>
       ) : null}
@@ -288,16 +284,16 @@ function DishCard({
 
   if (menuStyle === 'bare' || layout === 'compact') {
     return (
-      <div className="flex items-baseline gap-3 rounded-lg px-3 py-3 transition hover:bg-[var(--site-sunken)]">
+      <div className="flex items-baseline gap-3 border-b border-[rgb(24_23_20_/_0.12)] px-1 py-4 transition hover:bg-cream/60">
         <Link href={href} className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-3">
-            <span className={clsx('text-[15.5px] font-semibold', !item.is_available && 'opacity-60')}>{item.name}</span>
-            <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+            <span className={clsx('text-[15px]', !item.is_available && 'opacity-55')}>{item.name}</span>
+            <span className="shrink-0 text-[13px] text-gold-deep">{formatMoney(item.price_cents)}</span>
           </span>
           {item.description ? (
-            <span className="mt-0.5 line-clamp-1 block text-[13px] text-[var(--site-muted)]">{item.description}</span>
+            <span className="text-body-sm mt-1 line-clamp-1 block text-ink-soft">{item.description}</span>
           ) : null}
-          <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags}</span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">{tags}</span>
         </Link>
         {quickAdd ? <QuickAdd onClick={onQuickAdd} name={item.name} /> : null}
       </div>
@@ -308,37 +304,35 @@ function DishCard({
     return (
       <div className="group">
         <Link href={href} className="block">
-          <span className="site-media relative block aspect-[16/10] bg-[var(--site-sunken)]">
+          <span className="relative block aspect-[4/5] w-full overflow-hidden bg-cream">
             {item.image_url ? (
               <Image
                 src={item.image_url}
                 alt={item.name}
                 fill
                 sizes="(max-width: 640px) 100vw, 50vw"
-                className="object-cover transition duration-700 group-hover:scale-[1.02]"
+                className="object-cover transition duration-700 group-hover:scale-[1.03]"
               />
             ) : null}
             {!item.is_available ? (
-              <span className="absolute inset-0 grid place-items-center bg-[color-mix(in_srgb,var(--site-bg)_62%,transparent)] text-[12px] font-semibold tracking-[0.2em] uppercase backdrop-blur-[1px]">
+              <span className="absolute inset-0 grid place-items-center bg-[color-mix(in_srgb,var(--color-paper)_72%,transparent)] text-[10px] tracking-[0.22em] uppercase backdrop-blur-[2px]">
                 Sold out
               </span>
             ) : null}
           </span>
-          <span className="mt-3 flex items-start justify-between gap-4">
+          <span className="mt-4 flex items-start justify-between gap-5 border-t border-[rgb(24_23_20_/_0.18)] pt-4">
             <span className="min-w-0">
-              <span className="block text-[19px] leading-snug font-semibold">{item.name}</span>
+              <span className={`display-sm block ${item.is_available ? '' : 'opacity-55'}`}>{item.name}</span>
               {item.description ? (
-                <span className="mt-1 block text-[14px] leading-relaxed text-[var(--site-muted)]">{item.description}</span>
+                <span className="text-body-sm mt-2 block max-w-[42ch] text-ink-soft">{item.description}</span>
               ) : null}
-              <span className="mt-2 flex flex-wrap items-center gap-1.5">{tags}</span>
+              <span className="mt-2.5 flex flex-wrap items-center gap-1.5">{tags}</span>
             </span>
-            <span className="shrink-0 pt-0.5 text-[15px] font-semibold text-[var(--site-primary)]">
-              {formatMoney(item.price_cents)}
-            </span>
+            <span className="shrink-0 pt-1 text-[13px] text-gold-deep">{formatMoney(item.price_cents)}</span>
           </span>
         </Link>
         {quickAdd ? (
-          <div className="mt-2.5">
+          <div className="mt-3">
             <QuickAdd onClick={onQuickAdd} name={item.name} wide />
           </div>
         ) : null}
@@ -349,8 +343,8 @@ function DishCard({
   if (layout === 'grid') {
     return (
       <div className="group relative">
-        <Link href={href} className="site-panel flex w-full flex-col overflow-hidden text-left transition hover:brightness-[0.98]">
-          <span className="site-media relative block aspect-[4/3] bg-[var(--site-sunken)]">
+        <Link href={href} className="flex w-full flex-col text-left">
+          <span className="relative block aspect-[4/5] w-full overflow-hidden bg-cream">
             {item.image_url ? (
               <Image
                 src={item.image_url}
@@ -361,14 +355,12 @@ function DishCard({
               />
             ) : null}
           </span>
-          <span className="flex flex-1 flex-col p-4">
+          <span className="flex flex-1 flex-col border-t border-[rgb(24_23_20_/_0.18)] pt-3.5">
             <span className="flex items-start justify-between gap-2">
-              <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
-              <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+              <span className="display-sm">{item.name}</span>
+              <span className="shrink-0 pt-1 text-[13px] text-gold-deep">{formatMoney(item.price_cents)}</span>
             </span>
-            <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-[var(--site-muted)]">
-              {item.description}
-            </span>
+            <span className="text-body-sm mt-2 line-clamp-2 block text-ink-soft">{item.description}</span>
             <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">{tags}</span>
           </span>
         </Link>
@@ -384,8 +376,8 @@ function DishCard({
   // Default: list, photograph beside the text.
   return (
     <div className="group relative">
-      <Link href={href} className="site-panel flex w-full gap-3.5 p-3 text-left transition hover:brightness-[0.98]">
-        <span className="site-media relative block size-24 shrink-0 bg-[var(--site-sunken)]">
+      <Link href={href} className="flex w-full gap-5 border-b border-[rgb(24_23_20_/_0.14)] pb-5 text-left">
+        <span className="relative block size-[104px] shrink-0 overflow-hidden bg-cream">
           {item.image_url ? (
             <Image
               src={item.image_url}
@@ -397,13 +389,11 @@ function DishCard({
           ) : null}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-start justify-between gap-2">
-            <span className="text-[16px] leading-snug font-semibold">{item.name}</span>
-            <span className="shrink-0 text-[14px] font-semibold">{formatMoney(item.price_cents)}</span>
+          <span className="flex items-start justify-between gap-3">
+            <span className="display-sm">{item.name}</span>
+            <span className="shrink-0 pt-1 text-[13px] text-gold-deep">{formatMoney(item.price_cents)}</span>
           </span>
-          <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-[var(--site-muted)]">
-            {item.description}
-          </span>
+          <span className="text-body-sm mt-1.5 line-clamp-2 block text-ink-soft">{item.description}</span>
           <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">{tags}</span>
         </span>
       </Link>
@@ -434,10 +424,9 @@ function QuickAdd({
       onClick={onClick}
       aria-label={`Add ${name} to your order`}
       className={clsx(
-        'site-on-fill grid place-items-center shadow-sm transition hover:brightness-95',
-        floating ? 'size-9 rounded-full' : 'h-9 px-3 text-[12.5px] font-semibold',
-        wide && 'w-full rounded-[var(--site-button-radius)]',
-        !floating && !wide && 'rounded-full',
+        'grid place-items-center bg-gold text-wine-dark transition hover:bg-gold-deep hover:text-white',
+        floating ? 'size-9' : 'h-10 px-4 text-[10px] tracking-[0.17em] uppercase',
+        wide && 'w-full',
       )}
     >
       {floating ? (

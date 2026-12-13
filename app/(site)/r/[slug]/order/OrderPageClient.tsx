@@ -127,19 +127,19 @@ export function OrderPageClient({
 
   if (lines.length === 0) {
     return (
-      <div className="container-page max-w-2xl py-16 text-center">
-        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--site-sunken)] text-[var(--site-muted)]">
+      <div className="mx-auto w-full max-w-[820px] px-[clamp(24px,6vw,90px)] py-[clamp(56px,8vw,110px)] text-center">
+        <div className="mx-auto grid size-14 place-items-center border border-gold text-gold-deep">
           <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 10h16M6 10V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M5 10v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
           </svg>
         </div>
-        <h1 className="mt-5 font-display text-2xl font-semibold text-ink-900">Your order is empty</h1>
-        <p className="mx-auto mt-2 max-w-sm text-[15px] text-ink-500">
+        <h1 className="display-lg mt-6">Your order is <em>empty.</em></h1>
+        <p className="text-body mx-auto mt-4 max-w-[38ch] text-ink-soft">
           Browse the menu and add a few things. You can order now or send it in when you sit down.
         </p>
         <Link
           href={`/r/${restaurantSlug}/menu`}
-          className="mt-6 inline-flex h-11 items-center rounded-xl site-cta px-5 text-sm font-semibold transition"
+          className="btn btn-gold mt-8"
         >
           Open the menu
         </Link>
@@ -148,35 +148,36 @@ export function OrderPageClient({
   }
 
   return (
-    <div className="container-page max-w-2xl pb-10">
-      <h1 className="mt-8 font-display text-[clamp(1.75rem,5vw,2.25rem)] leading-tight font-semibold text-ink-900">
-        Review your order
+    <div className="mx-auto w-full max-w-[820px] px-[clamp(24px,6vw,90px)] pt-[clamp(36px,5vw,72px)] pb-20">
+      <p className="eyebrow eyebrow-gold">Your order</p>
+      <h1 className="display-lg mt-4">
+        Review your <em>order.</em>
       </h1>
-      <p className="mt-2 text-[15px] text-ink-500">
+      <p className="text-body-sm mt-3 text-ink-soft">
         {lines.length} {lines.length === 1 ? 'item' : 'items'} · {formatMoney(subtotalCents)}
       </p>
 
-      <section className="mt-6 space-y-2.5">
+      <section className="mt-9 divide-y divide-[rgb(24_23_20_/_0.14)] border-y border-[rgb(24_23_20_/_0.18)]">
         {lines.map((line) => (
-          <article key={line.key} className="flex gap-3 rounded-2xl bg-[var(--site-surface)] p-3 ring-1 ring-[var(--site-border)]">
-            <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-[var(--site-sunken)]">
+          <article key={line.key} className="flex gap-4 py-5">
+            <div className="relative size-[72px] shrink-0 overflow-hidden bg-cream">
               {line.imageUrl ? (
                 <Image src={line.imageUrl} alt="" fill sizes="64px" className="object-cover" />
               ) : null}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-[15px] leading-snug font-semibold text-ink-900">{line.name}</h3>
-                <span className="shrink-0 text-[14px] font-semibold text-ink-700">
+                <h3 className="text-[15px] leading-snug">{line.name}</h3>
+                <span className="shrink-0 text-[13px] text-gold-deep">
                   {formatMoney(line.unitPriceCents * line.quantity)}
                 </span>
               </div>
               {line.options.length ? (
-                <p className="mt-0.5 text-[12.5px] text-ink-500">
+                <p className="text-body-sm mt-1 text-ink-soft">
                   {line.options.map((option) => option.name).join(' · ')}
                 </p>
               ) : null}
-              {line.notes ? <p className="mt-0.5 text-[12.5px] text-terracotta-700 italic">“{line.notes}”</p> : null}
+              {line.notes ? <p className="mt-1 text-[12px] text-gold-deep italic">“{line.notes}”</p> : null}
 
               <div className="mt-2 flex items-center justify-between">
                 <div className="flex items-center gap-1">
@@ -184,7 +185,7 @@ export function OrderPageClient({
                     type="button"
                     onClick={() => setQuantity(line.key, line.quantity - 1)}
                     aria-label={`Decrease ${line.name}`}
-                    className="grid size-7 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
+                    className="grid size-8 place-items-center border border-[rgb(24_23_20_/_0.22)] transition hover:bg-cream"
                   >
                     −
                   </button>
@@ -193,7 +194,7 @@ export function OrderPageClient({
                     type="button"
                     onClick={() => setQuantity(line.key, line.quantity + 1)}
                     aria-label={`Increase ${line.name}`}
-                    className="grid size-7 place-items-center rounded-full bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]"
+                    className="grid size-8 place-items-center border border-[rgb(24_23_20_/_0.22)] transition hover:bg-cream"
                   >
                     +
                   </button>
@@ -201,7 +202,7 @@ export function OrderPageClient({
                 <button
                   type="button"
                   onClick={() => remove(line.key)}
-                  className="text-[12.5px] font-medium text-ink-500 hover:text-red-700"
+                  className="text-[10px] tracking-[0.14em] text-ink-soft uppercase underline-offset-4 hover:text-red-700 hover:underline"
                 >
                   Remove
                 </button>
@@ -211,11 +212,11 @@ export function OrderPageClient({
         ))}
       </section>
 
-      <section className="mt-8 space-y-5">
+      <section className="mt-9 space-y-7">
         <div>
-          <h2 className="text-[13px] font-semibold tracking-wide text-[var(--site-text)] uppercase">When is this for?</h2>
+          <h2 className="eyebrow eyebrow-gold">When is this for?</h2>
           <SegmentedControl<Channel>
-            className="mt-2 w-full"
+            className="mt-4 w-full"
             value={channel}
             onChange={setChannel}
             options={[
@@ -224,7 +225,7 @@ export function OrderPageClient({
               { value: 'takeaway', label: 'Takeaway' },
             ]}
           />
-          <p className="mt-2 text-[13px] leading-relaxed text-ink-500">
+          <p className="text-body-sm mt-3 text-ink-soft">
             {channel === 'dine_in'
               ? 'We will bring it to your table. Add more whenever you like.'
               : channel === 'advance'
@@ -271,9 +272,9 @@ export function OrderPageClient({
           </Field>
         ) : null}
 
-        <div className="rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] ring-1 ring-[var(--site-border)]">
-          <p className="font-medium text-ink-900">Ordering as {customer.name}</p>
-          <p className="mt-0.5 text-ink-500">
+        <div className="border-y border-[rgb(24_23_20_/_0.18)] py-4 text-[13.5px]">
+          <p>Ordering as {customer.name}</p>
+          <p className="mt-1 text-ink-soft">
             {customer.email}
             {customer.phone ? ` · ${customer.phone}` : ''} — change these in your account.
           </p>
@@ -291,32 +292,32 @@ export function OrderPageClient({
       </section>
 
       {failure ? (
-        <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-[13.5px] text-red-800 ring-1 ring-red-600/20" role="alert">
+        <p className="mt-6 border-l-2 border-red-700 py-1 pl-4 text-[13px] text-red-800" role="alert">
           {failure}
         </p>
       ) : null}
 
-      <div className="mt-6 rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]">
-        <div className="flex items-center justify-between text-[13px] text-ink-500">
+      <div className="mt-8 border-t border-[rgb(24_23_20_/_0.18)] pt-5">
+        <div className="flex items-center justify-between text-[13px] text-ink-soft">
           <span>Subtotal</span>
           <span>{formatMoney(subtotalCents)}</span>
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-[13px] text-ink-500">
+        <div className="mt-2 flex items-center justify-between text-[13px] text-ink-soft">
           <span>Payment</span>
-          <span className="font-medium text-[var(--site-text)]">Settled at the restaurant</span>
+          <span className="text-ink">Settled at the restaurant</span>
         </div>
-        <div className="mt-3 flex items-center justify-between border-t border-[var(--site-border)] pt-3">
-          <span className="text-[15px] font-semibold text-ink-900">Total</span>
-          <span className="text-[17px] font-semibold text-ink-900">{formatMoney(subtotalCents)}</span>
+        <div className="mt-4 flex items-baseline justify-between border-t border-[rgb(24_23_20_/_0.18)] pt-4">
+          <span className="text-[10px] tracking-[0.17em] uppercase">Total</span>
+          <span className="display-sm">{formatMoney(subtotalCents)}</span>
         </div>
       </div>
 
-      <p className="mt-3 text-[12.5px] leading-relaxed text-ink-500">
+      <p className="text-body-sm mt-4 text-ink-soft">
         No card is taken online. You pay at the restaurant once we confirm your order — we will message you if
         anything needs to change.
       </p>
 
-      <Button size="lg" className="mt-4 w-full" loading={submitting} onClick={submit}>
+      <Button size="lg" className="btn btn-gold mt-6 w-full justify-center" loading={submitting} onClick={submit}>
         Send order to the kitchen
       </Button>
     </div>
@@ -335,41 +336,43 @@ function OrderConfirmation({
   restaurantSlug: string;
 }) {
   return (
-    <div className="container-page max-w-2xl py-12">
-      <div className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20">
+    <div className="mx-auto w-full max-w-[820px] px-[clamp(24px,6vw,90px)] py-[clamp(48px,7vw,96px)]">
+      <div className="mx-auto grid size-14 place-items-center border border-gold text-gold-deep">
         <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" d="m5 13 4 4L19 7" />
         </svg>
       </div>
-      <h1 className="mt-5 text-center font-display text-3xl font-semibold text-ink-900">Order sent</h1>
-      <p className="mx-auto mt-2 max-w-md text-center text-[15px] leading-relaxed text-ink-500">
+      <h1 className="display-lg mt-6 text-center">
+        Order <em>sent.</em>
+      </h1>
+      <p className="text-body mx-auto mt-4 max-w-[40ch] text-center text-ink-soft">
         {restaurantName} has your order. You can follow every step from your visits page — no refreshing needed.
       </p>
 
-      <div className="card mt-7 p-5">
-        <div className="flex items-center justify-between">
+      <div className="mt-9 border-y border-[rgb(24_23_20_/_0.18)] py-6">
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-ink-500 uppercase">Reference</p>
-            <p className="mt-1 font-display text-xl font-semibold text-ink-900">{order.reference}</p>
+            <p className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">Reference</p>
+            <p className="display-sm mt-1.5">{order.reference}</p>
           </div>
-          <span className="rounded-full bg-amber-50 px-3 py-1 text-[12px] font-medium text-amber-800 ring-1 ring-amber-600/20 ring-inset">
+          <span className="border border-[rgb(24_23_20_/_0.22)] px-3 py-1.5 text-[9px] tracking-[0.14em] text-ink-soft uppercase">
             Awaiting the kitchen
           </span>
         </div>
-        <dl className="mt-5 space-y-2 border-t border-[var(--site-border)] pt-4 text-[13.5px]">
+        <dl className="mt-6 space-y-2.5 text-[13.5px]">
           <div className="flex justify-between">
-            <dt className="text-ink-500">Type</dt>
-            <dd className="font-medium text-ink-900">
+            <dt className="text-ink-soft">Type</dt>
+            <dd>
               {order.channel === 'dine_in' ? 'At your table' : order.channel === 'advance' ? 'Before arrival' : 'Takeaway'}
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-ink-500">Total</dt>
-            <dd className="font-medium text-ink-900">{formatMoney(order.subtotal_cents)}</dd>
+            <dt className="text-ink-soft">Total</dt>
+            <dd>{formatMoney(order.subtotal_cents)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-ink-500">Confirmation to</dt>
-            <dd className="font-medium text-ink-900">{email}</dd>
+            <dt className="text-ink-soft">Confirmation to</dt>
+            <dd className="truncate pl-4">{email}</dd>
           </div>
         </dl>
       </div>

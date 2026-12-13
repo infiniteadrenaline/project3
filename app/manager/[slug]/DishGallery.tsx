@@ -152,7 +152,7 @@ export function DishGallery({
                 <Image src={image.url} alt="" fill sizes="120px" className="object-cover" unoptimized />
                 {image.is_primary ? (
                   <span
-                    className="absolute top-1 left-1 rounded bg-terracotta-500 px-1 py-0.5 text-[9px] font-bold text-white"
+                    className="absolute top-1 left-1 rounded bg-gold px-1 py-0.5 text-[9px] font-bold text-wine-dark"
                     title="Primary photo"
                   >
                     ★

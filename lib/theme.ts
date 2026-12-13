@@ -9,7 +9,7 @@
  */
 
 export type HomeLayout = 'classic' | 'split' | 'minimal';
-export type HeroStyle = 'image_overlay' | 'solid' | 'split' | 'banner';
+export type HeroStyle = 'editorial' | 'image_overlay' | 'solid' | 'split' | 'banner';
 export type MenuLayout = 'list' | 'grid' | 'compact';
 
 /**
@@ -65,6 +65,11 @@ export const HOME_LAYOUTS: { value: HomeLayout; label: string; hint: string }[] 
 ];
 
 export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = [
+  {
+    value: 'editorial',
+    label: 'Editorial',
+    hint: 'A full-bleed photo with the headline set over it, in the house style.',
+  },
   { value: 'image_overlay', label: 'Full-width photo', hint: 'Your photo across the top, headline beneath it.' },
   { value: 'solid', label: 'Solid colour', hint: 'Your primary colour as the backdrop.' },
   { value: 'split', label: 'Photo beside text', hint: 'Photo on one side, text on the other.' },
@@ -87,7 +92,7 @@ export const HERO_STYLES: { value: HeroStyle; label: string; hint: string }[] = 
  * Pure and shared: the storefront and the settings preview used to duplicate the
  * OR chain and could disagree about what the same settings render.
  */
-export type HeroTreatment = 'photo' | 'split' | 'banner' | 'solid';
+export type HeroTreatment = 'editorial' | 'photo' | 'split' | 'banner' | 'solid';
 
 export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment {
   if (layout === 'minimal') return 'solid';
@@ -99,6 +104,8 @@ export function resolveHero(layout: HomeLayout, style: HeroStyle): HeroTreatment
       return 'split';
     case 'banner':
       return 'banner';
+    case 'editorial':
+      return 'editorial';
     default:
       return 'photo';
   }
@@ -126,6 +133,7 @@ export type FontKey =
   | 'dm-serif'
   | 'anton'
   | 'inter'
+  | 'dm-sans'
   | 'space-grotesk'
   | 'georgia'
   | 'system'
@@ -151,6 +159,7 @@ export const FONTS: FontOption[] = [
   { key: 'anton', label: 'Anton (condensed poster)', stack: 'var(--font-poster), "Arial Narrow", sans-serif', kind: 'display' },
   { key: 'space-grotesk', label: 'Space Grotesk (geometric)', stack: 'var(--font-geometric), system-ui, sans-serif', kind: 'sans' },
   { key: 'inter', label: 'Inter (clean sans)', stack: 'var(--font-body), system-ui, sans-serif', kind: 'sans' },
+  { key: 'dm-sans', label: 'DM Sans (light humanist)', stack: 'var(--font-humanist), system-ui, sans-serif', kind: 'sans' },
   { key: 'system', label: 'System UI', stack: 'system-ui, -apple-system, "Segoe UI", sans-serif', kind: 'sans' },
   { key: 'helvetica', label: 'Helvetica', stack: 'Helvetica, Arial, sans-serif', kind: 'sans' },
   { key: 'courier', label: 'Courier', stack: '"Courier New", Courier, monospace', kind: 'mono' },
@@ -319,37 +328,39 @@ export type DesignPreset = {
  * string for a colour role means "derive it from the palette".
  */
 export const DESIGN_TOKEN_DEFAULTS = {
-  primaryColor: '#c2410c',
-  backgroundColor: '#fdfbf7',
-  buttonColor: '#c2410c',
+  // The house palette: gold accent, wine button, warm paper ground.
+  primaryColor: '#b99a5d',
+  backgroundColor: '#fbf8f1',
+  buttonColor: '#b99a5d',
   surfaceColor: '',
   textColor: '',
   borderColor: '',
   secondaryColor: '',
-  headingFont: 'fraunces',
-  bodyFont: 'inter',
-  accentFont: 'inter',
+  // Playfair over DM Sans, with the reference's tight display tracking.
+  headingFont: 'playfair',
+  bodyFont: 'dm-sans',
+  accentFont: 'dm-sans',
   typeScale: 1,
   bodySize: 1,
-  headingWeight: 600,
-  headingTracking: -0.02,
+  headingWeight: 500,
+  headingTracking: -0.045,
   headingCase: 'none',
-  surfaceTreatment: 'elevated',
+  surfaceTreatment: 'outlined',
   buttonStyle: 'solid',
-  buttonShape: 'rounded',
-  mediaShape: 'rounded',
-  navStyle: 'solid',
+  buttonShape: 'square',
+  mediaShape: 'square',
+  navStyle: 'transparent',
   texture: 'none',
   homeLayout: 'classic',
-  heroStyle: 'image_overlay',
+  heroStyle: 'editorial',
   menuLayout: 'list',
   menuColumns: 2,
-  menuStyle: 'cards',
+  menuStyle: 'editorial',
   dishLayout: 'editorial',
   galleryStyle: 'strip',
-  featuredStyle: 'cards',
+  featuredStyle: 'spotlight',
   eventsStyle: 'list',
-  hoursStyle: 'calendar',
+  hoursStyle: 'list',
 } as const satisfies Partial<ThemeSettings>;
 
 export const DESIGN_PRESETS: DesignPreset[] = [
@@ -630,7 +641,7 @@ export function resolveTheme(input: {
     navStyle: pick(input.nav_style, ['solid', 'transparent', 'centered'], 'solid'),
     texture: pick(input.texture, ['none', 'grain', 'dots', 'lines'], 'none'),
     homeLayout: pick(input.home_layout, ['classic', 'split', 'minimal'], 'classic'),
-    heroStyle: pick(input.hero_style, ['image_overlay', 'solid', 'split', 'banner'], 'image_overlay'),
+    heroStyle: pick(input.hero_style, ['editorial', 'image_overlay', 'solid', 'split', 'banner'], 'editorial'),
     heroHeadline: input.hero_headline ?? null,
     heroSubheadline: input.hero_subheadline ?? null,
     heroImageUrl: input.hero_image_url ?? null,

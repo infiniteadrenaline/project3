@@ -21,18 +21,18 @@ export default async function MenuPage({ params }: { params: Promise<{ slug: str
   return (
     <ToastProvider>
       <CartProvider>
-        <div className="container-page pt-8 pb-4">
-          <p className="site-accent text-[11px] font-semibold tracking-[0.24em] uppercase">The menu</p>
-          <h1 className="mt-2 text-[clamp(2rem,6vw,2.75rem)] leading-tight font-semibold">
-            What we are cooking
+        <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] pt-[clamp(48px,7vw,96px)] pb-8">
+          <p className="eyebrow eyebrow-gold">The menu</p>
+          <h1 className="display-xl mt-5 max-w-[16ch]">
+            What we are <em>cooking.</em>
           </h1>
-          <p className="site-muted mt-3 max-w-xl text-[15px] leading-relaxed">
+          <p className="text-body mt-6 max-w-[46ch] text-ink-soft">
             {itemCount} dishes across {categories.length} sections. Tap anything to see it in full, customise it, and
             send it to the kitchen — before you arrive or while you are sitting at the table.
           </p>
         </div>
 
-        <div className="container-page pb-10">
+        <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] pb-16">
           <MenuBrowser
             categories={categories}
             acceptsOrders={restaurant.acceptsOrders}

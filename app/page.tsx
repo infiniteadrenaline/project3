@@ -61,7 +61,7 @@ export default async function PlatformLandingPage() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               href="/restaurant"
-              className="inline-flex h-12 items-center rounded-xl bg-terracotta-500 px-6 text-[15px] font-medium text-white shadow-sm transition hover:bg-terracotta-600"
+              className="inline-flex h-12 items-center rounded-xl bg-gold px-6 text-[15px] font-medium text-wine-dark shadow-sm transition hover:bg-gold-deep hover:text-paper"
             >
               Browse restaurants
             </Link>

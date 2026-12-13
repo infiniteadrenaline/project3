@@ -44,8 +44,8 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
   const sections: Record<SectionKey, React.ReactNode> = {
     actions: (
-      <section key="actions" data-section="actions" className="container-page relative z-10 -mt-8">
-        <div className="grid gap-3 sm:grid-cols-3">
+      <section key="actions" data-section="actions" className="relative z-10 w-full">
+        <div className="mx-auto grid w-full max-w-[1500px] gap-px bg-[rgb(24_23_20_/_0.12)] px-[clamp(24px,6vw,90px)] sm:grid-cols-3">
           <ActionCard
             href={`${base}/chat`}
             title="Ask about a table"
@@ -73,142 +73,163 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
     ),
 
     featured: featured.length ? (
-      <section key="featured" data-section="featured" className="container-page mt-16">
-        <FeaturedDishes items={featured} base={base} style={theme.featuredStyle} />
+      <section key="featured" data-section="featured" className="w-full bg-cream">
+        <div className="band mx-auto w-full max-w-[1500px]">
+          <FeaturedDishes items={featured} base={base} style={theme.featuredStyle} />
+        </div>
       </section>
     ) : null,
 
     events: events.length ? (
-      <section key="events" data-section="events" className="container-page mt-16">
-        <EventsSection events={events} style={theme.eventsStyle} />
+      <section key="events" data-section="events" className="w-full">
+        <div className="band mx-auto w-full max-w-[1500px]">
+          <EventsSection events={events} style={theme.eventsStyle} />
+        </div>
       </section>
     ) : null,
 
     about: (
-      <section key="about" data-section="about" className="container-page mt-16">
-        <div className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+      <section key="about" data-section="about" className="w-full">
+        <div className="band mx-auto grid w-full max-w-[1500px] items-center gap-x-[clamp(40px,7vw,110px)] gap-y-12 lg:grid-cols-[0.72fr_1.1fr]">
+          {/* Left: the label and the address, held quiet. */}
           <div>
-            <h2>The room</h2>
-            <p className="site-body mt-4 max-w-prose text-[15.5px] leading-relaxed">{restaurant.description}</p>
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
-              <Stat label="Cuisine" value={restaurant.cuisine ?? '—'} />
-              <Stat label="Price" value={restaurant.priceRange ?? '—'} />
-              <Stat label="Largest party online" value={`${restaurant.reservation.maxPartySize} guests`} />
+            <p className="eyebrow eyebrow-gold">The room</p>
+            <p className="text-lead mt-5 max-w-[26ch]">
+              {restaurant.tagline ?? 'A table, a menu, and someone to talk to.'}
+            </p>
+            <dl className="mt-9 divide-y divide-[rgb(24_23_20_/_0.18)] border-y border-[rgb(24_23_20_/_0.18)]">
+              <DetailRow label="Cuisine" value={restaurant.cuisine ?? '—'} />
+              <DetailRow label="Price" value={restaurant.priceRange ?? '—'} />
+              <DetailRow label="Largest party" value={`${restaurant.reservation.maxPartySize} guests`} />
+              {restaurant.addressLine1 ? (
+                <DetailRow
+                  label="Find us"
+                  value={[restaurant.addressLine1, restaurant.city].filter(Boolean).join(', ')}
+                />
+              ) : null}
+              {restaurant.phone ? (
+                <DetailRow
+                  label="Call"
+                  value={
+                    <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className="hover:text-gold-deep">
+                      {restaurant.phone}
+                    </a>
+                  }
+                />
+              ) : null}
             </dl>
-            <p className="mt-6 rounded-xl px-4 py-3 text-[13px] leading-relaxed" style={{ background: 'var(--site-primary-soft)' }}>
+            <p className="text-body-sm mt-7 max-w-[36ch] text-ink-soft">
               Larger group, a celebration, or a table at short notice?{' '}
-              <Link href={`${base}/chat`} className="font-medium underline underline-offset-2">
+              <Link href={`${base}/chat`} className="text-gold-deep underline underline-offset-4">
                 Message us
               </Link>{' '}
               and a real person will answer.
             </p>
           </div>
-          {restaurant.addressLine1 || restaurant.phone ? (
-            <div className="site-panel self-start p-5">
-              <h3 className="text-[13px] font-semibold tracking-[0.16em] uppercase">Find us</h3>
-              <address className="mt-2.5 text-[14.5px] leading-relaxed not-italic">
-                {[restaurant.addressLine1, restaurant.addressLine2, restaurant.city, restaurant.postalCode]
-                  .filter(Boolean)
-                  .map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-              </address>
-              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[13.5px]">
-                {restaurant.phone ? (
-                  <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className="font-medium text-[var(--site-primary)] hover:underline">
-                    {restaurant.phone}
-                  </a>
-                ) : null}
-                {restaurant.mapsUrl ? (
-                  <a href={restaurant.mapsUrl} target="_blank" rel="noreferrer" className="font-medium text-[var(--site-primary)] hover:underline">
-                    Directions ↗
-                  </a>
-                ) : null}
+
+          {/* Right: the photograph with the note card hanging off its corner. */}
+          <div className="relative">
+            {restaurant.heroImageUrl ? (
+              <div className="relative aspect-[4/5] w-full overflow-hidden bg-cream sm:aspect-[4/3] lg:aspect-[5/6]">
+                <Image
+                  src={restaurant.heroImageUrl}
+                  alt=""
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 55vw"
+                  className="object-cover"
+                />
               </div>
+            ) : (
+              <div className="aspect-[4/3] w-full bg-cream" />
+            )}
+            <div className="note-card absolute right-[-10px] bottom-[-30px] max-w-[260px] sm:right-[-24px] sm:bottom-[-38px]">
+              <p className="eyebrow text-gold">{now.open ? 'Open now' : 'Closed'}</p>
+              <p className="mt-2.5 text-[14px] leading-[1.6] text-white/90">{now.label}</p>
+              {restaurant.addressLine1 ? (
+                <a
+                  href={restaurant.mapsUrl ?? '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex items-center gap-2 text-[11px] tracking-[0.14em] uppercase underline-offset-4 hover:underline"
+                >
+                  Directions <span aria-hidden>↗</span>
+                </a>
+              ) : null}
             </div>
-          ) : null}
+          </div>
         </div>
       </section>
     ),
 
     hours: calendarMonth ? (
-      <section key="hours" data-section="hours" className="container-page mt-16">
-        {theme.hoursStyle === 'list' ? (
-          <HoursList
-            calendar={calendar}
-            todayLabel={today?.open ? `Today, ${formatTime(today.opensAt)} – ${formatTime(today.closesAt)}` : 'Closed today'}
-            base={base}
-            address={restaurant.addressLine1}
-            city={restaurant.city}
-            mapsUrl={restaurant.mapsUrl}
-          />
-        ) : (
-          <div>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <h2>When we&rsquo;re open</h2>
-                <p className="mt-1.5 text-sm text-[var(--site-muted)]">
-                  {today?.open ? `Today, ${formatTime(today.opensAt)} – ${formatTime(today.closesAt)}` : 'Closed today'}
-                </p>
+      <section key="hours" data-section="hours" className="w-full bg-cream">
+        <div className="band mx-auto w-full max-w-[1500px]">
+          {theme.hoursStyle === 'list' ? (
+            <HoursList
+              calendar={calendar}
+              todayLabel={today?.open ? `Today, ${formatTime(today.opensAt)} – ${formatTime(today.closesAt)}` : 'Closed today'}
+              base={base}
+              address={restaurant.addressLine1}
+              city={restaurant.city}
+              mapsUrl={restaurant.mapsUrl}
+            />
+          ) : (
+            <div>
+              <div className="flex items-end justify-between gap-6">
+                <div>
+                  <p className="eyebrow eyebrow-gold">Opening hours</p>
+                  <h2 className="display-lg mt-4">
+                    When we&rsquo;re <em>open.</em>
+                  </h2>
+                  <p className="text-body-sm mt-3 text-ink-soft">
+                    {today?.open ? `Today, ${formatTime(today.opensAt)} – ${formatTime(today.closesAt)}` : 'Closed today'}
+                  </p>
+                </div>
+                <Link href={`${base}/hours`} className="text-body-sm shrink-0 text-gold-deep underline underline-offset-4">
+                  Full schedule
+                </Link>
               </div>
-              <Link href={`${base}/hours`} className="site-accent shrink-0 text-[13px] font-medium hover:underline">
-                Full schedule →
-              </Link>
+
+              <OpeningCalendar slug={restaurant.slug} initial={calendarMonth} className="mt-10" />
+
+              {restaurant.addressLine1 ? (
+                <a
+                  href={restaurant.mapsUrl ?? '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-6 flex items-center justify-between border-t border-[rgb(24_23_20_/_0.18)] pt-5 text-[13px] transition hover:text-gold-deep"
+                >
+                  <span>
+                    {restaurant.addressLine1}
+                    {restaurant.city ? `, ${restaurant.city}` : ''}
+                  </span>
+                  <span aria-hidden>↗</span>
+                </a>
+              ) : null}
             </div>
-
-            <OpeningCalendar slug={restaurant.slug} initial={calendarMonth} className="mt-5" />
-
-            {restaurant.addressLine1 ? (
-              <a
-                href={restaurant.mapsUrl ?? '#'}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition hover:brightness-95"
-                style={{ background: 'var(--site-primary-soft)' }}
-              >
-                <span>
-                  {restaurant.addressLine1}
-                  {restaurant.city ? `, ${restaurant.city}` : ''}
-                </span>
-                <span aria-hidden>↗</span>
-              </a>
-            ) : null}
-          </div>
-        )}
+          )}
+        </div>
       </section>
     ) : null,
 
     dineIn: (
-      <section key="dineIn" data-section="dineIn" className="container-page mt-16">
-        <div
-          className="relative overflow-hidden rounded-[var(--site-card-radius)] px-6 py-12 text-center sm:px-12 sm:py-16"
-          style={{ background: 'var(--site-text)' }}
-        >
-          <div className="absolute inset-0 opacity-[0.16]" aria-hidden>
-            <div className="absolute -top-24 -left-16 size-72 rounded-full blur-3xl" style={{ background: 'var(--site-primary)' }} />
-            <div className="absolute -right-16 -bottom-24 size-72 rounded-full blur-3xl" style={{ background: 'var(--site-primary-strong)' }} />
+      <section key="dineIn" data-section="dineIn" className="w-full bg-wine-dark">
+        <div className="band mx-auto grid w-full max-w-[1500px] items-center gap-x-[clamp(40px,7vw,110px)] gap-y-10 lg:grid-cols-[1fr_auto]">
+          <div>
+            <p className="eyebrow text-gold">At the table</p>
+            <h2 className="display-lg mt-5 text-white">
+              Already <em>seated?</em>
+            </h2>
+            <p className="text-body mt-5 max-w-[46ch] text-white/75">
+              Scan the QR code on your table to order another round without waiting for a waiter. Your order goes
+              straight to the kitchen and you can follow it as it is prepared.
+            </p>
           </div>
-          <h2 className="relative" style={{ color: 'var(--site-bg)' }}>
-            Already seated?
-          </h2>
-          <p className="relative mx-auto mt-3 max-w-md text-[15px] leading-relaxed" style={{ color: 'var(--site-bg)', opacity: 0.85 }}>
-            Scan the QR code on your table to order another round without waiting for a waiter.
-          </p>
-          <div className="relative mt-7 flex flex-wrap justify-center gap-3">
-            <Link
-              href={`${base}/order?channel=dine_in`}
-              className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold transition hover:brightness-95"
-              style={{ background: 'var(--site-bg)', color: 'var(--site-text)' }}
-            >
-              Order at my table
+          <div className="flex flex-wrap gap-3">
+            <Link href={`${base}/order?channel=dine_in`} className="btn btn-light">
+              Order at my table <span aria-hidden>→</span>
             </Link>
-            <Link
-              href={`${base}/my`}
-              className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold ring-1 transition hover:brightness-125"
-              style={{ color: 'var(--site-bg)', borderColor: 'var(--site-bg)' }}
-            >
+            <Link href={`${base}/my`} className="btn btn-outline-light">
               Track my orders
             </Link>
           </div>
@@ -246,34 +267,70 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
  */
 function FeaturedDishes({ items, base, style }: { items: MenuItem[]; base: string; style: string }) {
   const heading = (
-    <div className="flex items-end justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-6">
       <div>
-        <h2>From the kitchen</h2>
-        <p className="mt-1.5 text-sm text-[var(--site-muted)]">What we are proudest of this week.</p>
+        <p className="eyebrow eyebrow-gold">From the kitchen</p>
+        <h2 className="display-xl mt-5 max-w-[18ch]">
+          What we are <em>proudest of.</em>
+        </h2>
       </div>
-      <Link href={`${base}/menu`} className="site-accent hidden shrink-0 text-sm font-medium hover:underline sm:block">
-        Full menu →
+      <Link
+        href={`${base}/menu`}
+        className="btn btn-outline shrink-0"
+      >
+        Full menu <span aria-hidden>→</span>
       </Link>
     </div>
+  );
+
+  // A numbered plate: portrait crop, the index in the corner, the name beneath.
+  // The number is what turns three dishes into a sequence rather than a grid.
+  const plate = (item: MenuItem, index: number) => (
+    <Link key={item.id} href={`${base}/menu/${item.slug}`} className="group block">
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-wine-dark">
+        {item.image_url ? (
+          <Image
+            src={item.image_url}
+            alt={item.name}
+            fill
+            sizes="(max-width: 640px) 82vw, (max-width: 1024px) 45vw, 30vw"
+            className="object-cover transition duration-700 group-hover:scale-[1.04]"
+          />
+        ) : null}
+        <span className="absolute top-3.5 left-3.5 grid size-7 place-items-center rounded-full bg-white/90 text-[9px] tracking-[0.1em] text-ink">
+          {String(index + 1).padStart(2, '0')}
+        </span>
+      </div>
+      <div className="mt-4 flex items-baseline justify-between gap-4">
+        <h3 className="display-sm text-white">{item.name}</h3>
+        <span className="shrink-0 text-[13px] text-gold">{formatMoney(item.price_cents)}</span>
+      </div>
+      {item.description ? (
+        <p className="text-body-sm mt-1.5 line-clamp-2 text-white/65">{item.description}</p>
+      ) : null}
+    </Link>
   );
 
   if (style === 'list') {
     return (
       <div>
         {heading}
-        <ul className="mt-6 divide-y divide-[var(--site-border)]">
-          {items.map((item) => (
+        <ul className="mt-12 divide-y divide-white/15 border-y border-white/15">
+          {items.map((item, index) => (
             <li key={item.id}>
-              <Link href={`${base}/menu/${item.slug}`} className="group flex items-baseline gap-4 py-4">
-                <span className="min-w-0 flex-1">
-                  <span className="text-[17px] font-semibold">{item.name}</span>
+              <Link href={`${base}/menu/${item.slug}`} className="group grid grid-cols-[auto_1fr_auto] items-baseline gap-5 py-5">
+                <span className="text-[9px] tracking-[0.14em] text-white/40">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span className="min-w-0">
+                  <span className="display-sm block text-white transition-colors group-hover:text-gold">
+                    {item.name}
+                  </span>
                   {item.description ? (
-                    <span className="mt-1 block line-clamp-1 text-[13.5px] text-[var(--site-muted)]">{item.description}</span>
+                    <span className="text-body-sm mt-1 line-clamp-1 block text-white/60">{item.description}</span>
                   ) : null}
                 </span>
-                <span className="shrink-0 text-[15px] font-semibold text-[var(--site-primary)]">
-                  {formatMoney(item.price_cents)}
-                </span>
+                <span className="shrink-0 text-[13px] text-gold">{formatMoney(item.price_cents)}</span>
               </Link>
             </li>
           ))}
@@ -287,9 +344,9 @@ function FeaturedDishes({ items, base, style }: { items: MenuItem[]; base: strin
     return (
       <div>
         {heading}
-        <div className="mt-6 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-          <Link href={`${base}/menu/${hero.slug}`} className="group relative block overflow-hidden rounded-[var(--site-card-radius)]">
-            <span className="relative block aspect-[4/3] bg-[var(--site-sunken)] sm:aspect-[16/11]">
+        <div className="mt-12 grid gap-10 lg:grid-cols-[1.55fr_1fr] lg:gap-14">
+          <Link href={`${base}/menu/${hero.slug}`} className="group block">
+            <div className="relative aspect-[4/5] w-full overflow-hidden bg-wine-dark sm:aspect-[16/12]">
               {hero.image_url ? (
                 <Image
                   src={hero.image_url}
@@ -299,42 +356,21 @@ function FeaturedDishes({ items, base, style }: { items: MenuItem[]; base: strin
                   className="object-cover transition duration-700 group-hover:scale-[1.03]"
                 />
               ) : null}
-            </span>
-            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-5 pt-16">
-              <span className="block text-[clamp(1.4rem,3vw,2rem)] leading-tight font-semibold text-white">{hero.name}</span>
-              {hero.description ? (
-                <span className="mt-1.5 line-clamp-2 block max-w-md text-[14px] leading-snug text-white/80">{hero.description}</span>
-              ) : null}
-              <span className="mt-2 block text-[15px] font-semibold text-white">{formatMoney(hero.price_cents)}</span>
-            </span>
+              <span className="absolute top-4 left-4 grid size-8 place-items-center rounded-full bg-white/90 text-[9px] text-ink">
+                01
+              </span>
+            </div>
+            <div className="mt-5 flex items-baseline justify-between gap-4">
+              <h3 className="display-md text-white">{hero.name}</h3>
+              <span className="shrink-0 text-[15px] text-gold">{formatMoney(hero.price_cents)}</span>
+            </div>
+            {hero.description ? (
+              <p className="text-body mt-2 max-w-[52ch] text-white/70">{hero.description}</p>
+            ) : null}
           </Link>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            {rest.map((item) => (
-              <Link key={item.id} href={`${base}/menu/${item.slug}`} className="group flex gap-3.5">
-                <span className="site-media relative block size-28 shrink-0 bg-[var(--site-sunken)]">
-                  {item.image_url ? (
-                    <Image
-                      src={item.image_url}
-                      alt={item.name}
-                      fill
-                      sizes="112px"
-                      className="object-cover transition duration-500 group-hover:scale-105"
-                    />
-                  ) : null}
-                </span>
-                <span className="min-w-0 flex-1 py-1">
-                  <span className="block text-[16px] leading-snug font-semibold">{item.name}</span>
-                  {item.description ? (
-                    <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-[var(--site-muted)]">
-                      {item.description}
-                    </span>
-                  ) : null}
-                  <span className="mt-1.5 block text-[14px] font-semibold text-[var(--site-primary)]">
-                    {formatMoney(item.price_cents)}
-                  </span>
-                </span>
-              </Link>
-            ))}
+
+          <div className="grid content-start gap-7 sm:grid-cols-2 lg:grid-cols-1">
+            {rest.map((item, index) => plate(item, index + 1))}
           </div>
         </div>
       </div>
@@ -344,32 +380,12 @@ function FeaturedDishes({ items, base, style }: { items: MenuItem[]; base: strin
   return (
     <div>
       {heading}
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        {items.map((item) => (
-          <Link
-            key={item.id}
-            href={`${base}/menu/${item.slug}`}
-            className="site-panel group overflow-hidden transition hover:brightness-[0.98]"
-          >
-            <div className="site-media relative aspect-[4/3] bg-[var(--site-sunken)]">
-              {item.image_url ? (
-                <Image
-                  src={item.image_url}
-                  alt={item.name}
-                  fill
-                  sizes="(max-width: 640px) 100vw, 33vw"
-                  className="object-cover transition duration-500 group-hover:scale-[1.04]"
-                />
-              ) : null}
-            </div>
-            <div className="flex items-start justify-between gap-3 px-4 py-3.5">
-              <div className="min-w-0">
-                <h3 className="truncate text-[17px] font-semibold">{item.name}</h3>
-                <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[var(--site-muted)]">{item.description}</p>
-              </div>
-              <span className="shrink-0 pt-0.5 text-sm font-semibold">{formatMoney(item.price_cents)}</span>
-            </div>
-          </Link>
+      {/* Scroll-snap on mobile so three portraits read as a strip, not a stack. */}
+      <div className="mt-12 -mx-[var(--space-band-x)] flex snap-x snap-mandatory gap-6 overflow-x-auto px-[var(--space-band-x)] pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
+        {items.map((item, index) => (
+          <div key={item.id} className="w-[82vw] shrink-0 snap-start sm:w-auto">
+            {plate(item, index)}
+          </div>
         ))}
       </div>
     </div>
@@ -392,45 +408,55 @@ function EventsSection({ events, style }: { events: RestaurantEvent[]; style: st
   };
   const timeLabel = (event: RestaurantEvent) => (event.starts_at ? formatWallClock(event.starts_at) : null);
 
+  const heading = (
+    <div className="flex flex-wrap items-end justify-between gap-6">
+      <div>
+        <p className="eyebrow eyebrow-gold">What&rsquo;s on</p>
+        <h2 className="display-xl mt-5 max-w-[18ch]">
+          Nights worth <em>clearing your diary for.</em>
+        </h2>
+      </div>
+    </div>
+  );
+
   if (style === 'poster') {
     return (
       <div>
-        <h2>What&rsquo;s on</h2>
-        <p className="mt-1.5 text-sm text-[var(--site-muted)]">Nights worth clearing your diary for.</p>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+        {heading}
+        <ul className="mt-12 grid gap-6 sm:grid-cols-2">
           {events.map((event) => (
-            <li key={event.id}>
-              <div className="group relative overflow-hidden rounded-[var(--site-card-radius)]">
-                <div className="relative aspect-[4/5] bg-[var(--site-sunken)] sm:aspect-[4/3]">
-                  {event.image_url ? (
-                    <Image
-                      src={event.image_url}
-                      alt={event.title}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 50vw"
-                      className="object-cover transition duration-700 group-hover:scale-[1.03]"
-                    />
-                  ) : (
-                    <div className="size-full" style={{ background: 'var(--site-primary)' }} />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-                  <div className="absolute inset-x-0 bottom-0 p-5">
-                    <p className="text-[11px] font-semibold tracking-[0.2em] text-white/80 uppercase">
-                      {dateLabel(event)}
-                      {timeLabel(event) ? ` · ${timeLabel(event)}` : ''}
+            <li key={event.id} className="group">
+              <div className="relative aspect-[4/5] w-full overflow-hidden bg-cream sm:aspect-[4/3]">
+                {event.image_url ? (
+                  <Image
+                    src={event.image_url}
+                    alt={event.title}
+                    fill
+                    sizes="(max-width: 640px) 100vw, 50vw"
+                    className="object-cover transition duration-700 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <div className="size-full bg-wine" />
+                )}
+                <div
+                  className="absolute inset-0"
+                  style={{ background: 'linear-gradient(0deg, rgba(20,10,6,0.82), rgba(20,10,6,0.22))' }}
+                  aria-hidden
+                />
+                <div className="absolute inset-x-0 bottom-0 p-6">
+                  <p className="eyebrow text-white/75">
+                    {dateLabel(event)}
+                    {timeLabel(event) ? ` · ${timeLabel(event)}` : ''}
+                  </p>
+                  <h3 className="display-md mt-2 text-white">{event.title}</h3>
+                  {event.summary ? (
+                    <p className="text-body-sm mt-2 line-clamp-2 text-white/75">{event.summary}</p>
+                  ) : null}
+                  {event.price_note ? (
+                    <p className="mt-3 inline-block border border-white/35 px-2.5 py-1 text-[10px] tracking-[0.12em] text-white uppercase">
+                      {event.price_note}
                     </p>
-                    <h3 className="mt-1.5 text-[clamp(1.3rem,3vw,1.75rem)] leading-tight font-semibold text-white">
-                      {event.title}
-                    </h3>
-                    {event.summary ? (
-                      <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-snug text-white/80">{event.summary}</p>
-                    ) : null}
-                    {event.price_note ? (
-                      <p className="mt-2 inline-block rounded-full bg-white/15 px-2.5 py-1 text-[11.5px] font-semibold text-white backdrop-blur">
-                        {event.price_note}
-                      </p>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
               </div>
             </li>
@@ -443,29 +469,26 @@ function EventsSection({ events, style }: { events: RestaurantEvent[]; style: st
   if (style === 'cards') {
     return (
       <div>
-        <h2>What&rsquo;s on</h2>
-        <p className="mt-1.5 text-sm text-[var(--site-muted)]">Nights worth clearing your diary for.</p>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {heading}
+        <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
-            <li key={event.id} className="site-panel overflow-hidden">
+            <li key={event.id} className="border-t border-[rgb(24_23_20_/_0.18)] pt-5">
               {event.image_url ? (
-                <div className="site-media relative aspect-[16/10] bg-[var(--site-sunken)]">
+                <div className="relative mb-5 aspect-[16/10] w-full overflow-hidden bg-cream">
                   <Image src={event.image_url} alt={event.title} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />
                 </div>
               ) : null}
-              <div className="p-4">
-                <p className="site-eyebrow text-[11px] font-semibold tracking-[0.16em] text-[var(--site-primary)] uppercase">
-                  {dateLabel(event)}
-                  {timeLabel(event) ? ` · ${timeLabel(event)}` : ''}
-                </p>
-                <h3 className="mt-1.5 text-[17px] leading-snug font-semibold">{event.title}</h3>
-                {event.summary ? (
-                  <p className="mt-1.5 line-clamp-3 text-[13.5px] leading-relaxed text-[var(--site-muted)]">{event.summary}</p>
-                ) : null}
-                {event.price_note ? (
-                  <p className="mt-2 text-[13px] font-semibold text-[var(--site-primary)]">{event.price_note}</p>
-                ) : null}
-              </div>
+              <p className="eyebrow eyebrow-gold">
+                {dateLabel(event)}
+                {timeLabel(event) ? ` · ${timeLabel(event)}` : ''}
+              </p>
+              <h3 className="display-sm mt-2.5">{event.title}</h3>
+              {event.summary ? (
+                <p className="text-body-sm mt-2 line-clamp-3 text-ink-soft">{event.summary}</p>
+              ) : null}
+              {event.price_note ? (
+                <p className="mt-2.5 text-[11px] tracking-[0.12em] text-gold-deep uppercase">{event.price_note}</p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -475,25 +498,20 @@ function EventsSection({ events, style }: { events: RestaurantEvent[]; style: st
 
   return (
     <div>
-      <h2>What&rsquo;s on</h2>
-      <p className="mt-1.5 text-sm text-[var(--site-muted)]">Nights worth clearing your diary for.</p>
-      <ul className="mt-6 divide-y divide-[var(--site-border)]">
+      {heading}
+      <ul className="mt-12 divide-y divide-[rgb(24_23_20_/_0.18)] border-y border-[rgb(24_23_20_/_0.18)]">
         {events.map((event) => (
-          <li key={event.id} className="flex gap-4 py-4 sm:gap-6">
-            <div className="w-20 shrink-0 sm:w-28">
-              <p className="site-eyebrow text-[11px] font-semibold tracking-[0.14em] text-[var(--site-primary)] uppercase">
-                {dateLabel(event)}
-              </p>
-              {timeLabel(event) ? <p className="mt-1 text-[13px] font-medium text-[var(--site-muted)]">{timeLabel(event)}</p> : null}
+          <li key={event.id} className="grid grid-cols-[86px_1fr] items-baseline gap-5 py-5 sm:grid-cols-[130px_1fr_auto] sm:gap-8">
+            <div>
+              <p className="text-[9px] tracking-[0.17em] text-gold-deep uppercase">{dateLabel(event)}</p>
+              {timeLabel(event) ? <p className="text-body-sm mt-1 text-ink-soft">{timeLabel(event)}</p> : null}
             </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-[17px] leading-snug font-semibold">{event.title}</h3>
-              {event.summary ? (
-                <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--site-muted)]">{event.summary}</p>
-              ) : null}
+            <div className="min-w-0">
+              <h3 className="display-sm">{event.title}</h3>
+              {event.summary ? <p className="text-body-sm mt-1.5 text-ink-soft">{event.summary}</p> : null}
             </div>
             {event.price_note ? (
-              <p className="hidden shrink-0 self-center text-[13px] font-semibold text-[var(--site-primary)] sm:block">
+              <p className="hidden shrink-0 self-center text-[11px] tracking-[0.12em] text-gold-deep uppercase sm:block">
                 {event.price_note}
               </p>
             ) : null}
@@ -527,42 +545,47 @@ function HoursList({
   mapsUrl: string | null;
 }) {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_0.8fr]">
+    <div className="grid gap-12 lg:grid-cols-[1fr_0.75fr] lg:gap-[clamp(40px,7vw,110px)]">
       <div>
-        <h2>When we&rsquo;re open</h2>
-        <p className="mt-1.5 text-sm text-[var(--site-muted)]">{todayLabel}</p>
-        <ul className="mt-5 divide-y divide-[var(--site-border)]">
+        <p className="eyebrow eyebrow-gold">Opening hours</p>
+        <h2 className="display-lg mt-5">
+          When we&rsquo;re <em>open.</em>
+        </h2>
+        <p className="text-body-sm mt-4 text-ink-soft">{todayLabel}</p>
+        <ul className="mt-8 divide-y divide-[rgb(24_23_20_/_0.18)] border-y border-[rgb(24_23_20_/_0.18)]">
           {calendar.slice(0, 7).map((day, index) => {
             const date = new Date(`${day.date}T12:00:00`);
             return (
-              <li key={day.date} className="flex items-baseline justify-between gap-4 py-3">
-                <span className={index === 0 ? 'font-semibold' : 'text-[var(--site-muted)]'}>
-                  {index === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}
-                  <span className="ml-2 text-[12.5px] font-normal text-[var(--site-muted)]">
+              <li key={day.date} className="flex items-baseline justify-between gap-4 py-3.5">
+                <span className={index === 0 ? '' : 'text-ink-soft'}>
+                  <span className="text-[13.5px]">
+                    {index === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}
+                  </span>
+                  <span className="ml-2.5 text-[9px] tracking-[0.17em] text-ink-soft uppercase">
                     {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
                 </span>
-                <span className={index === 0 ? 'font-semibold' : 'text-[var(--site-muted)]'}>
+                <span className={`text-[13px] ${index === 0 ? 'text-gold-deep' : 'text-ink-soft'}`}>
                   {day.open ? `${formatTime(day.opensAt)} – ${formatTime(day.closesAt)}` : 'Closed'}
                 </span>
               </li>
             );
           })}
         </ul>
-        <Link href={`${base}/hours`} className="site-accent mt-4 inline-block text-[13px] font-medium hover:underline">
-          Full calendar →
+        <Link href={`${base}/hours`} className="text-body-sm mt-6 inline-block text-gold-deep underline underline-offset-4">
+          Full calendar
         </Link>
       </div>
       {address ? (
-        <div className="site-panel self-start p-5">
-          <h3 className="text-[13px] font-semibold tracking-[0.16em] uppercase">Find us</h3>
-          <p className="mt-2.5 text-[14.5px] leading-relaxed">
+        <div className="self-start">
+          <p className="eyebrow eyebrow-gold">Find us</p>
+          <p className="text-lead mt-4">
             {address}
             {city ? `, ${city}` : ''}
           </p>
           {mapsUrl ? (
-            <a href={mapsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13.5px] font-medium text-[var(--site-primary)] hover:underline">
-              Directions ↗
+            <a href={mapsUrl} target="_blank" rel="noreferrer" className="btn btn-outline mt-7">
+              Directions <span aria-hidden>↗</span>
             </a>
           ) : null}
         </div>
@@ -626,6 +649,106 @@ function Hero({
   );
 
   const treatment = resolveHero(theme.homeLayout, theme.heroStyle);
+
+  /*
+   * Editorial: the house hero.
+   *
+   * A full-bleed photograph with the headline set over it, and a scrim beneath
+   * the type so the copy stays legible whatever the picture. This is the one
+   * hero that draws on the photograph, which is why it is its own treatment
+   * rather than a mode of `photo` — that one guarantees a clean image.
+   *
+   * The composition is the reference's: eyebrow, oversized headline, a short
+   * standfirst, the actions, then a baseline of practical detail (open status,
+   * address, phone). The vertical label on the right edge and the hairline rule
+   * above the detail row are what stop it reading as a stock hero.
+   */
+  if (treatment === 'editorial' && theme.heroImageUrl) {
+    return (
+      <section className="relative isolate overflow-hidden bg-ink">
+        <div className="absolute inset-0 -z-10">
+          <Image src={theme.heroImageUrl} alt="" fill priority sizes="100vw" className="object-cover" />
+          {/* Two scrims: one left-to-right for the copy, one bottom-up for the detail row. */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(13,7,4,0.74) 0%, rgba(13,7,4,0.28) 55%, rgba(13,7,4,0.22) 100%)',
+            }}
+            aria-hidden
+          />
+          <div
+            className="absolute inset-0"
+            style={{ background: 'linear-gradient(0deg, rgba(13,7,4,0.7), transparent 45%)' }}
+            aria-hidden
+          />
+        </div>
+
+        <div className="mx-auto flex min-h-[min(88vh,860px)] w-full max-w-[1500px] flex-col justify-end px-[clamp(24px,6vw,90px)] pt-32 pb-[clamp(36px,5vw,64px)]">
+          <div className="flex items-end justify-between gap-8">
+            <div className="min-w-0 flex-1">
+              {eyebrow ? (
+                <p className="eyebrow text-white/70">{eyebrow}</p>
+              ) : null}
+              <h1 className="display-hero mt-[clamp(18px,2.4vw,30px)] max-w-[16ch] text-white">
+                {headline}
+              </h1>
+              {subheadline ? (
+                <p className="text-body mt-6 max-w-[38ch] text-white/80">{subheadline}</p>
+              ) : null}
+              <div className="mt-9 flex flex-wrap items-center gap-3">
+                <Link href={`${base}/chat`} className="btn btn-gold">
+                  Message us <span aria-hidden>→</span>
+                </Link>
+                <Link href={`${base}/reserve`} className="btn btn-outline-light">
+                  Reserve <span aria-hidden>→</span>
+                </Link>
+                <Link
+                  href={`${base}/menu`}
+                  className="text-body-sm ml-2 text-white/85 underline-offset-4 hover:underline"
+                >
+                  See the menu
+                </Link>
+              </div>
+            </div>
+
+            {/* The running label: a small, very quiet piece of art direction. */}
+            <p className="vertical-label hidden shrink-0 text-white/55 lg:block" aria-hidden>
+              {[cuisine, city].filter(Boolean).join(' · ') || 'Welcome'}
+            </p>
+          </div>
+
+          <div className="mt-[clamp(30px,4vw,54px)] flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-white/20 pt-5 text-white/75">
+            <span className="inline-flex items-center gap-2 text-[12px]">
+              <span
+                className={`size-1.5 rounded-full ${now.open ? 'animate-pulse-dot bg-emerald-400' : 'bg-white/40'}`}
+                aria-hidden
+              />
+              {now.label}
+            </span>
+            {addressLine1 ? (
+              <a
+                href={mapsUrl ?? '#'}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[12px] underline-offset-4 hover:underline"
+              >
+                {addressLine1}
+              </a>
+            ) : null}
+            {phone ? (
+              <a
+                href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+                className="text-[12px] underline-offset-4 hover:underline"
+              >
+                {phone}
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   // Without a photograph the palette carries the hero. Defined once because both
   // a text-only layout and a classic layout with no image land here, and they
@@ -724,6 +847,20 @@ function HeroActions({ base }: { base: string }) {
   );
 }
 
+/*
+ * A ruled detail row: a tracked caps label, then the value, across one hairline.
+ * This is the reference's way of presenting practical information — a printed
+ * schedule rather than a key/value card.
+ */
+function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] items-baseline gap-4 py-3.5 sm:grid-cols-[130px_1fr]">
+      <dt className="text-[9px] tracking-[0.17em] uppercase text-ink-soft">{label}</dt>
+      <dd className="text-[13.5px] leading-relaxed">{value}</dd>
+    </div>
+  );
+}
+
 function ActionCard({
   href,
   title,
@@ -742,26 +879,27 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className={`group flex flex-col rounded-2xl p-5 shadow-[var(--shadow-lift)] transition hover:-translate-y-0.5 ${
-        primary ? 'text-[var(--site-bg)]' : 'site-panel'
+      className={`group flex flex-col p-7 transition-colors sm:p-8 ${
+        primary ? 'bg-wine text-white hover:bg-wine-dark' : 'bg-paper hover:bg-cream'
       }`}
-      style={primary ? { background: 'var(--site-text)' } : undefined}
     >
       <span
-        className="grid size-10 place-items-center rounded-xl"
-        style={
-          primary
-            ? { background: 'rgba(255,255,255,0.14)' }
-            : { background: 'var(--site-primary-soft)', color: 'var(--site-primary-strong)' }
-        }
+        className={`grid size-9 place-items-center ${primary ? 'text-gold' : 'text-gold-deep'}`}
+        aria-hidden
       >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.4">
           {icon}
         </svg>
       </span>
-      <h3 className="mt-3.5 text-[17px] font-semibold">{title}</h3>
-      <p className={`mt-1.5 flex-1 text-[13px] leading-relaxed ${primary ? 'opacity-80' : 'text-[var(--site-muted)]'}`}>{body}</p>
-      <span className={`mt-3 text-[13px] font-semibold ${primary ? '' : 'site-accent'}`}>{cta} →</span>
+      <h3 className={`display-sm mt-4 ${primary ? 'text-white' : ''}`}>{title}</h3>
+      <p className={`text-body-sm mt-2.5 flex-1 ${primary ? 'text-white/75' : 'text-ink-soft'}`}>{body}</p>
+      <span
+        className={`mt-6 inline-flex items-center gap-3 text-[10px] tracking-[0.17em] uppercase ${
+          primary ? 'text-gold' : 'text-ink'
+        }`}
+      >
+        {cta} <span aria-hidden className="transition-transform group-hover:translate-x-1">→</span>
+      </span>
     </Link>
   );
 }

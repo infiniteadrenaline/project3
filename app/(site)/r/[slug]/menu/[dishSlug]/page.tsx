@@ -74,31 +74,46 @@ export default async function DishPage({ params }: Params) {
         />
 
         {related.length ? (
-          <section className="container-page pb-20">
-            <h2 className="text-[1.35rem] font-semibold">Also from {category.name}</h2>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {related.map((candidate) => (
-                <li key={candidate.id}>
-                  <a
-                    href={`${base}/menu/${candidate.slug}`}
-                    className="site-panel group flex items-center gap-3 p-2.5 transition hover:brightness-[0.98]"
-                  >
-                    <span className="site-media relative size-16 shrink-0 bg-[var(--site-sunken)]">
-                      {candidate.image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={candidate.image_url} alt="" className="size-full object-cover" loading="lazy" />
-                      ) : null}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-[14.5px] font-semibold">{candidate.name}</span>
-                      <span className="mt-0.5 block text-[13px] text-[var(--site-muted)]">
-                        {formatMoney(candidate.price_cents)}
+          <section className="w-full bg-cream py-[clamp(48px,7vw,96px)]">
+            <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)]">
+              <div className="flex items-end justify-between gap-6">
+                <div>
+                  <p className="eyebrow eyebrow-gold">Alongside</p>
+                  <h2 className="display-lg mt-4">Also from {category.name}</h2>
+                </div>
+                <a
+                  href={`${base}/menu`}
+                  className="text-body-sm shrink-0 text-gold-deep underline underline-offset-4"
+                >
+                  Full menu
+                </a>
+              </div>
+              <ul className="mt-10 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                {related.map((candidate) => (
+                  <li key={candidate.id}>
+                    <a href={`${base}/menu/${candidate.slug}`} className="group block">
+                      <span className="relative block aspect-[4/5] w-full overflow-hidden bg-wine-dark/10">
+                        {candidate.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={candidate.image_url}
+                            alt=""
+                            className="size-full object-cover transition duration-700 group-hover:scale-[1.04]"
+                            loading="lazy"
+                          />
+                        ) : null}
                       </span>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+                      <span className="mt-3.5 flex items-baseline justify-between gap-3 border-t border-[rgb(24_23_20_/_0.18)] pt-3">
+                        <span className="display-sm min-w-0 truncate">{candidate.name}</span>
+                        <span className="shrink-0 text-[12px] text-gold-deep">
+                          {formatMoney(candidate.price_cents)}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
         ) : null}
       </CartProvider>

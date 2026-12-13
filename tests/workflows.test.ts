@@ -3377,7 +3377,16 @@ test('every layout and hero style pair resolves to a treatment that honours the 
         assert.equal(treatment, 'split', `${where}: split always puts the photo beside the text`);
       } else {
         // Classic is the only layout that defers to the hero style.
-        const expected = style === 'solid' ? 'solid' : style === 'split' ? 'split' : style === 'banner' ? 'banner' : 'photo';
+        const expected =
+          style === 'solid'
+            ? 'solid'
+            : style === 'split'
+              ? 'split'
+              : style === 'banner'
+                ? 'banner'
+                : style === 'editorial'
+                  ? 'editorial'
+                  : 'photo';
         assert.equal(treatment, expected, `${where}: classic follows the hero style`);
       }
     }
@@ -3511,10 +3520,10 @@ test('every UI request uses a method its API route exports', async () => {
  * supposed to police.
  */
 function heroSection(html: string): string {
-  const marker = html.indexOf('-mt-8');
+  const marker = html.indexOf('data-section="actions"');
   assert.ok(marker !== -1, 'the action cards follow the hero');
-  // `-mt-8` is on the action-cards <section> itself, so step back to the start of
-  // that tag and take everything before it as the hero.
+  // The marker is on the action-cards <section> itself, so step back to the start
+  // of that tag and take everything before it as the hero.
   const cardsStart = html.lastIndexOf('<section', marker);
   assert.ok(cardsStart !== -1, 'the action cards are a section');
   const start = html.lastIndexOf('<section', cardsStart - 1);

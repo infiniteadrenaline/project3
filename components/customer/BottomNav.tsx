@@ -46,7 +46,7 @@ export function BottomNav({ slug }: { slug: string }) {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-cream-200 bg-cream-50/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[rgb(24_23_20_/_0.14)] bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
       <ul className="grid grid-cols-5">
         {ITEMS.map((item) => {
@@ -58,16 +58,16 @@ export function BottomNav({ slug }: { slug: string }) {
                 href={href}
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
-                  'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
-                  active ? 'text-terracotta-600' : 'text-ink-500',
+                  'flex h-16 flex-col items-center justify-center gap-1.5 text-[9px] tracking-[0.1em] uppercase transition-colors',
+                  active ? 'text-gold-deep' : 'text-ink-soft',
                 )}
               >
                 <svg
                   viewBox="0 0 24 24"
-                  className="size-5.5"
+                  className="size-5"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={active ? 2 : 1.7}
+                  strokeWidth={active ? 1.9 : 1.3}
                   aria-hidden
                 >
                   {item.icon}
