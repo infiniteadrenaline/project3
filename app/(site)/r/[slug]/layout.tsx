@@ -44,7 +44,7 @@ export default async function SiteLayout({
     // rule cover four button styles without a class per variant at each call
     // site. `themeStyle` carries the continuous values.
     <div
-      className={`site-scope site-texture-${restaurant.theme.texture} flex min-h-dvh flex-col`}
+      className={`site-scope ${restaurant.slug === "sugar-people" ? "sugar-brand-scope" : ""} site-texture-${restaurant.theme.texture} flex min-h-dvh flex-col`}
       style={themeStyle(restaurant.theme)}
       data-button-style={restaurant.theme.buttonStyle}
       data-surface={restaurant.theme.surfaceTreatment}
