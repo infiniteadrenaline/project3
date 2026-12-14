@@ -7,6 +7,7 @@ import type { StorefrontContent } from '@/lib/storefront-content';
 export type PreviewInput = {
   name: string;
   tagline: string;
+  description: string;
   taglineVisible: boolean;
   logoUrl: string;
   logoText: string;
