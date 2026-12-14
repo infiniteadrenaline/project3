@@ -4,6 +4,7 @@ import { getSiteContext } from '@/lib/site';
 import { getCustomerSession } from '@/lib/auth';
 import { SiteHeader } from '@/components/customer/SiteHeader';
 import { themeStyle } from '@/lib/theme';
+import { ActivityAlerts } from '@/components/ui/ActivityAlerts';
 
 /** The guest site carries the restaurant's own branding, not the platform's. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -51,6 +52,7 @@ export default async function SiteLayout({
       data-media={restaurant.theme.mediaShape}
       data-preset={restaurant.theme.designPreset}
     >
+      <ActivityAlerts scope="customer" slug={restaurant.slug} />
       <SiteHeader
         slug={restaurant.slug}
         name={restaurant.name}
