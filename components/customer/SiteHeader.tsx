@@ -60,10 +60,11 @@ export function SiteHeader({
   return (
     <header
       className={clsx(
-        // Transparent over the homepage hero; solid on inner customer routes.
+        // Keep the header above page content so its fixed mobile menu is not
+        // painted underneath the inner-page main content.
         overlay
           ? 'absolute inset-x-0 top-0 z-50 text-white'
-          : 'sticky top-0 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
+          : 'sticky top-0 z-50 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
       )}
     >
       <div
