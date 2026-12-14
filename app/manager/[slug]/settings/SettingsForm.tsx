@@ -738,25 +738,6 @@ export function SettingsForm({
               </p>
             </div>
 
-            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
-              <Field label="Headline" hint="Defaults to your restaurant name.">
-                <Input
-                  value={form.heroHeadline}
-                  maxLength={120}
-                  onChange={(event) => set('heroHeadline', event.target.value)}
-                  placeholder={form.name}
-                />
-              </Field>
-              <Field label="Sub-headline" hint="Defaults to your tagline.">
-                <Input
-                  value={form.heroSubheadline}
-                  maxLength={240}
-                  onChange={(event) => set('heroSubheadline', event.target.value)}
-                  placeholder={form.tagline || 'A short line about the place'}
-                />
-              </Field>
-            </div>
-
             <div className="mt-4">
               <p className="text-[13px] font-medium text-ink-700">Homepage sections</p>
               <p className="mt-1 text-[12.5px] text-ink-500">
