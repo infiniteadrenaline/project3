@@ -24,10 +24,10 @@ export default async function StaffAppLayout({ children }: { children: React.Rea
     <>
       <ActivityAlerts scope="staff" />
       <StaffShell
-      staff={{ name: staff.name, role: staff.role, email: staff.email, sharedDevice: staff.sharedDevice }}
-      restaurantName={restaurant?.name ?? 'Restaurant'}
-      managerSlug={restaurant?.slug ?? null}
-    >
+        staff={{ name: staff.name, role: staff.role, email: staff.email, sharedDevice: staff.sharedDevice }}
+        restaurantName={restaurant?.name ?? 'Restaurant'}
+        managerSlug={restaurant?.slug ?? null}
+      >
         {children}
       </StaffShell>
     </>
