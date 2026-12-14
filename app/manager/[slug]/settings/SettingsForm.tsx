@@ -382,6 +382,7 @@ export function SettingsForm({
                   heroHeadline: form.heroHeadline,
                   heroSubheadline: form.heroSubheadline,
                   heroImageUrl: form.heroImageUrl,
+                  storefrontContent: form.storefrontContent,
                   menuLayout: form.menuLayout,
                   menuColumns: form.menuColumns,
                   sections,
