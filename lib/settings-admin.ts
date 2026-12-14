@@ -76,6 +76,26 @@ export const settingsSchema = z.object({
   hoursStyle: z.enum(['calendar', 'list']).optional(),
   designPreset: z.enum(['custom', 'editorial', 'social', 'refined', 'urban', 'heritage']).optional(),
   sectionOrder: z.array(z.enum(SECTION_KEYS as [string, ...string[]])).max(SECTION_KEYS.length).optional(),
+  storefrontContent: z.object({
+    heroEyebrow: z.string().trim().max(120).optional(),
+    heroHeadline: z.string().trim().max(240).optional(),
+    heroSubheadline: z.string().trim().max(500).optional(),
+    storyEyebrow: z.string().trim().max(120).optional(),
+    storyHeadline: z.string().trim().max(240).optional(),
+    storyLead: z.string().trim().max(500).optional(),
+    storyBody: z.string().trim().max(2000).optional(),
+    storyImageNote: z.string().trim().max(240).optional(),
+    menuEyebrow: z.string().trim().max(120).optional(),
+    menuHeadline: z.string().trim().max(240).optional(),
+    menuDescription: z.string().trim().max(1000).optional(),
+    experienceEyebrow: z.string().trim().max(120).optional(),
+    experienceHeadline: z.string().trim().max(240).optional(),
+    experienceBody: z.string().trim().max(1000).optional(),
+    visitEyebrow: z.string().trim().max(120).optional(),
+    visitHeadline: z.string().trim().max(240).optional(),
+    reservationEyebrow: z.string().trim().max(120).optional(),
+    reservationHeadline: z.string().trim().max(240).optional(),
+  }).partial().optional(),
   sections: z
     .object(
       Object.fromEntries(
@@ -161,6 +181,7 @@ const SETTINGS_COLUMNS: Array<{
   { key: 'designPreset', column: 'design_preset' },
   { key: 'sectionOrder', column: 'section_order', json: true },
   { key: 'sections', column: 'sections', json: true },
+  { key: 'storefrontContent', column: 'storefront_content', json: true },
 ];
 
 /**
