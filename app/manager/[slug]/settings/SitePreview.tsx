@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { heroShowsPhoto, resolveHero, resolveTheme, themeStyle, type ThemeSettings } from '@/lib/theme';
+import { resolveTheme, themeStyle, type ThemeSettings } from '@/lib/theme';
+import type { StorefrontContent } from '@/lib/storefront-content';
 
 export type PreviewInput = {
   name: string;
@@ -24,7 +25,7 @@ export type PreviewInput = {
   sections: unknown;
   cuisine: string;
   city: string;
-  // Expanded design system (migration 015)
+  storefrontContent: StorefrontContent;
   surfaceColor: string;
   textColor: string;
   borderColor: string;
@@ -51,25 +52,7 @@ export type PreviewInput = {
   designPreset: string;
 };
 
-/**
- * A live look at the owner's website, rendered from unsaved form state.
- *
- * It deliberately reuses `resolveTheme` and `themeStyle` from lib/theme.ts —
- * the same functions the public page uses — so what the owner sees here is
- * produced by the same rules as what a guest sees. Only the markup is a
- * simplified rendition of the homepage, not a second implementation of the
- * design system.
- *
- * Nothing here is saved. Every keystroke re-renders locally, which is what
- * "preview without publishing" means: the owner experiments, then hits save.
- */
-export function SitePreview({
-  input,
-  device,
-}: {
-  input: PreviewInput;
-  device: 'phone' | 'desktop';
-}) {
+export function SitePreview({ input, device }: { input: PreviewInput; device: 'phone' | 'desktop' }) {
   const theme = useMemo<ThemeSettings>(
     () =>
       resolveTheme({
@@ -91,8 +74,6 @@ export function SitePreview({
         menu_layout: input.menuLayout,
         menu_columns: input.menuColumns,
         sections: input.sections,
-        // An empty string means "derive it", which is why these pass through
-        // as null rather than as an empty colour.
         surface_color: input.surfaceColor || null,
         text_color: input.textColor || null,
         border_color: input.borderColor || null,
@@ -121,200 +102,123 @@ export function SitePreview({
     [input],
   );
 
-  const headline = theme.heroHeadline?.trim() || theme.name;
-  const sub = theme.heroSubheadline?.trim() || (theme.taglineVisible ? theme.tagline : null);
-  const eyebrow = [input.cuisine, input.city].filter(Boolean).join(' · ');
-  const textOnPrimary = themeStyle(theme)['--site-button-text' as never] as string;
-
-  // Same resolver as the storefront, so the preview cannot promise a hero the
-  // live page will not render.
-  const treatment = resolveHero(theme.homeLayout, theme.heroStyle);
-  const showPhoto = heroShowsPhoto(treatment) && Boolean(theme.heroImageUrl);
+  const copy = input.storefrontContent;
+  const heroHeadline = copy.heroHeadline || theme.heroHeadline || 'A taste of|our story.';
+  const heroSubheadline = copy.heroSubheadline || theme.heroSubheadline || input.tagline || 'Good food, generous hospitality and a place to gather.';
+  const vars = {
+    ...themeStyle(theme),
+    '--sugar-wine': input.primaryColor,
+    '--sugar-wine-dark': input.primaryColor,
+    '--sugar-gold': input.buttonColor,
+    '--sugar-paper': input.backgroundColor,
+    '--sugar-cream': input.backgroundColor,
+    '--sugar-ink': input.textColor || '#181714',
+  } as React.CSSProperties;
 
   return (
     <div
-      className={`site-scope site-texture-${theme.texture} overflow-hidden rounded-xl border shadow-[var(--shadow-card)]`}
-      style={{ ...themeStyle(theme), borderColor: 'var(--site-border)' }}
+      className="sugar-storefront overflow-hidden border"
+      style={vars}
       data-preview-root
-      data-home-layout={theme.homeLayout}
-      data-hero-style={theme.heroStyle}
-      data-menu-layout={theme.menuLayout}
-      // The same attributes the live layout sets, so the preview's buttons and
-      // surfaces respond to the finish the owner just chose.
-      data-button-style={theme.buttonStyle}
-      data-surface={theme.surfaceTreatment}
-      data-media={theme.mediaShape}
+      data-preview-device={device}
     >
-      {/* Header */}
-      <div
-        className="flex items-center justify-between gap-3 border-b px-4 py-2.5"
-        style={{ borderColor: 'var(--site-border)', background: 'var(--site-surface)' }}
-      >
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="absolute z-10 flex w-full items-center justify-between gap-3 px-5 py-4 text-white">
+        <span className="sugar-wordmark">
           {theme.logoUrl ? (
-            // Plain <img> in the preview: the manager page has no image
-            // optimiser in front of it and this is a small, local thumbnail.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={theme.logoUrl} alt="" className="h-6 w-auto max-w-[7rem] object-contain" />
-          ) : (
-            <span className="truncate text-[13px] font-semibold" style={{ fontFamily: 'var(--site-heading-font)' }}>
-              {theme.logoText || theme.name}
-            </span>
-          )}
+            <img src={theme.logoUrl} alt="" className="h-7 max-w-28 object-contain" />
+          ) : theme.logoText || theme.name}
+        </span>
+        <span className="text-[8px] tracking-[.16em] uppercase">Menu　 Visit　 Reserve</span>
+      </header>
+
+      <section className="sugar-hero" style={{ height: device === 'phone' ? 440 : 500, minHeight: 0 }}>
+        {theme.heroImageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={theme.heroImageUrl} alt="" className="sugar-hero-image" />
+        ) : <div className="sugar-image-placeholder absolute inset-0 -z-10" />}
+        <div className="sugar-hero-shade" />
+        <div className="sugar-hero-content" style={{ bottom: '9%', left: 24, right: 24 }}>
+          <p className="sugar-eyebrow">{copy.heroEyebrow || [input.city, input.cuisine].filter(Boolean).join(' · ') || 'Good food · Good people'}</p>
+          <h1 style={{ fontSize: device === 'phone' ? 43 : 62 }}><EditorialTitle value={heroHeadline} fallback="A taste of|our story." /></h1>
+          <div className="sugar-hero-bottom" style={{ marginTop: 22, gap: 14 }}>
+            <p style={{ fontSize: 11 }}>{heroSubheadline}</p>
+            <span className="sugar-circle-link" style={{ width: 34, height: 34, flexBasis: 34 }}>↗</span>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {['Menu', 'Reserve', 'Chat'].map((label) => (
-            <span key={label} className="site-muted hidden text-[10px] font-medium sm:inline">
-              {label}
-            </span>
+      </section>
+
+      <section className="sugar-story sugar-section-pad" style={{ padding: '48px 24px' }}>
+        <p className="sugar-eyebrow sugar-gold">{copy.storyEyebrow || `A little about us · ${input.city || 'Our neighbourhood'}`}</p>
+        <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.storyHeadline} fallback="Rooted in flavour.|Made for now." /></h2>
+        <div className="sugar-story-grid" style={{ gridTemplateColumns: '1fr', gap: 24, marginTop: 28 }}>
+          <div className="sugar-story-copy" style={{ paddingBottom: 0 }}>
+            <p className="sugar-drop-copy">{copy.storyLead || input.tagline || `Welcome to ${input.name}.`}</p>
+            <p>{copy.storyBody || 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
+          </div>
+          <div className="sugar-story-visual" style={{ minHeight: 170, aspectRatio: '16/9' }}>
+            {theme.heroImageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={theme.heroImageUrl} alt="" className="sugar-cover-image absolute inset-0 size-full object-cover" />
+            ) : <div className="sugar-image-placeholder" />}
+            <div className="sugar-image-note" style={{ right: -5, bottom: -18, maxWidth: 205, padding: 14 }}>
+              <span>01</span><p>{copy.storyImageNote || 'Where every table has a story to tell.'}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="sugar-menu" style={{ padding: '45px 20px' }}>
+        <div className="sugar-menu-heading" style={{ display: 'block', padding: '0 4px 28px' }}>
+          <p className="sugar-eyebrow">{copy.menuEyebrow || 'From our kitchen'}</p>
+          <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.menuHeadline} fallback="Good food,|made to be shared." /></h2>
+          <p style={{ marginTop: 12 }}>{copy.menuDescription || 'Take a look at what is coming out of our kitchen. Find a favourite, explore the full menu and make it yours.'}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[0, 1].map((item) => (
+            <div key={item}>
+              <div className="aspect-[4/5] bg-white/10" />
+              <div className="mt-3 h-2 w-3/4 bg-white/35" />
+              <div className="mt-2 h-1.5 w-1/2 bg-white/20" />
+            </div>
           ))}
-          <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-medium"
-            style={{ background: 'var(--site-button)', color: 'var(--site-button-text)' }}
-          >
-            Message
-          </span>
         </div>
-      </div>
+        <p className="mt-7 text-center text-[9px] tracking-[.15em] uppercase">Explore the full menu　↗</p>
+      </section>
 
-      {/* Hero */}
-      {treatment === 'split' || treatment === 'banner' ? (
-        <div className={`grid gap-3 p-4 ${treatment === 'banner' ? '' : 'sm:grid-cols-2 sm:items-center'}`}>
-          <div className={treatment === 'banner' ? 'order-2' : ''}>
-            {eyebrow ? <p className="site-accent text-[9px] font-semibold tracking-[0.2em] uppercase">{eyebrow}</p> : null}
-            <p className="mt-1 text-[22px] leading-[1.05] font-semibold">{headline}</p>
-            {sub ? <p className="site-muted mt-1.5 text-[11px] leading-snug">{sub}</p> : null}
-            <PreviewButtons />
-          </div>
-          {showPhoto ? (
-            <div
-              className={`overflow-hidden rounded-lg ${treatment === 'banner' ? 'aspect-[21/9] order-1' : 'aspect-[4/3]'}`}
-              style={{ background: 'var(--site-primary-soft)' }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={theme.heroImageUrl!} alt="" className="size-full object-cover" />
-            </div>
-          ) : null}
+      <section className="sugar-experience" style={{ minHeight: 300 }}>
+        {theme.heroImageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={theme.heroImageUrl} alt="" className="sugar-cover-image absolute inset-0 -z-10 size-full object-cover" />
+        ) : null}
+        <div className="sugar-experience-shade" />
+        <div className="sugar-experience-content" style={{ width: 'auto', margin: '0 24px', padding: '48px 0' }}>
+          <p className="sugar-eyebrow">{copy.experienceEyebrow || `The ${input.name} experience`}</p>
+          <h2 style={{ fontSize: 44 }}><EditorialTitle value={copy.experienceHeadline} fallback="Good food.|Better company." /></h2>
+          <p>{copy.experienceBody || input.description || 'Come in, settle down and enjoy the experience. There is always room at the table.'}</p>
         </div>
-      ) : treatment === 'solid' ? (
-        <div className="px-4 py-8" style={{ background: 'var(--site-primary)', color: textOnPrimary }}>
-          {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
-          <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
-          {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
-          <PreviewButtons />
+      </section>
+
+      <section className="sugar-visit sugar-section-pad" style={{ display: 'block', padding: '48px 24px' }}>
+        <p className="sugar-eyebrow sugar-gold">{copy.visitEyebrow || 'Come and visit'}</p>
+        <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.visitHeadline} fallback={`Meet us at|${input.city || 'our place'}.`} /></h2>
+        <div className="mt-6 border-t border-black/15 pt-4 text-[11px] leading-relaxed">
+          {input.city || 'Your city'}<br />Opening hours · Reservations & contact
         </div>
-      ) : showPhoto ? (
-        // Classic: the photograph whole, copy beneath it — no overlay, matching
-        // the storefront.
-        <div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={theme.heroImageUrl!} alt="" className="aspect-[4/3] w-full object-cover sm:aspect-[21/9]" />
-          <div className="px-4 pt-3 pb-1">
-            {eyebrow ? <p className="site-accent text-[9px] font-semibold tracking-[0.2em] uppercase">{eyebrow}</p> : null}
-            <p className="mt-1 text-[22px] leading-[1.05] font-semibold">{headline}</p>
-            {sub ? <p className="site-muted mt-1.5 text-[11px] leading-snug">{sub}</p> : null}
-            <PreviewButtons />
-          </div>
-        </div>
-      ) : (
-        // Classic with no image: the palette carries the hero, same as the site.
-        <div className="px-4 py-8" style={{ background: 'var(--site-primary)', color: textOnPrimary }}>
-          {eyebrow ? <p className="text-[9px] font-semibold tracking-[0.2em] uppercase opacity-80">{eyebrow}</p> : null}
-          <p className="mt-1.5 text-[24px] leading-[1.03] font-semibold">{headline}</p>
-          {sub ? <p className="mt-2 max-w-[24rem] text-[11.5px] leading-snug opacity-90">{sub}</p> : null}
-          <PreviewButtons />
-        </div>
-      )}
+      </section>
 
-      {/* Section toggles, reflected honestly: hidden means absent here too. */}
-      <div className="space-y-4 px-4 py-5">
-        {theme.sections.actions ? (
-          <div className="grid grid-cols-3 gap-2">
-            {['Message', 'Reserve', 'Order'].map((label) => (
-              <div
-                key={label}
-                className="rounded-lg border p-2 text-center text-[9.5px] font-medium"
-                style={{ borderColor: 'var(--site-border)', background: 'var(--site-surface)' }}
-              >
-                {label}
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {theme.sections.featured ? (
-          <div>
-            <p className="text-[13px] font-semibold">From the kitchen</p>
-            <div
-              className={`mt-2 grid gap-2 ${
-                theme.menuLayout === 'grid' ? 'grid-cols-2' : theme.menuLayout === 'compact' ? 'grid-cols-1' : 'grid-cols-3'
-              }`}
-            >
-              {[0, 1, 2].slice(0, theme.menuLayout === 'compact' ? 3 : theme.menuColumns + 1).map((index) => (
-                <div
-                  key={index}
-                  className="overflow-hidden rounded-lg border"
-                  style={{ borderColor: 'var(--site-border)', background: 'var(--site-surface)' }}
-                >
-                  {theme.menuLayout !== 'compact' ? (
-                    <div className="aspect-[4/3]" style={{ background: 'var(--site-primary-soft)' }} />
-                  ) : null}
-                  <div className="p-1.5">
-                    <div className="h-1.5 w-3/4 rounded-full" style={{ background: 'var(--site-border)' }} />
-                    <div className="mt-1 h-1.5 w-1/2 rounded-full opacity-60" style={{ background: 'var(--site-border)' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {theme.sections.about ? (
-          <div>
-            <p className="text-[13px] font-semibold">The room</p>
-            <div className="mt-1.5 space-y-1">
-              <div className="h-1.5 w-full rounded-full opacity-40" style={{ background: 'var(--site-border)' }} />
-              <div className="h-1.5 w-5/6 rounded-full opacity-40" style={{ background: 'var(--site-border)' }} />
-            </div>
-          </div>
-        ) : null}
-
-        {theme.sections.hours ? (
-          <div
-            className="rounded-lg border p-2.5"
-            style={{ borderColor: 'var(--site-border)', background: 'var(--site-surface)' }}
-          >
-            <p className="text-[10px] font-semibold tracking-wide uppercase">Today</p>
-            <p className="mt-0.5 text-[11px] font-medium">5pm – 10pm</p>
-          </div>
-        ) : null}
-
-        {theme.sections.dineIn ? (
-          <div
-            className="rounded-lg px-3 py-3 text-center"
-            style={{ background: 'var(--site-text)', color: 'var(--site-bg)' }}
-          >
-            <p className="text-[11px] font-semibold">Already seated?</p>
-            <p className="mt-0.5 text-[9.5px] opacity-80">Order another round from your table.</p>
-          </div>
-        ) : null}
-      </div>
+      <section className="sugar-reservation-banner" style={{ padding: '48px 18px' }}>
+        <p className="sugar-eyebrow">{copy.reservationEyebrow || 'Your table is waiting'}</p>
+        <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.reservationHeadline} fallback="Make a little time|for good things." /></h2>
+        <span className="sugar-button sugar-button-gold">Reserve a table　↗</span>
+      </section>
     </div>
   );
 }
 
-function PreviewButtons() {
-  return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-      <span
-        className="rounded-md px-2.5 py-1 text-[9.5px] font-semibold"
-        style={{ background: 'var(--site-button)', color: 'var(--site-button-text)' }}
-      >
-        Message us
-      </span>
-      <span className="rounded-md bg-white/20 px-2.5 py-1 text-[9.5px] font-semibold ring-1 ring-white/30">
-        Reserve a table
-      </span>
-    </div>
-  );
+function EditorialTitle({ value, fallback }: { value: string; fallback: string }) {
+  const title = value.trim() || fallback;
+  const parts = title.split('|');
+  if (parts.length < 2) return <>{title}</>;
+  return <>{parts[0].trim()}<br /><em>{parts.slice(1).join('|').trim()}</em></>;
 }
