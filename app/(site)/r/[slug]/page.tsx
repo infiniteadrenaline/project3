@@ -41,7 +41,17 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
     : 'Closed today';
 
   return (
-    <div className="sugar-storefront">
+    <div
+      className="sugar-storefront"
+      style={{
+        "--sugar-wine": restaurant.theme.primaryColor,
+        "--sugar-wine-dark": restaurant.theme.primaryColor,
+        "--sugar-gold": restaurant.theme.buttonColor,
+        "--sugar-paper": restaurant.theme.backgroundColor,
+        "--sugar-cream": restaurant.theme.surfaceColor,
+        "--sugar-ink": restaurant.theme.textColor,
+      } as React.CSSProperties}
+    >
       <section id="home" className="sugar-hero">
         {heroImage ? (
           <Image src={heroImage} alt="" fill priority sizes="100vw" className="sugar-hero-image" />
@@ -109,7 +119,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
         <div className="sugar-experience-shade" />
         <div className="sugar-experience-content">
           <p className="sugar-eyebrow">{copy.experienceEyebrow || (events.length ? 'What is happening' : `The ${restaurant.name} experience`)}</p>
-          <h2>{copy.experienceHeadline ? <EditorialTitle value={copy.experienceHeadline} fallback="Good food.|Better company." /> : events[0] ? <><EditorialTitle value={events[0].title} fallback={events[0].title} /></> : <EditorialTitle value="" fallback="Good food.|Better company." />}</h2>
+          <h2>{copy.experienceHeadline ? <EditorialTitle value={copy.experienceHeadline} fallback="Good food.|Better company." /> : events[0] ? <>{events[0].title.split(' ').slice(0, 3).join(' ')}<br /><em>{events[0].title.split(' ').slice(3).join(' ') || `at ${restaurant.name}.`}</em></> : <EditorialTitle value="" fallback="Good food.|Better company." />}</h2>
           <p>{copy.experienceBody || events[0]?.summary || restaurant.description || 'Come in, settle down and enjoy the experience. There is always room at the table.'}</p>
           <Link href={`${base}/reserve`} className="sugar-button sugar-button-light">Plan your visit <Arrow /></Link>
         </div>
