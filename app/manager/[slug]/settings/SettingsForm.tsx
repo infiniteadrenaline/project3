@@ -369,6 +369,7 @@ export function SettingsForm({
                 input={{
                   name: form.name,
                   tagline: form.tagline,
+                  description: form.description,
                   taglineVisible: form.taglineVisible,
                   logoUrl: form.logoUrl,
                   logoText: form.logoText,
