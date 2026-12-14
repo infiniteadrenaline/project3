@@ -1,5 +1,5 @@
 import { ok, route } from '@/lib/api';
-import { HttpError, type HttpError as HttpErrorType } from '@/lib/auth';
+import { HttpError } from '@/lib/auth';
 import { requireOwner } from '@/lib/platform-auth';
 import { queryOne, withTransaction } from '@/lib/db';
 
