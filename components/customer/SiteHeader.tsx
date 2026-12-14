@@ -64,7 +64,7 @@ export function SiteHeader({
         // painted underneath the inner-page main content.
         overlay
           ? 'absolute inset-x-0 top-0 z-50 text-white'
-          : 'sticky top-0 z-50 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95 backdrop-blur-md',
+          : 'sticky top-0 z-50 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95',
       )}
     >
       <div
