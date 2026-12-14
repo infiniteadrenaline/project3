@@ -112,7 +112,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
     '--sugar-wine-dark': input.primaryColor,
     '--sugar-gold': input.buttonColor,
     '--sugar-paper': input.backgroundColor,
-    '--sugar-cream': input.backgroundColor,
+    '--sugar-cream': input.surfaceColor || input.backgroundColor,
     '--sugar-ink': input.textColor || '#181714',
   } as React.CSSProperties;
 
@@ -155,7 +155,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
         <div className="sugar-story-grid" style={{ gridTemplateColumns: '1fr', gap: 24, marginTop: 28 }}>
           <div className="sugar-story-copy" style={{ paddingBottom: 0 }}>
             <p className="sugar-drop-copy">{copy.storyLead || input.tagline || `Welcome to ${input.name}.`}</p>
-            <p>{copy.storyBody || 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
+            <p>{copy.storyBody || input.description || 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
           </div>
           <div className="sugar-story-visual" style={{ minHeight: 170, aspectRatio: '16/9' }}>
             {theme.heroImageUrl ? (
