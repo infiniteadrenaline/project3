@@ -78,7 +78,7 @@ export function ActivityAlerts({ scope, slug }: { scope: Scope; slug?: string })
         aria-label={permission === 'granted' ? 'Browser notifications enabled' : 'Enable browser notifications'}
         className="sugar-alert-button"
       >
-        <span aria-hidden="true">♧</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
         {unread > 0 ? <span className="sugar-alert-count">{unread > 9 ? '9+' : unread}</span> : null}
       </button>
       <button
@@ -88,7 +88,7 @@ export function ActivityAlerts({ scope, slug }: { scope: Scope; slug?: string })
         aria-label={soundEnabled ? 'Turn notification sounds off' : 'Turn notification sounds on'}
         className={`sugar-alert-button ${soundEnabled ? 'is-enabled' : ''}`}
       >
-        <span aria-hidden="true">{soundEnabled ? '♫' : '♪'}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5ZM15 9a5 5 0 0 1 0 6M18 6a9 9 0 0 1 0 12" /></svg>
       </button>
     </div>
   );
