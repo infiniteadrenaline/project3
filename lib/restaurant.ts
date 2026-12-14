@@ -69,6 +69,7 @@ export type Restaurant = {
   design_preset: string;
   /** Platform account that owns this restaurant; null until an owner claims it. */
   owner_account_id: string | null;
+  archived_at: string | null;
 };
 
 export type OpeningHour = {
@@ -80,11 +81,11 @@ export type OpeningHour = {
 };
 
 export async function getRestaurantBySlug(slug: string): Promise<Restaurant | null> {
-  return queryOne<Restaurant>('select * from restaurants where slug = $1', [slug]);
+  return queryOne<Restaurant>('select * from restaurants where slug = $1 and archived_at is null', [slug]);
 }
 
 export async function getRestaurantById(id: string): Promise<Restaurant | null> {
-  return queryOne<Restaurant>('select * from restaurants where id = $1', [id]);
+  return queryOne<Restaurant>('select * from restaurants where id = $1 and archived_at is null', [id]);
 }
 
 /**
@@ -125,7 +126,7 @@ export async function getOpeningHours(restaurantId: string): Promise<OpeningHour
 
 export async function isRestaurantConfigured(): Promise<boolean> {
   const row = await queryOne<{ exists: boolean }>(
-    'select exists(select 1 from restaurants) as exists',
+    'select exists(select 1 from restaurants where archived_at is null) as exists',
   );
   return Boolean(row?.exists);
 }
@@ -249,6 +250,7 @@ export function directoryView(restaurants: DirectoryEntry[]): DirectoryView {
 export async function listPublicRestaurants(): Promise<DirectoryEntry[]> {
   const restaurants = await query<Restaurant>(
     `select * from restaurants
+      where archived_at is null
       order by lower(name), slug`,
   );
   if (restaurants.length === 0) return [];
