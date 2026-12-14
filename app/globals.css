@@ -1123,10 +1123,10 @@
 .sugar-alert-controls {
   position: fixed;
   z-index: 90;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
   display: flex;
-  gap: 7px;
+  gap: 8px;
 }
 .sugar-alert-button {
   position: relative;
@@ -1193,8 +1193,8 @@
     font-size: 8px;
   }
   .sugar-alert-controls {
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
 }
 
