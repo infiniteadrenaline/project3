@@ -32,6 +32,7 @@ import {
   type SectionKey,
 } from '@/lib/theme';
 import { SitePreview } from './SitePreview';
+import type { StorefrontContent } from '@/lib/storefront-content';
 
 export type RestaurantSettings = {
   name: string;
@@ -71,6 +72,7 @@ export type RestaurantSettings = {
   menuLayout: string;
   menuColumns: number;
   sections: unknown;
+  storefrontContent: StorefrontContent;
   // Expanded design system (migration 015)
   surfaceColor: string;
   textColor: string;
@@ -288,6 +290,7 @@ export function SettingsForm({
           menuLayout: form.menuLayout,
           menuColumns: form.menuColumns,
           sections,
+          storefrontContent: form.storefrontContent,
           sectionOrder: order,
           // Empty strings clear an override so the role falls back to its
           // derivation; a preset that only sets some roles relies on this.
@@ -809,6 +812,58 @@ export function SettingsForm({
                   </li>
                 ))}
               </ol>
+            </div>
+          </Section>
+
+          <Section title="Storefront copy">
+            <p className="-mt-0.5 mb-4 text-[12.5px] leading-relaxed text-ink-500">
+              Edit the words that appear in the new editorial homepage. Leave a field blank to use its built-in wording.
+              For a two-part heading, separate the lines with a vertical bar — for example, “A taste of | our story.”
+            </p>
+            <div className="space-y-5">
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Hero</h3>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Eyebrow"><Input value={form.storefrontContent.heroEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroEyebrow: event.target.value })} /></Field>
+                  <Field label="Headline"><Input value={form.storefrontContent.heroHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroHeadline: event.target.value })} placeholder="A taste of | our story." /></Field>
+                  <Field label="Supporting text" className="sm:col-span-2"><Textarea rows={2} value={form.storefrontContent.heroSubheadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroSubheadline: event.target.value })} /></Field>
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Our story</h3>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Eyebrow"><Input value={form.storefrontContent.storyEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyEyebrow: event.target.value })} /></Field>
+                  <Field label="Heading"><Input value={form.storefrontContent.storyHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyHeadline: event.target.value })} placeholder="Rooted in flavour. | Made for now." /></Field>
+                  <Field label="Lead sentence"><Textarea rows={2} value={form.storefrontContent.storyLead} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyLead: event.target.value })} /></Field>
+                  <Field label="Description"><Textarea rows={3} value={form.storefrontContent.storyBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyBody: event.target.value })} /></Field>
+                  <Field label="Photo note" className="sm:col-span-2"><Input value={form.storefrontContent.storyImageNote} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyImageNote: event.target.value })} /></Field>
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Menu feature</h3>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Eyebrow"><Input value={form.storefrontContent.menuEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuEyebrow: event.target.value })} /></Field>
+                  <Field label="Heading"><Input value={form.storefrontContent.menuHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuHeadline: event.target.value })} placeholder="Good food, | made to be shared." /></Field>
+                  <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.storefrontContent.menuDescription} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuDescription: event.target.value })} /></Field>
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Experience</h3>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Eyebrow"><Input value={form.storefrontContent.experienceEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceEyebrow: event.target.value })} /></Field>
+                  <Field label="Heading"><Input value={form.storefrontContent.experienceHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceHeadline: event.target.value })} placeholder="Good food. | Better company." /></Field>
+                  <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.storefrontContent.experienceBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceBody: event.target.value })} /></Field>
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Visit & reservation close</h3>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Visit eyebrow"><Input value={form.storefrontContent.visitEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, visitEyebrow: event.target.value })} /></Field>
+                  <Field label="Visit heading"><Input value={form.storefrontContent.visitHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, visitHeadline: event.target.value })} placeholder="Meet us at | our place." /></Field>
+                  <Field label="Reservation eyebrow"><Input value={form.storefrontContent.reservationEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, reservationEyebrow: event.target.value })} /></Field>
+                  <Field label="Reservation heading"><Input value={form.storefrontContent.reservationHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, reservationHeadline: event.target.value })} placeholder="Make a little time | for good things." /></Field>
+                </div>
+              </div>
             </div>
           </Section>
 
