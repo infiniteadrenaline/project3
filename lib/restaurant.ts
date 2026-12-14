@@ -42,6 +42,7 @@ export type Restaurant = {
   menu_layout: string;
   menu_columns: number;
   sections: unknown;
+  storefront_content: Record<string, string>;
   /** Expanded design system (migration 015). */
   surface_color: string | null;
   text_color: string | null;
