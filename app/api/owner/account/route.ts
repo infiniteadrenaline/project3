@@ -3,6 +3,7 @@ import { ok, readJson, route } from '@/lib/api';
 import { HttpError, hashPassword, verifyPassword } from '@/lib/auth';
 import { requireOwner } from '@/lib/platform-auth';
 import { isUniqueViolation, queryOne, withTransaction } from '@/lib/db';
+import { assertAuthBudget, recordAuthFailure } from '@/lib/auth-guard';
 
 export const runtime = 'nodejs';
 
@@ -19,12 +20,14 @@ const passwordSchema = z.object({
 
 export const PATCH = route(async (req) => {
   const owner = await requireOwner();
+  assertAuthBudget(req, 'owner_account_update');
   const body = profileSchema.parse(await readJson(req));
   const account = await queryOne<{ password_hash: string }>(
     'select password_hash from platform_accounts where id = $1',
     [owner.id],
   );
   if (!account || !(await verifyPassword(body.currentPassword, account.password_hash))) {
+    recordAuthFailure(req, 'owner_account_update');
     throw new HttpError(422, 'Your current password is not correct.', 'bad_current_password');
   }
 
@@ -57,12 +60,14 @@ export const PATCH = route(async (req) => {
 
 export const POST = route(async (req) => {
   const owner = await requireOwner();
+  assertAuthBudget(req, 'owner_password_change');
   const body = passwordSchema.parse(await readJson(req));
   const account = await queryOne<{ password_hash: string }>(
     'select password_hash from platform_accounts where id = $1',
     [owner.id],
   );
   if (!account || !(await verifyPassword(body.currentPassword, account.password_hash))) {
+    recordAuthFailure(req, 'owner_password_change');
     throw new HttpError(422, 'Your current password is not correct.', 'bad_current_password');
   }
   if (body.currentPassword === body.newPassword) {
