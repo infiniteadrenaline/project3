@@ -37,10 +37,6 @@ export function useActivityFeed({ scope, slug, channels, enabled = true, interva
     let timer: number | undefined;
 
     const poll = async () => {
-      if (document.visibilityState === 'hidden') {
-        timer = window.setTimeout(poll, intervalMs);
-        return;
-      }
       try {
         const params = new URLSearchParams({ since: cursor.current, scope });
         if (slug) params.set('slug', slug);
