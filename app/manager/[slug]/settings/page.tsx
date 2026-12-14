@@ -1,6 +1,7 @@
 import { requireRestaurantActorPage } from '@/lib/restaurant-access';
 import { ToastProvider } from '@/components/ui/Toast';
 import { SettingsForm } from './SettingsForm';
+import { resolveStorefrontContent } from '@/lib/storefront-content';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,7 @@ export default async function ManagerSettingsPage({ params }: { params: Promise<
           menuLayout: restaurant.menu_layout,
           menuColumns: restaurant.menu_columns,
           sections: restaurant.sections,
+          storefrontContent: resolveStorefrontContent(restaurant.storefront_content),
           // Expanded design system (migration 015). Colours are nullable in the
           // database because NULL means "derive it", so an absent override maps
           // to an empty string here and the field renders as "Derived".
