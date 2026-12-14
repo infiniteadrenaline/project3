@@ -38,7 +38,7 @@ export async function listOwned(ownerAccountId: string): Promise<OwnedRestaurant
 /** True when the owner account controls this restaurant. */
 export async function ownerOwnsRestaurant(ownerAccountId: string, restaurantId: string): Promise<boolean> {
   const row = await queryOne<{ id: string }>(
-    'select id from restaurants where id = $1 and owner_account_id = $2',
+    'select id from restaurants where id = $1 and owner_account_id = $2 and archived_at is null',
     [restaurantId, ownerAccountId],
   );
   return Boolean(row);
@@ -46,7 +46,7 @@ export async function ownerOwnsRestaurant(ownerAccountId: string, restaurantId: 
 
 export async function ownerOwnsSlug(ownerAccountId: string, slug: string): Promise<OwnedRestaurant | null> {
   return queryOne<OwnedRestaurant>(
-    'select id, slug, name, city from restaurants where slug = $1 and owner_account_id = $2',
+    'select id, slug, name, city from restaurants where slug = $1 and owner_account_id = $2 and archived_at is null',
     [slug, ownerAccountId],
   );
 }
@@ -65,7 +65,7 @@ export async function resolveRestaurantActorBySlug(slug: string): Promise<{
   actor: RestaurantActor;
   restaurant: Restaurant;
 } | null> {
-  const restaurant = await queryOne<Restaurant>('select * from restaurants where slug = $1', [slug]);
+  const restaurant = await queryOne<Restaurant>('select * from restaurants where slug = $1 and archived_at is null', [slug]);
   if (!restaurant) return null;
 
   const staff = await getStaffSession();
