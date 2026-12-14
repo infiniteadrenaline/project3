@@ -21,6 +21,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const { restaurant, now, todayWeekday, hours, todayISO } = await getSiteContext(slug);
   const base = `/r/${restaurant.slug}`;
+  const copy = restaurant.storefrontContent;
   const [categories, events] = await Promise.all([
     getMenu(restaurant.id),
     getUpcomingEvents(restaurant.id, todayISO, 4),
@@ -47,10 +48,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
         ) : null}
         <div className="sugar-hero-shade" />
         <div className="sugar-hero-content">
-          <p className="sugar-eyebrow">{[restaurant.city, restaurant.cuisine].filter(Boolean).join(' · ') || 'Good food · Good people'}</p>
-          <h1>A taste of<br /><em>our story.</em></h1>
+          <p className="sugar-eyebrow">{copy.heroEyebrow || [restaurant.city, restaurant.cuisine].filter(Boolean).join(' · ') || 'Good food · Good people'}</p>
+          <h1><EditorialTitle value={copy.heroHeadline} fallback="A taste of|our story." /></h1>
           <div className="sugar-hero-bottom">
-            <p>{restaurant.tagline ?? restaurant.description ?? 'Good food, generous hospitality and a place to gather.'}</p>
+            <p>{copy.heroSubheadline || restaurant.tagline || restaurant.description || 'Good food, generous hospitality and a place to gather.'}</p>
             <Link href={`${base}/menu`} className="sugar-circle-link" aria-label="Explore the menu"><Arrow /></Link>
           </div>
         </div>
@@ -63,20 +64,20 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
       <section id="story" className="sugar-story sugar-section-pad">
         <div className="sugar-story-intro">
-          <p className="sugar-eyebrow sugar-gold">A little about us · {restaurant.city ?? 'Our neighbourhood'}</p>
-          <h2>Rooted in flavour.<br /><em>Made for now.</em></h2>
+          <p className="sugar-eyebrow sugar-gold">{copy.storyEyebrow || `A little about us · ${restaurant.city ?? 'Our neighbourhood'}`}</p>
+          <h2><EditorialTitle value={copy.storyHeadline} fallback="Rooted in flavour.|Made for now." /></h2>
         </div>
         <div className="sugar-story-grid">
           <div className="sugar-story-copy">
-            <p className="sugar-drop-copy">{restaurant.tagline ?? `Welcome to ${restaurant.name}.`}</p>
-            <p>{restaurant.description ?? 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
+            <p className="sugar-drop-copy">{copy.storyLead || restaurant.tagline || `Welcome to ${restaurant.name}.`}</p>
+            <p>{copy.storyBody || restaurant.description || 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
             <Link href={`${base}/chat`} className="sugar-text-link">Discover our restaurant <Arrow /></Link>
           </div>
           <div className="sugar-story-visual">
             {storyImage ? <Image src={storyImage} alt={`A taste of ${restaurant.name}`} fill sizes="(max-width: 900px) 100vw, 55vw" className="sugar-cover-image" /> : <div className="sugar-image-placeholder" />}
             <div className="sugar-image-note">
               <span>01</span>
-              <p>Where every table has a story to tell.</p>
+              <p>{copy.storyImageNote || 'Where every table has a story to tell.'}</p>
             </div>
           </div>
         </div>
@@ -84,10 +85,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
       <section id="menu" className="sugar-menu">
         <div className="sugar-menu-heading sugar-section-pad">
-          <p className="sugar-eyebrow">From our kitchen</p>
+          <p className="sugar-eyebrow">{copy.menuEyebrow || 'From our kitchen'}</p>
           <div>
-            <h2>Good food,<br /><em>made to be shared.</em></h2>
-            <p>Take a look at what is coming out of our kitchen. Find a favourite, explore the full menu and make it yours.</p>
+            <h2><EditorialTitle value={copy.menuHeadline} fallback="Good food,|made to be shared." /></h2>
+            <p>{copy.menuDescription || 'Take a look at what is coming out of our kitchen. Find a favourite, explore the full menu and make it yours.'}</p>
           </div>
         </div>
         {dishes.length ? (
@@ -107,9 +108,9 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
         {experienceImage ? <Image src={experienceImage} alt="" fill sizes="100vw" className="sugar-cover-image" /> : null}
         <div className="sugar-experience-shade" />
         <div className="sugar-experience-content">
-          <p className="sugar-eyebrow">{events.length ? 'What is happening' : 'The Sugar People experience'}</p>
-          <h2>{events[0] ? <>{events[0].title.split(' ').slice(0, 3).join(' ')}<br /><em>{events[0].title.split(' ').slice(3).join(' ') || 'at Sugar People.'}</em></> : <>Good food.<br /><em>Better company.</em></>}</h2>
-          <p>{events[0]?.summary ?? restaurant.description ?? 'Come in, settle down and enjoy the experience. There is always room at the table.'}</p>
+          <p className="sugar-eyebrow">{copy.experienceEyebrow || (events.length ? 'What is happening' : `The ${restaurant.name} experience`)}</p>
+          <h2>{copy.experienceHeadline ? <EditorialTitle value={copy.experienceHeadline} fallback="Good food.|Better company." /> : events[0] ? <><EditorialTitle value={events[0].title} fallback={events[0].title} /></> : <EditorialTitle value="" fallback="Good food.|Better company." />}</h2>
+          <p>{copy.experienceBody || events[0]?.summary || restaurant.description || 'Come in, settle down and enjoy the experience. There is always room at the table.'}</p>
           <Link href={`${base}/reserve`} className="sugar-button sugar-button-light">Plan your visit <Arrow /></Link>
         </div>
         <p className="sugar-experience-index">{restaurant.name}</p>
@@ -117,8 +118,8 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
 
       <section id="visit" className="sugar-visit sugar-section-pad">
         <div>
-          <p className="sugar-eyebrow sugar-gold">Come and visit</p>
-          <h2>Meet us at<br /><em>{restaurant.city ?? 'our place'}.</em></h2>
+          <p className="sugar-eyebrow sugar-gold">{copy.visitEyebrow || 'Come and visit'}</p>
+          <h2><EditorialTitle value={copy.visitHeadline} fallback={`Meet us at|${restaurant.city ?? 'our place'}.`} /></h2>
         </div>
         <div className="sugar-visit-details">
           <div>
@@ -147,12 +148,19 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
       </section>
 
       <section className="sugar-reservation-banner">
-        <p className="sugar-eyebrow">Your table is waiting</p>
-        <h2>Make a little time <em>for good things.</em></h2>
+        <p className="sugar-eyebrow">{copy.reservationEyebrow || 'Your table is waiting'}</p>
+        <h2><EditorialTitle value={copy.reservationHeadline} fallback="Make a little time|for good things." /></h2>
         <Link href={`${base}/reserve`} className="sugar-button sugar-button-gold">Reserve a table <Arrow /></Link>
       </section>
     </div>
   );
+}
+
+function EditorialTitle({ value, fallback }: { value: string; fallback: string }) {
+  const title = value.trim() || fallback;
+  const parts = title.split('|');
+  if (parts.length < 2) return <>{title}</>;
+  return <>{parts[0].trim()}<br /><em>{parts.slice(1).join('|').trim()}</em></>;
 }
 
 function DishCard({ item, base, index }: { item: MenuItem; base: string; index: number }) {
