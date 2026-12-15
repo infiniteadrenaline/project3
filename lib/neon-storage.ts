@@ -13,9 +13,21 @@ function encodePath(value: string): string {
 }
 
 async function hmac(key: ArrayBuffer | Uint8Array, value: string): Promise<ArrayBuffer> {
+  // Copy typed-array input into a definite ArrayBuffer. Newer TypeScript DOM
+  // typings distinguish ArrayBuffer from ArrayBufferLike (which includes
+  // SharedArrayBuffer), while Web Crypto requires a BufferSource backed by
+  // ArrayBuffer.
+  let rawKey: ArrayBuffer;
+  if (key instanceof Uint8Array) {
+    rawKey = new ArrayBuffer(key.byteLength);
+    new Uint8Array(rawKey).set(key);
+  } else {
+    rawKey = key;
+  }
+
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    key instanceof Uint8Array ? key : new Uint8Array(key),
+    rawKey,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
