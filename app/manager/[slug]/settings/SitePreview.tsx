@@ -133,7 +133,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
         <span className="text-[8px] tracking-[.16em] uppercase">Menu　 Visit　 Reserve</span>
       </header>
 
-      <section className="sugar-hero" style={{ height: device === 'phone' ? 440 : 500, minHeight: 0 }}>
+      <section className="sugar-hero" style={{ minHeight: device === 'phone' ? 440 : 500, height: 'auto' }}>
         {copy.heroMediaType === 'video' && copy.heroMediaUrl ? (
           <video src={copy.heroMediaUrl} autoPlay muted loop playsInline className="sugar-hero-image" />
         ) : copy.heroMediaUrl || theme.heroImageUrl ? (
@@ -141,7 +141,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
           <img src={copy.heroMediaUrl || theme.heroImageUrl || ''} alt="" className="sugar-hero-image" />
         ) : <div className="sugar-image-placeholder absolute inset-0 -z-10" />}
         <div className="sugar-hero-shade" />
-        <div className="sugar-hero-content" style={{ bottom: '9%', left: 24, right: 24 }}>
+        <div className="sugar-hero-content" style={{ marginInline: 24, paddingTop: device === 'phone' ? 190 : 230, paddingBottom: 30 }}>
           <p className="sugar-eyebrow">{copy.heroEyebrow || [input.city, input.cuisine].filter(Boolean).join(' · ') || 'Good food · Good people'}</p>
           <h1 style={{ fontSize: device === 'phone' ? 43 : 62 }}><EditorialTitle value={heroHeadline} fallback="A taste of|our story." /></h1>
           <div className="sugar-hero-bottom" style={{ marginTop: 22, gap: 14 }}>
@@ -164,7 +164,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
               // eslint-disable-next-line @next/next/no-img-element
               <img src={copy.storyImageUrl} alt="" className="sugar-cover-image absolute inset-0 size-full object-cover" />
             ) : <div className="sugar-image-placeholder" />}
-            <div className="sugar-image-note" style={{ right: -5, bottom: -18, maxWidth: 205, padding: 14 }}>
+            <div className="sugar-image-note" style={{ right: 0, bottom: 0, maxWidth: 'calc(100% - 16px)', padding: 14 }}>
               <span>01</span><p>{copy.storyImageNote || 'Where every table has a story to tell.'}</p>
             </div>
           </div>
