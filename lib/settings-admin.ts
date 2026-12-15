@@ -21,7 +21,7 @@ export const settingsSchema = z.object({
   addressLine2: z.string().trim().max(160).optional(),
   city: z.string().trim().max(80).optional(),
   postalCode: z.string().trim().max(20).optional(),
-  mapsUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
+  mapsUrl: z.union([z.string().trim().url().refine((value) => value.startsWith('https://'), 'Media URLs must use https.'), z.literal('')]).optional(),
   heroImageUrl: imageUrlSchema.optional(),
   logoText: z.string().trim().max(60).optional(),
   accentColor: hexColor.optional(),
