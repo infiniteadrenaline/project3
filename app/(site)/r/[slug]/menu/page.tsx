@@ -27,10 +27,7 @@ export default async function MenuPage({
   const initialCategory = categories.some((category) => category.id === query.category)
     ? query.category
     : 'all';
-  const heroImage =
-    restaurant.theme.heroImageUrl ??
-    categories.flatMap((category) => category.items).find((item) => item.image_url)?.image_url ??
-    null;
+  const heroImage = restaurant.storefrontContent.menuPageImageUrl || null;
 
   return (
     <ToastProvider>
