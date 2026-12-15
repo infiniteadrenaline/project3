@@ -3,6 +3,7 @@ import { getSiteContext } from '@/lib/site';
 import { requireCustomerPage } from '@/lib/customer-guard';
 import { ToastProvider } from '@/components/ui/Toast';
 import { ReserveClient } from './ReserveClient';
+import { PageMedia } from '@/components/customer/PageMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,9 @@ export default async function ReservePage({
 
   return (
     <ToastProvider>
-      <ReserveClient
+      <>
+        <PageMedia src={restaurant.storefrontContent.reservePageImageUrl} alt={`${restaurant.name} reservations`} />
+        <ReserveClient
         restaurantSlug={restaurant.slug}
         restaurantName={restaurant.name}
         maxPartySize={restaurant.reservation.maxPartySize}
@@ -35,7 +38,8 @@ export default async function ReservePage({
         initialDate={search.date}
         today={todayISO}
         customer={customer}
-      />
+        />
+      </>
     </ToastProvider>
   );
 }
