@@ -1207,3 +1207,60 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Content-safe editorial layouts: text may grow without escaping its section. */
+.sugar-storefront,
+.sugar-storefront * { box-sizing: border-box; }
+.sugar-storefront { min-width: 0; overflow: clip; }
+.sugar-storefront p,
+.sugar-storefront h1,
+.sugar-storefront h2,
+.sugar-storefront h3,
+.sugar-storefront a { min-width: 0; overflow-wrap: anywhere; }
+.sugar-story-grid > *,
+.sugar-menu-heading > *,
+.sugar-visit-details > div > * { min-width: 0; }
+.sugar-hero {
+  height: auto;
+  min-height: max(680px, 100svh);
+}
+.sugar-hero-content {
+  position: relative;
+  inset: auto;
+  margin-inline: clamp(24px, 8vw, 130px);
+  padding-top: clamp(280px, 35vh, 420px);
+  padding-bottom: clamp(64px, 9vh, 110px);
+}
+.sugar-hero-bottom { align-items: flex-start; flex-wrap: wrap; }
+.sugar-hero-bottom p { min-width: 0; max-width: min(100%, 48ch); overflow-wrap: anywhere; }
+.sugar-story-copy { min-width: 0; }
+.sugar-story-visual { min-width: 0; }
+.sugar-image-note {
+  right: 0;
+  bottom: 0;
+  width: min(300px, calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  gap: clamp(12px, 3vw, 30px);
+}
+.sugar-image-note p { min-width: 0; overflow-wrap: anywhere; }
+.sugar-experience-content { min-width: 0; }
+.sugar-experience-content > p:not(.sugar-eyebrow) { overflow-wrap: anywhere; }
+.sugar-dish-card,
+.sugar-dish-card > p { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .sugar-story-grid { grid-template-columns: minmax(0, 1fr); }
+  .sugar-visit-details > div { grid-template-columns: minmax(0, 130px) minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .sugar-hero { min-height: 650px; }
+  .sugar-hero-content {
+    margin-inline: 24px;
+    padding-top: clamp(245px, 31vh, 330px);
+    padding-bottom: max(54px, env(safe-area-inset-bottom));
+  }
+  .sugar-hero-bottom { align-items: flex-start; gap: 16px; }
+  .sugar-hero-bottom p { flex: 1 1 180px; max-width: none; }
+  .sugar-story-visual { width: 100%; }
+  .sugar-image-note { right: 0; bottom: 0; padding: 14px 16px; }
+  .sugar-visit-details > div { grid-template-columns: minmax(0, 1fr); }
+}
