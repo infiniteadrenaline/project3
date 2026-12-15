@@ -46,7 +46,7 @@ export function neonStorageConfig() {
 }
 
 /** Creates a short-lived browser PUT URL. The bucket should be public_read for storefront media. */
-export async function createNeonUploadUrl(key: string, contentType: string) {
+export async function createNeonUploadUrl(key: string) {
   const { endpoint, bucket, accessKey, secretKey, region } = neonStorageConfig();
   const url = new URL(`${endpoint}/${awsEncode(bucket)}/${encodePath(key)}`);
   const host = url.host;
