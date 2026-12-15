@@ -812,7 +812,7 @@ export function SettingsForm({
                   <Field label="Headline"><Input value={form.storefrontContent.heroHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroHeadline: event.target.value })} placeholder="A taste of | our story." /></Field>
                   <Field label="Supporting text" className="sm:col-span-2"><Textarea rows={2} value={form.storefrontContent.heroSubheadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroSubheadline: event.target.value })} /></Field>
                   <Field label="Hero media type">
-                    <SegmentedControl size="sm" value={form.storefrontContent.heroMediaType} onChange={(next) => set('storefrontContent', { ...form.storefrontContent, heroMediaType: next as 'image' | 'video' })} options={[{ value: 'image', label: 'Image' }, { value: 'video', label: 'Video' }]} />
+                    <SegmentedControl size="sm" value={form.storefrontContent.heroMediaType} onChange={(next) => set('storefrontContent', { ...form.storefrontContent, heroMediaType: next as 'image' | 'video' })} options={[{ value: 'image', label: 'Image / GIF' }, { value: 'video', label: 'Video' }]} />
                   </Field>
                   <div className="sm:col-span-2">
                     <MediaUrlField
