@@ -5,6 +5,7 @@ import { requireCustomerPage } from '@/lib/customer-guard';
 import { CartProvider } from '@/components/customer/CartProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { OrderPageClient } from './OrderPageClient';
+import { PageMedia } from '@/components/customer/PageMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,7 @@ export default async function OrderPage({
   return (
     <ToastProvider>
       <CartProvider>
+        <PageMedia src={restaurant.storefrontContent.orderPageImageUrl} alt={`${restaurant.name} online ordering`} />
         <OrderPageClient
           restaurantSlug={restaurant.slug}
           channel={channel}
