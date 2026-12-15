@@ -22,8 +22,8 @@ type Options = {
 };
 
 /**
- * Polls the activity log cursor. Serverless-friendly (no long-lived sockets),
- * and pauses while the tab is hidden so idle dashboards stay cheap.
+ * Polls the activity log cursor. Serverless-friendly (no long-lived sockets).
+ * Polling continues in hidden tabs so browser notifications can still surface.
  */
 export function useActivityFeed({ scope, slug, channels, enabled = true, intervalMs = 4000 }: Options) {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
@@ -37,10 +37,6 @@ export function useActivityFeed({ scope, slug, channels, enabled = true, interva
     let timer: number | undefined;
 
     const poll = async () => {
-      if (document.visibilityState === 'hidden') {
-        timer = window.setTimeout(poll, intervalMs);
-        return;
-      }
       try {
         const params = new URLSearchParams({ since: cursor.current, scope });
         if (slug) params.set('slug', slug);

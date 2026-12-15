@@ -192,6 +192,17 @@ unless `ALLOW_REMOTE_TESTS=1`.
   `/api/dish-images/…` path that still names a photo on that dish — otherwise a
   stale form resurrects a deleted photo's URL. Mirror the same rule in the
   editor: when the gallery empties, clear the URL field in local state.
+- **Cast `date` and `time` columns to text in SQL.** The pg driver returns a
+  `date` as a JS `Date` at server-local midnight, which serialises as an instant
+  and shifts the day for a guest in another timezone — and React cannot render
+  a `Date` at all, so a server component throws. Use
+  `to_char(start_date, 'YYYY-MM-DD')` / `to_char(opens_at, 'HH24:MI')`, as
+  `opening-hours.ts` and `events-data.ts` do.
+- **A preset must be a whole direction, not a diff.** Applying one resets every
+  other design token to `DESIGN_TOKEN_DEFAULTS` first, or switching from
+  Social to Editorial inherits Social's uppercase headings and texture. Do the
+  reset server-side in `updateSettings`, not only in the form, so the picker and
+  a script agree.
 - **Do not read after a write inside the same transaction with the pool.**
   `query()` grabs a different connection, so it sees pre-commit state and
   silently returns stale rows. Return a marker from the transaction and list
@@ -201,3 +212,27 @@ unless `ALLOW_REMOTE_TESTS=1`.
 
 Files are applied in filename order and hashed into `schema_migrations`.
 Editing an already-applied file throws by design — add a new migration instead.
+- **A CSS change can be dead on arrival if the stored row still holds the old
+  value.** `app/globals.css` is only the *fallback* layer: the live `--site-*`
+  variables come from `resolveTheme()`, and the columns behind them carry
+  defaults set by whichever migration created them. Restyling means fixing all
+  three — the CSS, the resolver fallbacks, and the column defaults plus any rows
+  already written. Check what the page actually emits (`curl | grep -- --site-`)
+  rather than trusting the stylesheet.
+
+## Local verification
+
+- **`npm run start` serves the last `npm run build`, not your edits.** The dev
+  loop here is edit → `npm run build` → restart the server. A stale production
+  build will happily serve the old design while every source file looks right,
+  which is exactly how a "finished" restyle can render unchanged. Find the live
+  listener by reading `/proc/*/cmdline`; the `next-server` entries in `ps` are
+  often zombies.
+- **Rate limiting lives in the server process, not the test runner.** The suite
+  signs up many customers, so repeated runs trip the limiter and fail with 429
+  rather than a real assertion. Start the server with `RATE_LIMIT_DISABLED=1`
+  before running the tests; the flag on the test command alone does nothing.
+- **A transparent nav is only legible over a photo.** The reference is one page
+  with a hero image behind the bar; our header is shared by every guest route,
+  and the inner pages open on paper. Honour `nav_style: transparent` on the home
+  page only, and only when the hero actually renders an image.

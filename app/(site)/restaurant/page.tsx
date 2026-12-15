@@ -18,7 +18,7 @@ export default async function RestaurantDirectory() {
       <header className="border-b border-cream-200">
         <div className="container-page flex h-16 items-center justify-between">
           <Link href="/" className="font-display text-[17px] font-semibold text-ink-900">
-            Lemon Circuit
+            Sugar People
           </Link>
           <nav className="flex items-center gap-1 text-[13px] font-medium">
             <Link href="/login" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
@@ -55,7 +55,7 @@ export default async function RestaurantDirectory() {
 
       <footer className="border-t border-cream-200">
         <div className="container-page flex flex-wrap items-center gap-x-5 gap-y-2 py-8 text-[12.5px] text-ink-500">
-          <span>Lemon Circuit</span>
+          <span>Sugar People</span>
           <Link href="/owner/register" className="hover:text-terracotta-600">
             Create an owner account
           </Link>
@@ -144,7 +144,7 @@ function EmptyDirectory() {
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
           href="/owner/register"
-          className="inline-flex h-11 items-center rounded-xl bg-terracotta-500 px-5 text-[14px] font-medium text-white transition hover:bg-terracotta-600"
+          className="inline-flex h-11 items-center rounded-xl bg-gold px-5 text-[14px] font-medium text-wine-dark transition hover:bg-gold-deep hover:text-paper"
         >
           Create an owner account
         </Link>

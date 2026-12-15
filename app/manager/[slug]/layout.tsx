@@ -16,6 +16,7 @@ const TABS = [
   { href: '/team', label: 'Team' },
   { href: '/tables', label: 'Tables' },
   { href: '/hours', label: 'Hours' },
+  { href: '/events', label: 'Events' },
   { href: '/calendar', label: 'Calendar' },
   { href: '/settings', label: 'Restaurant' },
 ];
@@ -54,7 +55,12 @@ export default async function ManagerLayout({
             /
           </span>
           <span className="truncate font-display text-[15px] font-semibold text-ink-900">{restaurant.name}</span>
-          <span className="ml-auto rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-cream-50 uppercase">
+          {actor.kind === 'owner' ? (
+            <Link href="/owner/account" className="ml-auto text-[12px] font-medium text-ink-600 hover:text-ink-900">
+              Account settings
+            </Link>
+          ) : null}
+          <span className={actor.kind === 'owner' ? 'rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-cream-50 uppercase' : 'ml-auto rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-cream-50 uppercase'}>
             {actor.kind === 'owner' ? 'Owner' : 'Manager'}
           </span>
         </div>

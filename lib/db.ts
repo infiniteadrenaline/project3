@@ -13,7 +13,7 @@ function createPool() {
     max: Number(process.env.PGPOOL_MAX ?? 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    application_name: 'lemon-circuit',
+    application_name: 'sugar-people',
   });
 }
 

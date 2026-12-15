@@ -36,7 +36,7 @@ export const POST = route(async (req) => {
             s.password_hash, s.status, s.role, s.name
        from staff_users s
        join restaurants r on r.id = s.restaurant_id
-      where lower(s.email) = $1
+      where lower(s.email) = $1 and r.archived_at is null
       order by r.created_at`,
     [body.email],
   );

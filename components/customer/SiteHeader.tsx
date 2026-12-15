@@ -1,42 +1,53 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
+import type { NavStyle } from '@/lib/theme';
 
-const LINKS = [
-  { path: '/menu', label: 'Menu' },
-  { path: '/reserve', label: 'Reserve' },
-  { path: '/order', label: 'Order' },
-  { path: '/chat', label: 'Chat' },
-  { path: '/my', label: 'My visits' },
+const HOME_LINKS = [
+  { href: '#story', label: 'Our story' },
+  { href: '#menu', label: 'Menu' },
+  { href: '#experience', label: 'Experience' },
+  { href: '#visit', label: 'Visit' },
+];
+const INNER_LINKS = [
+  { href: '/menu', label: 'Menu' },
+  { href: '/reserve', label: 'Reserve' },
+  { href: '/order', label: 'Order' },
+  { href: '/chat', label: 'Chat' },
+  { href: '/my', label: 'My visits' },
 ];
 
 export function SiteHeader({
   slug,
   name,
-  logoText,
-  logoUrl,
   isOpen,
   statusLabel,
   customer,
+  navStyle = 'solid',
 }: {
   slug: string;
   name: string;
-  logoText: string | null;
-  logoUrl?: string | null;
   isOpen: boolean;
   statusLabel: string;
   /** Null for a visitor browsing the menu without an account. */
   customer?: { name: string } | null;
+  /** Inner-page navigation alignment retained for owner theme compatibility. */
+  navStyle?: NavStyle;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  // The homepage uses the reference's transparent, overlaid navigation. Inner
+  // customer routes retain a solid bar so links stay legible over page content.
+  const isHome = pathname === base;
+  const overlay = isHome;
+  const links = isHome ? HOME_LINKS : INNER_LINKS;
 
   const signOut = async () => {
     setSigningOut(true);
@@ -47,39 +58,38 @@ export function SiteHeader({
   };
 
   return (
-    <header className="site-surface sticky top-0 z-40 border-b backdrop-blur-md">
-      <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link href={base} className="group flex items-center gap-2.5">
-          {logoUrl ? (
-            // A real logo replaces the wordmark. Height is capped rather than
-            // fixed so a wide or square mark keeps its proportions.
-            <Image
-              src={logoUrl}
-              alt={name}
-              width={160}
-              height={48}
-              className="h-9 w-auto max-w-[11rem] object-contain"
-              unoptimized
-            />
-          ) : (
-            <span className="font-display text-[19px] font-semibold tracking-tight">
-              {logoText ?? name}
-            </span>
-          )}
-        </Link>
+    <header
+      className={clsx(
+        // Keep the header above page content so its fixed mobile menu is not
+        // painted underneath the inner-page main content.
+        overlay
+          ? 'absolute inset-x-0 top-0 z-50 text-white'
+          : 'sticky top-0 z-50 border-b border-[rgb(24_23_20_/_0.14)] bg-paper/95',
+      )}
+    >
+      <div
+        className={clsx(
+          'mx-auto flex w-full max-w-[1500px] items-center px-[clamp(20px,5vw,60px)]',
+          navStyle === 'centered'
+            ? 'h-auto flex-col justify-center gap-2 py-3'
+            : 'h-[72px] justify-between gap-6',
+          overlay && 'text-white',
+        )}
+      >
+        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}</Link>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Sections">
-          {LINKS.map((link) => {
-            const href = `${base}${link.path}`;
-            const active = pathname.startsWith(href);
+        <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
+          {links.map((link) => {
+            const href = isHome ? link.href : `${base}${link.href}`;
+            const active = !isHome && pathname.startsWith(href);
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
                 className={clsx(
-                  'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  active ? 'site-button-soft' : 'site-hover',
+                  'text-[10px] tracking-[0.17em] uppercase transition-colors',
+                  active ? (overlay ? 'text-gold' : 'text-gold-deep') : 'hover:text-gold',
                 )}
               >
                 {link.label}
@@ -88,26 +98,22 @@ export function SiteHeader({
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           <span
             className={clsx(
-              'hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ring-1 ring-inset sm:inline-flex',
-              'site-status',
-              isOpen ? 'status-ready' : 'status-completed',
+              'hidden items-center gap-1.5 text-[10px] tracking-[0.14em] uppercase sm:inline-flex',
+              isOpen ? (overlay ? 'text-gold' : 'text-gold-deep') : 'opacity-50',
             )}
           >
-            <span className={clsx('size-1.5 rounded-full bg-current', isOpen && 'animate-pulse-dot')} aria-hidden />
+            <span className={clsx('size-1 rounded-full bg-current', isOpen && 'animate-pulse-dot')} aria-hidden />
             {statusLabel}
           </span>
 
           <Link
-            href={`${base}/chat`}
-            className="site-button inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium shadow-sm transition-colors"
+            href={`${base}/reserve`}
+            className="sugar-header-booking hidden sm:inline-flex"
           >
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.5a8.4 8.4 0 0 1-9 8.4L4 21l1.1-3.3A8.4 8.4 0 1 1 21 11.5Z" />
-            </svg>
-            Message us
+            Reserve a table
           </Link>
 
           {customer ? (
@@ -116,14 +122,14 @@ export function SiteHeader({
               onClick={signOut}
               disabled={signingOut}
               title={`Sign out ${customer.name}`}
-              className="site-hover hidden rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium disabled:opacity-50 sm:inline-flex"
+              className="hidden text-[10px] tracking-[0.17em] uppercase underline-offset-4 hover:underline disabled:opacity-50 sm:inline-flex"
             >
               {signingOut ? 'Signing out…' : customer.name.split(' ')[0]}
             </button>
           ) : (
             <Link
               href={`/login/customer?next=${encodeURIComponent(pathname)}`}
-              className="site-hover inline-flex h-9 items-center rounded-full px-3 text-[13px] font-medium"
+              className="hidden text-[10px] tracking-[0.17em] uppercase underline-offset-4 hover:underline sm:inline-flex"
             >
               Sign in
             </Link>
@@ -133,35 +139,51 @@ export function SiteHeader({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
-            aria-label="Menu"
-            className="site-hover grid size-9 place-items-center rounded-lg md:hidden"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            className="relative z-50 grid size-10 place-items-center md:hidden"
           >
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-              {menuOpen ? <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /> : <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />}
-            </svg>
+            <span className="sr-only">Menu</span>
+            <span aria-hidden className="flex w-6 flex-col gap-[5px]">
+              <span
+                className={clsx(
+                  'h-px w-full bg-current transition-transform',
+                  menuOpen && 'translate-y-[6px] rotate-45',
+                )}
+              />
+              <span className={clsx('h-px w-full bg-current transition-opacity', menuOpen && 'opacity-0')} />
+              <span
+                className={clsx(
+                  'h-px w-full bg-current transition-transform',
+                  menuOpen && '-translate-y-[6px] -rotate-45',
+                )}
+              />
+            </span>
           </button>
         </div>
       </div>
 
+      {/* Mobile: a full-screen wine panel rather than a dropdown, as in the reference. */}
       {menuOpen ? (
-        <div className="site-surface border-t md:hidden">
-          <nav className="container-page grid gap-0.5 py-2" aria-label="Sections">
-            {LINKS.map((link) => (
+        <div className="fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
+          <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
+            {links.map((link) => (
               <Link
-                key={link.path}
-                href={`${base}${link.path}`}
+                key={link.href}
+                href={isHome ? link.href : `${base}${link.href}`}
                 onClick={() => setMenuOpen(false)}
-                className="site-hover rounded-lg px-3 py-2.5 text-sm font-medium"
+                className="display-md border-b border-white/12 py-5 text-white"
               >
                 {link.label}
               </Link>
             ))}
+          </nav>
+          <div className="px-8 pb-10">
             {customer ? (
               <button
                 type="button"
                 onClick={signOut}
                 disabled={signingOut}
-                className="site-hover rounded-lg px-3 py-2.5 text-left text-sm font-medium disabled:opacity-50"
+                className="text-[10px] tracking-[0.17em] text-white/60 uppercase disabled:opacity-50"
               >
                 {signingOut ? 'Signing out…' : `Sign out (${customer.name})`}
               </button>
@@ -169,12 +191,16 @@ export function SiteHeader({
               <Link
                 href={`/login/customer?next=${encodeURIComponent(pathname)}`}
                 onClick={() => setMenuOpen(false)}
-                className="site-hover rounded-lg px-3 py-2.5 text-sm font-medium"
+                className="text-[10px] tracking-[0.17em] text-white/60 uppercase"
               >
                 Sign in
               </Link>
             )}
-          </nav>
+            <Link href={`${base}/reserve`} onClick={() => setMenuOpen(false)} className="mt-8 inline-flex h-12 items-center border border-white/60 px-5 text-[10px] tracking-[0.17em] uppercase">Reserve a table</Link>
+            <p className="mt-6 text-[10px] tracking-[0.17em] text-white/35 uppercase">
+              {isOpen ? statusLabel : 'Closed now'}
+            </p>
+          </div>
         </div>
       ) : null}
     </header>

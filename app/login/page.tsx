@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Sign in to Lemon Circuit as a customer, a staff workspace, or an owner.',
+  description: 'Sign in to Sugar People as a customer, a staff workspace, or an owner.',
 };
 
 type Props = { searchParams: Promise<{ next?: string }> };
@@ -70,7 +70,7 @@ export default async function LoginGatewayPage({ searchParams }: Props) {
       <header className="border-b border-cream-200">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-5">
           <Link href="/" className="font-display text-[17px] font-semibold text-ink-900">
-            Lemon Circuit
+            Sugar People
           </Link>
           <Link href="/restaurant" className="text-[13px] font-medium text-ink-500 hover:text-ink-900">
             Browse restaurants

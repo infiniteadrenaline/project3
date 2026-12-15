@@ -107,22 +107,22 @@ export function MyVisitsClient({
   const upcoming = reservations.filter((r) => ['pending', 'confirmed'].includes(r.status));
 
   if (loading) {
-    return <div className="container-page max-w-2xl py-16 text-center text-sm text-ink-500">Loading your visits…</div>;
+    return <div className="text-body mx-auto max-w-[820px] px-[clamp(24px,6vw,90px)] py-24 text-center text-ink-soft">Loading your visits…</div>;
   }
 
   return (
-    <div className="container-page max-w-2xl pb-10">
-      <header className="pt-8">
-        <p className="text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase">Your account</p>
-        <h1 className="mt-2 font-display text-[clamp(2rem,6vw,2.5rem)] leading-tight font-semibold text-ink-900">
-          My visits
+    <div className="mx-auto w-full max-w-[820px] px-[clamp(24px,6vw,90px)] pt-[clamp(36px,5vw,72px)] pb-20">
+      <header>
+        <p className="eyebrow eyebrow-gold">Your account</p>
+        <h1 className="display-lg mt-4">
+          My <em>visits.</em>
         </h1>
-        <p className="mt-2 text-[14.5px] text-ink-500">
+        <p className="text-body mt-4 max-w-[46ch] text-ink-soft">
           Everything you have sent us from this browser, updated live as the kitchen and floor work through it.
         </p>
       </header>
 
-      <div className="site-track mt-5 inline-flex rounded-xl p-1" role="tablist">
+      <div className="mt-8 inline-flex border border-[rgb(24_23_20_/_0.22)]" role="tablist">
         {[
           { key: 'orders' as const, label: `Orders${activeOrders.length ? ` (${activeOrders.length})` : ''}` },
           { key: 'reservations' as const, label: `Reservations${upcoming.length ? ` (${upcoming.length})` : ''}` },
@@ -134,8 +134,8 @@ export function MyVisitsClient({
             aria-selected={tab === item.key}
             onClick={() => setTab(item.key)}
             className={clsx(
-              'rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors',
-              tab === item.key ? 'bg-[var(--site-surface)] text-[var(--site-text)] shadow-sm' : 'text-[var(--site-muted)] hover:text-[var(--site-text)]',
+              'px-3.5 py-2 text-[10px] tracking-[0.14em] uppercase transition-colors',
+              tab === item.key ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink',
             )}
           >
             {item.label}
@@ -144,7 +144,7 @@ export function MyVisitsClient({
       </div>
 
       {tab === 'orders' ? (
-        <div className="mt-5 space-y-3">
+        <div className="mt-7 space-y-4">
           {orders.length === 0 ? (
             <EmptyState
               title="No orders yet"
@@ -159,7 +159,7 @@ export function MyVisitsClient({
 
           {pastOrders.length ? (
             <>
-              <h2 className="pt-4 text-[12px] font-semibold tracking-wide text-ink-500 uppercase">Earlier</h2>
+              <h2 className="eyebrow pt-6 text-ink-soft">Earlier</h2>
               {pastOrders.map((order) => (
                 <OrderCard key={order.id} order={order} timezone={timezone} muted />
               ))}
@@ -167,7 +167,7 @@ export function MyVisitsClient({
           ) : null}
         </div>
       ) : (
-        <div className="mt-5 space-y-3">
+        <div className="mt-7 space-y-4">
           {reservations.length === 0 ? (
             <EmptyState
               title="No reservations yet"
@@ -177,17 +177,17 @@ export function MyVisitsClient({
           ) : null}
 
           {reservations.map((reservation) => (
-            <article key={reservation.id} className="card p-4">
+            <article key={reservation.id} className="border-t border-[rgb(24_23_20_/_0.18)] pt-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-display text-[17px] font-semibold text-ink-900">
+                  <p className="display-sm">
                     {new Date(`${reservation.reservation_date}T12:00:00`).toLocaleDateString('en-US', {
                       weekday: 'long',
                       month: 'long',
                       day: 'numeric',
                     })}
                   </p>
-                  <p className="mt-0.5 text-[13.5px] text-ink-500">
+                  <p className="text-body-sm mt-1.5 text-ink-soft">
                     {reservation.reservation_time.slice(0, 5)} · {reservation.party_size}{' '}
                     {reservation.party_size === 1 ? 'guest' : 'guests'}
                   </p>
@@ -196,7 +196,7 @@ export function MyVisitsClient({
               </div>
 
               {reservation.notes ? (
-                <p className="mt-2.5 rounded-lg bg-[var(--site-sunken)] px-3 py-2 text-[12.5px] text-[var(--site-text)]">
+                <p className="text-body-sm mt-3 border-l-2 border-gold py-0.5 pl-3 text-ink-soft">
                   Your note: {reservation.notes}
                 </p>
               ) : null}

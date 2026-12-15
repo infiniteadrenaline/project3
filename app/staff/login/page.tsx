@@ -40,7 +40,7 @@ export default async function StaffLoginPage({
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-ink-900 p-12 lg:flex">
-        <p className="font-display text-xl font-semibold text-cream-50">Lemon Circuit</p>
+        <p className="font-display text-xl font-semibold text-cream-50">Sugar People</p>
         <div>
           <h1 className="font-display text-4xl leading-tight font-semibold text-cream-50">
             The floor, the kitchen,
@@ -58,7 +58,7 @@ export default async function StaffLoginPage({
 
       <div className="flex items-center justify-center px-5 py-14">
         <div className="w-full max-w-sm">
-          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">Lemon Circuit</p>
+          <p className="font-display text-lg font-semibold text-ink-900 lg:hidden">Sugar People</p>
           <p className="mt-6 text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase lg:mt-0">
             Staff access
           </p>

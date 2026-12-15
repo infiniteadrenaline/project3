@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getStaffSession } from '@/lib/auth';
 import { getRestaurantById } from '@/lib/restaurant';
 import { StaffShell } from '@/components/staff/StaffShell';
+import { ActivityAlerts } from '@/components/ui/ActivityAlerts';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,12 +21,15 @@ export default async function StaffAppLayout({ children }: { children: React.Rea
   const restaurant = await getRestaurantById(staff.restaurantId);
 
   return (
-    <StaffShell
-      staff={{ name: staff.name, role: staff.role, email: staff.email, sharedDevice: staff.sharedDevice }}
-      restaurantName={restaurant?.name ?? 'Restaurant'}
-      managerSlug={restaurant?.slug ?? null}
-    >
-      {children}
-    </StaffShell>
+    <>
+      <ActivityAlerts scope="staff" />
+      <StaffShell
+        staff={{ name: staff.name, role: staff.role, email: staff.email, sharedDevice: staff.sharedDevice }}
+        restaurantName={restaurant?.name ?? 'Restaurant'}
+        managerSlug={restaurant?.slug ?? null}
+      >
+        {children}
+      </StaffShell>
+    </>
   );
 }

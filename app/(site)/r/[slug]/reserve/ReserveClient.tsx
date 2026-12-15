@@ -162,26 +162,26 @@ export function ReserveClient({
 
   if (step === 'done' && created) {
     return (
-      <div className="container-page max-w-2xl py-10">
-        <div className="card p-6 text-center">
-          <div className="mx-auto grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700 ring-1 ring-amber-600/20">
+      <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] py-[clamp(48px,7vw,96px)]">
+        <div className="max-w-[52ch] text-center mx-auto">
+          <div className="mx-auto grid size-14 place-items-center border border-gold text-gold-deep">
             <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l2.5 1.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
             </svg>
           </div>
-          <h1 className="mt-4 font-display text-2xl font-semibold text-ink-900">Request received</h1>
-          <p className="mx-auto mt-2 max-w-sm text-[14.5px] leading-relaxed text-ink-500">
+          <h1 className="display-lg mt-6">Request <em>received.</em></h1>
+          <p className="text-body mx-auto mt-4 max-w-[40ch] text-ink-soft">
             {restaurantName} confirms every booking by hand so the floor is never overbooked. We will update this
             page the moment your table is confirmed.
           </p>
 
-          <dl className="mx-auto mt-6 grid max-w-sm gap-2 rounded-xl bg-[var(--site-sunken)] p-4 text-left text-[13.5px] ring-1 ring-[var(--site-border)]">
+          <dl className="mx-auto mt-8 grid max-w-sm gap-2.5 border-y border-[rgb(24_23_20_/_0.18)] py-5 text-left text-[13.5px]">
             <div className="flex justify-between gap-4">
-              <dt className="text-ink-500">Party</dt>
-              <dd className="font-medium text-ink-900">{created.party_size} guests</dd>
+              <dt className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">Party</dt>
+              <dd>{created.party_size} guests</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-ink-500">When</dt>
+              <dt className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">When</dt>
               <dd className="font-medium text-ink-900">
                 {new Date(`${created.reservation_date}T12:00:00`).toLocaleDateString('en-US', {
                   weekday: 'long',
@@ -192,23 +192,23 @@ export function ReserveClient({
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-ink-500">Status</dt>
+              <dt className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">Status</dt>
               <dd>
                 <StatusBadge status={created.status} size="sm" />
               </dd>
             </div>
           </dl>
 
-          <div className="mt-6 grid gap-2 sm:grid-cols-2">
+          <div className="mt-8 grid gap-3 sm:grid-cols-2">
             <Link
               href={`/r/${restaurantSlug}/menu`}
-              className="inline-flex h-11 items-center justify-center rounded-xl site-cta text-sm font-semibold transition"
+              className="btn btn-gold justify-center"
             >
               Order before you arrive
             </Link>
             <Link
               href={`/r/${restaurantSlug}/chat`}
-              className="inline-flex h-11 items-center justify-center rounded-xl site-cta-soft text-sm font-semibold transition"
+              className="btn btn-outline justify-center"
             >
               Message the restaurant
             </Link>
@@ -219,29 +219,29 @@ export function ReserveClient({
   }
 
   return (
-    <div className="container-page max-w-2xl pb-10">
-      <header className="pt-8">
-        <p className="text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase">Reservations</p>
-        <h1 className="mt-2 font-display text-[clamp(2rem,6vw,2.75rem)] leading-tight font-semibold text-ink-900">
-          Book a table
+    <div className="mx-auto w-full max-w-[1500px] px-[clamp(24px,6vw,90px)] pb-20">
+      <header className="pt-[clamp(40px,6vw,84px)]">
+        <p className="eyebrow eyebrow-gold">Reservations</p>
+        <h1 className="display-xl mt-5 max-w-[16ch]">
+          Book a <em>table.</em>
         </h1>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-500">
+        <p className="text-body mt-6 max-w-[48ch] text-ink-soft">
           Send a request and the floor team confirms it personally. If you need something unusual — a large table, a
           celebration, a stroller — say so in the notes or message us first.
         </p>
       </header>
 
       {existing.length ? (
-        <section className="mt-6">
-          <h2 className="text-[13px] font-semibold tracking-wide text-ink-700 uppercase">Your upcoming bookings</h2>
-          <ul className="mt-2.5 space-y-2">
+        <section className="mt-12">
+          <h2 className="eyebrow eyebrow-gold">Your upcoming bookings</h2>
+          <ul className="mt-5 divide-y divide-[rgb(24_23_20_/_0.18)] border-y border-[rgb(24_23_20_/_0.18)]">
             {existing.map((reservation) => (
               <li
                 key={reservation.id}
-                className="flex items-center justify-between gap-3 rounded-xl bg-[var(--site-surface)] px-4 py-3 ring-1 ring-[var(--site-border)]"
+                className="flex items-center justify-between gap-4 py-4"
               >
                 <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-ink-900">
+                  <p className="text-[14px]">
                     {new Date(`${reservation.reservation_date}T12:00:00`).toLocaleDateString('en-US', {
                       weekday: 'short',
                       month: 'short',
@@ -253,7 +253,7 @@ export function ReserveClient({
                   <div className="mt-1 flex items-center gap-2">
                     <StatusBadge status={reservation.status} size="sm" />
                     {reservation.staff_note ? (
-                      <span className="truncate text-[12px] text-ink-500">{reservation.staff_note}</span>
+                      <span className="truncate text-[12px] text-ink-soft">{reservation.staff_note}</span>
                     ) : null}
                   </div>
                 </div>
@@ -261,7 +261,7 @@ export function ReserveClient({
                   type="button"
                   onClick={() => cancel(reservation.id)}
                   disabled={cancelling === reservation.id}
-                  className="shrink-0 text-[12.5px] font-medium text-[var(--site-muted)] hover:text-[var(--status-rejected-text)] disabled:opacity-50"
+                  className="shrink-0 text-[10px] tracking-[0.14em] text-ink-soft uppercase underline-offset-4 hover:text-red-700 hover:underline disabled:opacity-50"
                 >
                   {cancelling === reservation.id ? 'Cancelling…' : 'Cancel'}
                 </button>
@@ -271,7 +271,7 @@ export function ReserveClient({
         </section>
       ) : null}
 
-      <section className="card mt-7 p-5 sm:p-6">
+      <section className="mt-12 border-t border-[rgb(24_23_20_/_0.18)] pt-9">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" required>
             <Input
@@ -299,11 +299,11 @@ export function ReserveClient({
         </div>
 
         <div className="mt-4">
-          <p className="text-[13px] font-medium text-ink-700">
-            Time <span className="text-terracotta-500">*</span>
+          <p className="text-[9px] tracking-[0.17em] text-ink-soft uppercase">
+            Time <span className="text-gold-deep">*</span>
           </p>
           {slots.length ? (
-            <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+            <div className="mt-3 grid grid-cols-4 gap-px border border-[rgb(24_23_20_/_0.22)] bg-[rgb(24_23_20_/_0.22)] sm:grid-cols-6">
               {slots.map((slot) => (
                 <button
                   key={slot}
@@ -311,10 +311,8 @@ export function ReserveClient({
                   onClick={() => setTime(slot)}
                   aria-pressed={time === slot}
                   className={clsx(
-                    'h-10 rounded-lg text-[13.5px] font-medium transition-colors',
-                    time === slot
-                      ? 'site-selected'
-                      : 'bg-[var(--site-surface)] text-[var(--site-text)] ring-1 ring-[var(--site-border)] hover:bg-[var(--site-sunken)]',
+                    'h-11 text-[13px] transition-colors',
+                    time === slot ? 'bg-ink text-paper' : 'bg-paper hover:bg-cream',
                   )}
                 >
                   {slot}
@@ -322,21 +320,21 @@ export function ReserveClient({
               ))}
             </div>
           ) : (
-            <p className="mt-2 rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] text-[var(--site-text)]">
+            <p className="text-body-sm mt-3 border-l-2 border-gold py-1 pl-4 text-ink-soft">
               We are closed on that day. {day?.note ?? 'Try another date.'}
             </p>
           )}
 
-          <p className="mt-2.5 text-[12.5px] leading-relaxed text-ink-500">
+          <p className="text-body-sm mt-3 text-ink-soft">
             We confirm every booking by hand, so we will reply to let you know the table is yours. Not sure about a
             time? Message us and we will check the floor.
           </p>
         </div>
 
-        <div className="mt-6 space-y-4">
-          <div className="rounded-xl bg-[var(--site-sunken)] px-4 py-3 text-[13.5px] ring-1 ring-[var(--site-border)]">
-            <p className="font-medium text-ink-900">Booking for {customer.name}</p>
-            <p className="mt-0.5 text-ink-500">
+        <div className="mt-8 space-y-6">
+          <div className="border-y border-[rgb(24_23_20_/_0.18)] py-4 text-[13.5px]">
+            <p>Booking for {customer.name}</p>
+            <p className="mt-1 text-ink-soft">
               {customer.email}
               {customer.phone ? ` · ${customer.phone}` : ''}
             </p>
@@ -353,15 +351,15 @@ export function ReserveClient({
         </div>
 
         {failure ? (
-          <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-[13.5px] text-red-800 ring-1 ring-red-600/20" role="alert">
+          <p className="mt-5 border-l-2 border-red-700 py-1 pl-4 text-[13px] text-red-800" role="alert">
             {failure}
           </p>
         ) : null}
 
-        <Button className="mt-5 w-full" size="lg" loading={submitting} onClick={submit} disabled={!slots.length}>
+        <Button className="btn btn-gold mt-7 w-full" size="lg" loading={submitting} onClick={submit} disabled={!slots.length}>
           Request this table
         </Button>
-        <p className="mt-2.5 text-center text-[12.5px] text-ink-500">
+        <p className="text-body-sm mt-3 text-center text-ink-soft">
           Nothing is charged. You will see the confirmation here and by email.
         </p>
       </section>

@@ -33,6 +33,9 @@ export const TEST_RESTAURANT_SLUGS = [
   'custom-%',
   'reorder-%',
   'dirsample-%',
+  // The second restaurant in the calendar closure test. Its owner is
+  // `cal-other-owner-%`; without both patterns it survived every cleanup run.
+  'cal-other-%',
   'test-kitchen',
   // The suite's own restaurant, provisioned through the owner API at startup.
   'fixture-%',
@@ -63,6 +66,7 @@ export const TEST_ACCOUNT_EMAILS = [
   'custom-%@example.com',
   'reorder-%@example.com',
   'dirsample-%@example.com',
+  'cal-other-owner-%@example.com',
   'fixture-%@example.com',
   'platform-owner-%@example.com',
 ];

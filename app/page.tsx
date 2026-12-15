@@ -6,7 +6,7 @@ import { getStaffSession } from '@/lib/auth';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Lemon Circuit',
+  title: 'Sugar People',
   description: 'Guest messaging, reservations and ordering for restaurants, with one console for the floor and kitchen.',
 };
 
@@ -25,7 +25,7 @@ export default async function PlatformLandingPage() {
     <div className="min-h-dvh bg-cream-50">
       <header className="border-b border-cream-200">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
-          <span className="font-display text-[17px] font-semibold text-ink-900">Lemon Circuit</span>
+          <span className="font-display text-[17px] font-semibold text-ink-900">Sugar People</span>
           <nav className="flex items-center gap-1 text-[13px] font-medium">
             {owner ? (
               <Link href="/owner" className="rounded-lg px-3 py-2 text-ink-700 hover:bg-cream-200/60">
@@ -61,7 +61,7 @@ export default async function PlatformLandingPage() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               href="/restaurant"
-              className="inline-flex h-12 items-center rounded-xl bg-terracotta-500 px-6 text-[15px] font-medium text-white shadow-sm transition hover:bg-terracotta-600"
+              className="inline-flex h-12 items-center rounded-xl bg-gold px-6 text-[15px] font-medium text-wine-dark shadow-sm transition hover:bg-gold-deep hover:text-paper"
             >
               Browse restaurants
             </Link>
@@ -143,7 +143,7 @@ export default async function PlatformLandingPage() {
 
       <footer className="border-t border-cream-200">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-8 text-[12.5px] text-ink-500">
-          <span>Lemon Circuit</span>
+          <span>Sugar People</span>
           <Link href="/restaurant" className="hover:text-terracotta-600">
             Restaurants
           </Link>

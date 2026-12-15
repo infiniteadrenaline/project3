@@ -18,6 +18,8 @@ export type MenuOptionGroup = {
 export type MenuItem = {
   id: string;
   category_id: string;
+  /** Stable URL segment for the dish page. Generated on create, never rewritten. */
+  slug: string;
   name: string;
   /** One-line summary for the menu row. */
   description: string | null;
@@ -74,7 +76,7 @@ export async function getMenu(
       [restaurantId],
     ),
     query<ItemRow>(
-      `select id, category_id, name, description, long_description, ingredients, allergens,
+      `select id, category_id, slug, name, description, long_description, ingredients, allergens,
               dietary_info, preparation_notes, price_cents, image_url, is_available, is_featured,
               dietary_tags, sort_order
          from menu_items where restaurant_id = $1 order by sort_order, name`,
@@ -230,4 +232,99 @@ export async function getOrderableIndex(restaurantId: string): Promise<Map<strin
 
 export function formatPrice(cents: number): string {
   return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+/**
+ * One dish for its own page, by slug.
+ *
+ * Deliberately a separate query rather than filtering `getMenu` in the page:
+ * the dish page must render for an unavailable dish (so a link someone saved
+ * still explains itself), and `getMenu` filters those out. Photos and options
+ * come back in the same shape the menu uses, so the dish page and the menu
+ * sheet share the cart code.
+ *
+ * `preparation_notes` stays staff-only, exactly as in `getMenu`: this row is
+ * serialised into a client component for the order controls, so a kitchen note
+ * left in would be readable by any guest.
+ */
+export async function getMenuItemBySlug(
+  restaurantId: string,
+  slug: string,
+  opts: { includeStaffFields?: boolean } = {},
+): Promise<{ item: MenuItem; category: MenuCategory } | null> {
+  const rows = await query<ItemRow & { category_name: string; category_description: string | null }>(
+    `select i.id, i.category_id, i.slug, i.name, i.description, i.long_description, i.ingredients,
+            i.allergens, i.dietary_info, i.preparation_notes, i.price_cents, i.image_url,
+            i.is_available, i.is_featured, i.dietary_tags, i.sort_order,
+            c.name as category_name, c.description as category_description
+       from menu_items i
+       join menu_categories c on c.id = i.category_id and c.restaurant_id = i.restaurant_id
+      where i.restaurant_id = $1 and i.slug = $2`,
+    [restaurantId, slug],
+  );
+  const row = rows[0];
+  if (!row) return null;
+
+  // Groups are needed to scope the options query, so this is two round trips
+  // rather than one `Promise.all`: options are selected by group id, and those
+  // ids only exist after the groups are read.
+  const [groups, images] = await Promise.all([
+    query<{ id: string; name: string; min_select: number; max_select: number }>(
+      `select id, name, min_select, max_select from menu_option_groups
+        where restaurant_id = $1 and menu_item_id = $2 order by sort_order, name`,
+      [restaurantId, row.id],
+    ),
+    query<{ id: string; is_primary: boolean }>(
+      `select id, is_primary from menu_item_images
+        where restaurant_id = $1 and menu_item_id = $2 order by sort_order, created_at`,
+      [restaurantId, row.id],
+    ),
+  ]);
+  const options = groups.length
+    ? await query<{ id: string; group_id: string; name: string; price_delta_cents: number; is_available: boolean }>(
+        `select id, group_id, name, price_delta_cents, is_available from menu_options
+          where restaurant_id = $1 and group_id = any($2::uuid[]) order by sort_order, name`,
+        [restaurantId, groups.map((group) => group.id)],
+      )
+    : [];
+
+  const optionsByGroup = new Map<string, MenuOption[]>();
+  for (const option of options) {
+    const list = optionsByGroup.get(option.group_id) ?? [];
+    list.push({
+      id: option.id,
+      name: option.name,
+      price_delta_cents: option.price_delta_cents,
+      is_available: option.is_available,
+    });
+    optionsByGroup.set(option.group_id, list);
+  }
+
+  const { category_name, category_description, ...item } = row;
+  return {
+    item: {
+      ...item,
+      preparation_notes: opts.includeStaffFields ? item.preparation_notes : null,
+      images: images.map((image) => ({
+        id: image.id,
+        url: `/api/dish-images/${image.id}`,
+        is_primary: image.is_primary,
+      })),
+      option_groups: groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        min_select: group.min_select,
+        max_select: group.max_select,
+        options: optionsByGroup.get(group.id) ?? [],
+      })),
+    },
+    category: {
+      id: item.category_id,
+      name: category_name,
+      description: category_description,
+      sort_order: 0,
+      is_active: true,
+      items: [],
+    },
+  };
 }

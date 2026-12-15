@@ -129,7 +129,7 @@ export function StaffShell({
               <span
                 className={clsx(
                   'grid min-w-5 place-items-center rounded-full px-1.5 py-0.5 text-[10.5px] font-bold',
-                  active ? 'bg-terracotta-500 text-white' : 'bg-terracotta-500/10 text-terracotta-700',
+                  active ? 'bg-gold text-wine-dark' : 'bg-gold/15 text-gold-deep',
                 )}
               >
                 {link.badge > 99 ? '99+' : link.badge}

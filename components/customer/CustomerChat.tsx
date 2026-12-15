@@ -149,18 +149,18 @@ export function CustomerChat({
 
   if (loading) {
     return (
-      <div className="container-page max-w-2xl py-16 text-center text-sm text-ink-500">Loading your messages…</div>
+      <div className="text-body mx-auto max-w-[820px] px-[clamp(24px,6vw,90px)] py-24 text-center text-ink-soft">Loading your messages…</div>
     );
   }
 
   return (
-    <div className="container-page flex max-w-2xl flex-col pt-6">
-      <header className="pb-4">
-        <p className="text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase">Direct line</p>
-        <h1 className="mt-2 font-display text-[clamp(1.75rem,5vw,2.25rem)] leading-tight font-semibold text-ink-900">
-          Message {restaurantName}
+    <div className="mx-auto flex w-full max-w-[820px] flex-col px-[clamp(24px,6vw,90px)] pt-[clamp(36px,5vw,72px)] pb-16">
+      <header className="pb-7">
+        <p className="eyebrow eyebrow-gold">Direct line</p>
+        <h1 className="display-lg mt-4">
+          Message <em>{restaurantName}.</em>
         </h1>
-        <p className="mt-2 text-[14.5px] leading-relaxed text-ink-500">
+        <p className="text-body mt-4 max-w-[46ch] text-ink-soft">
           A real person on the floor answers. Ask about tables, dishes, allergies, or a booking you already have.
         </p>
       </header>
@@ -169,29 +169,29 @@ export function CustomerChat({
         <div className="flex flex-col">
           <ChatThread
             messages={messages}
-            className="max-h-[52svh] min-h-[16rem] flex-1 space-y-1 rounded-2xl bg-[var(--site-surface)] p-4 ring-1 ring-[var(--site-border)]"
+            className="max-h-[52svh] min-h-[18rem] flex-1 space-y-1 border-y border-[rgb(24_23_20_/_0.18)] py-5"
             renderMessage={(message, group) => <Bubble message={message} group={group} />}
           />
 
           {conversation.status === 'closed' ? (
-            <div className="mt-3 rounded-xl bg-[var(--site-sunken)] px-4 py-3">
-              <p className="text-[13px] text-ink-700">
+            <div className="mt-4 border-l-2 border-gold py-1 pl-4">
+              <p className="text-body-sm text-ink-soft">
                 We closed this conversation, usually because your visit is done. Start a new one any time.
               </p>
-              <Button type="button" size="sm" className="mt-2.5" onClick={startNewConversation}>
+              <Button type="button" size="sm" className="mt-3" onClick={startNewConversation}>
                 Start a new conversation
               </Button>
             </div>
           ) : null}
 
           {failure ? (
-            <p className="mt-3 rounded-xl bg-red-50 px-4 py-2.5 text-[13px] text-red-800 ring-1 ring-red-600/20" role="alert">
+            <p className="mt-4 border-l-2 border-red-700 py-1 pl-4 text-[13px] text-red-800" role="alert">
               {failure}
             </p>
           ) : null}
 
           <form
-            className="mt-3 flex items-end gap-2"
+            className="mt-5 flex items-end gap-3"
             onSubmit={(event) => {
               event.preventDefault();
               void send();
@@ -213,38 +213,38 @@ export function CustomerChat({
               maxLength={4000}
               placeholder="Write a message…"
               disabled={conversation.status === 'closed'}
-              className="site-input max-h-32 min-h-11 flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-[15px]"
+              className="max-h-32 min-h-11 flex-1 resize-none border-0 border-b border-[rgb(24_23_20_/_0.28)] bg-transparent px-0 py-2.5 text-[15px] outline-none focus:border-gold"
             />
             <Button type="submit" size="md" loading={sending} disabled={!draft.trim() || conversation.status === 'closed'}>
               Send
             </Button>
           </form>
-          <p className="mt-1.5 text-[11.5px] text-ink-500">
+          <p className="mt-2.5 text-[11px] tracking-[0.06em] text-ink-soft">
             We reply during service hours. For urgent matters, call us.
           </p>
         </div>
       ) : (
-        <div className="card p-5">
-          <h2 className="font-display text-lg font-semibold text-ink-900">Start a conversation</h2>
-          <p className="mt-1 text-[13.5px] text-ink-500">
+        <div className="border-t border-[rgb(24_23_20_/_0.18)] pt-7">
+          <h2 className="display-md">Start a conversation</h2>
+          <p className="text-body-sm mt-2.5 text-ink-soft">
             {name ? `Sending as ${name}. ` : ''}A member of the team replies during service hours.
           </p>
 
-          <div className="mt-4 flex flex-wrap gap-1.5">
+          <div className="mt-5 flex flex-wrap gap-2">
             {PROMPTS.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => setDraft(prompt)}
-                className="rounded-full bg-[var(--site-surface)] px-3 py-1.5 text-[12.5px] text-[var(--site-text)] ring-1 ring-[var(--site-border)] transition hover:bg-[var(--site-sunken)]"
+                className="border border-[rgb(24_23_20_/_0.22)] px-3 py-2 text-left text-[12px] text-ink-soft transition hover:border-ink hover:text-ink"
               >
                 {prompt}
               </button>
             ))}
           </div>
 
-          <div className="mt-3">
-            <label htmlFor="chat-first" className="block text-[13px] font-medium text-ink-700">
+          <div className="mt-6">
+            <label htmlFor="chat-first" className="block text-[9px] tracking-[0.17em] text-ink-soft uppercase">
               Your message
             </label>
             <textarea
@@ -254,17 +254,17 @@ export function CustomerChat({
               rows={4}
               maxLength={4000}
               placeholder="Hello, I would like to visit in about 30 minutes. Do you have a table for two?"
-              className="site-input mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-[15px]"
+              className="mt-2 w-full resize-y border-0 border-b border-[rgb(24_23_20_/_0.28)] bg-transparent px-0 py-2.5 text-[15px] outline-none focus:border-gold"
             />
           </div>
 
           {failure ? (
-            <p className="mt-3 rounded-xl bg-red-50 px-4 py-2.5 text-[13px] text-red-800 ring-1 ring-red-600/20" role="alert">
+            <p className="mt-4 border-l-2 border-red-700 py-1 pl-4 text-[13px] text-red-800" role="alert">
               {failure}
             </p>
           ) : null}
 
-          <Button className="mt-4 w-full" size="lg" loading={sending} onClick={start}>
+          <Button className="btn btn-gold mt-6 w-full justify-center" size="lg" loading={sending} onClick={start}>
             Send message
           </Button>
         </div>
@@ -284,7 +284,7 @@ function Bubble({ message, group }: { message: Message; group: MessageGroup }) {
 
   if (isSystem) {
     return (
-      <p className="mx-auto my-2 max-w-xs rounded-lg bg-[var(--site-sunken)] px-3 py-1.5 text-center text-[12px] text-[var(--site-muted)]">
+      <p className="mx-auto my-3 max-w-xs text-center text-[10px] tracking-[0.14em] text-ink-soft uppercase">
         {message.body}
       </p>
     );
@@ -299,22 +299,18 @@ function Bubble({ message, group }: { message: Message; group: MessageGroup }) {
       )}
     >
       {!isMine && group.first ? (
-        <span className="mb-1 px-1 text-[11.5px] font-medium text-ink-500">{message.sender_name}</span>
+        <span className="mb-1.5 text-[9px] tracking-[0.17em] text-ink-soft uppercase">{message.sender_name}</span>
       ) : null}
       <div
         className={clsx(
-          'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap',
-          isMine
-            ? 'site-on-fill'
-            : 'bg-[var(--site-sunken)] text-[var(--site-text)] ring-1 ring-[var(--site-border)]',
-          isMine ? (group.last ? 'rounded-br-md' : 'rounded-r-md') : group.last ? 'rounded-bl-md' : 'rounded-l-md',
-          !group.first && (isMine ? 'rounded-tr-md' : 'rounded-tl-md'),
+          'max-w-[85%] px-4 py-3 text-[14px] leading-relaxed whitespace-pre-wrap',
+          isMine ? 'bg-wine text-white' : 'bg-cream text-ink',
         )}
       >
         {message.body}
       </div>
       {group.last ? (
-        <time className="mt-1 px-1 text-[10.5px] text-ink-500/70" dateTime={message.created_at}>
+        <time className="mt-1.5 text-[10px] text-ink-soft" dateTime={message.created_at}>
           {chatTime(message.created_at)}
         </time>
       ) : null}

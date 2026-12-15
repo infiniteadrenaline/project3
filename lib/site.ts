@@ -7,6 +7,7 @@ import { daysInMonth, firstOfMonth, monthOf, type CalendarMonth } from './calend
 export const CALENDAR_DAYS = 21;
 import { minutesInZone, todayInZone, formatClock } from './timezone';
 import { resolveTheme, type ThemeSettings } from './theme';
+import { resolveStorefrontContent, type StorefrontContent } from './storefront-content';
 
 export type SiteRestaurant = {
   id: string;
@@ -32,6 +33,7 @@ export type SiteRestaurant = {
   reservation: { maxPartySize: number; minLeadMinutes: number; maxAdvanceDays: number };
   /** Everything the owner customised. Resolved once here so pages just render it. */
   theme: ThemeSettings;
+  storefrontContent: StorefrontContent;
 };
 
 export type SiteHours = { weekday: number; opens_at: string | null; closes_at: string | null; is_closed: boolean; note: string | null };
@@ -86,6 +88,7 @@ export async function getSiteContext(slug: string): Promise<SiteContext> {
         maxAdvanceDays: restaurant.max_advance_days,
       },
       theme: resolveTheme(restaurant),
+      storefrontContent: resolveStorefrontContent(restaurant.storefront_content),
     },
     hours,
     now: describeToday(hours, local, todayException),

@@ -19,7 +19,7 @@ export function OwnerAuthShell({
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="hidden flex-col justify-between bg-ink-900 p-12 lg:flex">
         <Link href="/" className="font-display text-xl font-semibold text-cream-50">
-          Lemon Circuit
+          Sugar People
         </Link>
         <div>
           <h1 className="font-display text-4xl leading-tight font-semibold text-cream-50">
@@ -38,7 +38,7 @@ export function OwnerAuthShell({
       <div className="flex items-center justify-center px-5 py-14">
         <div className="w-full max-w-sm">
           <Link href="/" className="font-display text-lg font-semibold text-ink-900 lg:hidden">
-            Lemon Circuit
+            Sugar People
           </Link>
           <p className="mt-6 text-[11px] font-semibold tracking-[0.24em] text-terracotta-600 uppercase lg:mt-0">
             Owner access
@@ -50,7 +50,7 @@ export function OwnerAuthShell({
 
           <p className="mt-6 text-center text-[12.5px] text-ink-500">
             <Link href="/" className="hover:text-terracotta-600">
-              ← Back to Lemon Circuit
+              ← Back to Sugar People
             </Link>
           </p>
         </div>
