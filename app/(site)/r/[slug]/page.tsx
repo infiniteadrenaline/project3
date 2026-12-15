@@ -57,6 +57,9 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
           <video className="sugar-hero-image" autoPlay muted loop playsInline preload="metadata" aria-hidden="true">
             <source src={copy.heroMediaUrl} />
           </video>
+        ) : copy.heroMediaUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={copy.heroMediaUrl} alt="" className="sugar-hero-image" />
         ) : heroImage ? (
           <Image src={heroImage} alt="" fill priority sizes="100vw" className="sugar-hero-image" />
         ) : null}
@@ -88,7 +91,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
             <Link href={`${base}/chat`} className="sugar-text-link">Discover our restaurant <Arrow /></Link>
           </div>
           <div className="sugar-story-visual">
-            {storyImage ? <Image src={storyImage} alt={`A taste of ${restaurant.name}`} fill sizes="(max-width: 900px) 100vw, 55vw" className="sugar-cover-image" /> : <div className="sugar-image-placeholder" />}
+            {storyImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={storyImage} alt={`A taste of ${restaurant.name}`} className="sugar-cover-image" />
+            ) : <div className="sugar-image-placeholder" />}
             <div className="sugar-image-note">
               <span>01</span>
               <p>{copy.storyImageNote || 'Where every table has a story to tell.'}</p>
@@ -119,7 +125,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
       </section>
 
       <section id="experience" className="sugar-experience">
-        {experienceImage ? <Image src={experienceImage} alt="" fill sizes="100vw" className="sugar-cover-image" /> : null}
+        {experienceImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={experienceImage} alt="" className="sugar-cover-image" />
+        ) : null}
         <div className="sugar-experience-shade" />
         <div className="sugar-experience-content">
           <p className="sugar-eyebrow">{copy.experienceEyebrow || (events.length ? 'What is happening' : `The ${restaurant.name} experience`)}</p>
