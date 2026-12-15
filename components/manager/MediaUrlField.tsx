@@ -30,9 +30,9 @@ export function MediaUrlField({
     setBusy(true);
     try {
       const allowed = video
-        ? ['video/mp4', 'video/webm', 'image/gif', 'image/jpeg', 'image/png', 'image/webp']
+        ? ['video/mp4', 'video/webm']
         : ['image/gif', 'image/jpeg', 'image/png', 'image/webp'];
-      if (!allowed.includes(file.type)) throw new Error(video ? 'Choose an MP4, WebM, GIF or image.' : 'Choose a GIF or image.');
+      if (!allowed.includes(file.type)) throw new Error(video ? 'Choose an MP4 or WebM video.' : 'Choose a GIF or image.');
       const signed = await api<{ uploadUrl: string; publicUrl: string }>(`/api/manager/${slug}/media-upload`, {
         method: 'POST',
         body: { fileName: file.name, contentType: file.type, size: file.size },
@@ -66,7 +66,7 @@ export function MediaUrlField({
         <input
           ref={input}
           type="file"
-          accept={video ? 'video/mp4,video/webm,image/gif,image/jpeg,image/png,image/webp' : 'image/gif,image/jpeg,image/png,image/webp'}
+          accept={video ? 'video/mp4,video/webm' : 'image/gif,image/jpeg,image/png,image/webp'}
           className="sr-only"
           onChange={(event) => void upload(event.target.files?.[0])}
         />
