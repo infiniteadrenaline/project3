@@ -504,16 +504,6 @@ export function SettingsForm({
                 inputRef={logoInput}
                 onFile={(file) => upload('logo', file)}
               />
-              <ImageField
-                label="Hero image"
-                hint="The large photo at the top of your homepage."
-                value={form.heroImageUrl}
-                busy={uploading === 'hero'}
-                onPick={() => heroInput.current?.click()}
-                onRemove={() => removeImage('hero')}
-                inputRef={heroInput}
-                onFile={(file) => upload('hero', file)}
-              />
             </div>
 
             <div className="mt-4 grid gap-3.5 sm:grid-cols-3">
