@@ -2,6 +2,11 @@ export const DEFAULT_STOREFRONT_CONTENT = {
   heroEyebrow: '',
   heroHeadline: '',
   heroSubheadline: '',
+  heroMediaUrl: '',
+  heroMediaType: 'image',
+  storyImageUrl: '',
+  experienceImageUrl: '',
+  menuPageImageUrl: '',
   storyEyebrow: '',
   storyHeadline: '',
   storyLead: '',
@@ -19,14 +24,15 @@ export const DEFAULT_STOREFRONT_CONTENT = {
   reservationHeadline: '',
 } as const;
 
-export type StorefrontContent = Record<keyof typeof DEFAULT_STOREFRONT_CONTENT, string>;
+export type StorefrontContent = Omit<Record<keyof typeof DEFAULT_STOREFRONT_CONTENT, string>, 'heroMediaType'> & { heroMediaType: 'image' | 'video' };
 
 export function resolveStorefrontContent(raw: unknown): StorefrontContent {
   const result: StorefrontContent = { ...DEFAULT_STOREFRONT_CONTENT };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
   for (const key of Object.keys(result) as Array<keyof StorefrontContent>) {
     const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === 'string') result[key] = value;
+    if (key === 'heroMediaType') result[key] = value === 'video' ? 'video' : 'image';
+    else if (typeof value === 'string') result[key] = value;
   }
   return result;
 }
