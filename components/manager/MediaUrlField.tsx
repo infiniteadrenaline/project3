@@ -55,6 +55,16 @@ export function MediaUrlField({
 
   return (
     <div className="space-y-2">
+      {value ? (
+        <div className="max-w-sm overflow-hidden rounded-lg border border-cream-200 bg-ink-900">
+          {video ? (
+            <video src={value} controls muted playsInline preload="metadata" className="max-h-48 w-full object-contain" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={value} alt={`${label} preview`} className="max-h-48 w-full object-contain" />
+          )}
+        </div>
+      ) : null}
       <Field label={label} hint={hint}>
         <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://…" />
       </Field>
