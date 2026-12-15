@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import { getMenu } from '@/lib/menu';
 import { getSiteContext } from '@/lib/site';
 import { CartProvider } from '@/components/customer/CartProvider';
@@ -35,7 +34,8 @@ export default async function MenuPage({
         <section className="relative isolate flex min-h-[48svh] items-end overflow-hidden bg-wine-dark text-white sm:min-h-[56svh]">
           {heroImage ? (
             <div className="absolute inset-0 -z-10">
-              <Image src={heroImage} alt="" fill priority sizes="100vw" className="object-cover" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={heroImage} alt="" className="absolute inset-0 h-full w-full object-cover" />
               <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(18,8,7,.86),rgba(18,8,7,.45)_58%,rgba(18,8,7,.25)),linear-gradient(0deg,rgba(18,8,7,.68),transparent_70%)]" />
             </div>
           ) : null}
