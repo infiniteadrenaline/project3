@@ -810,6 +810,13 @@ export function SettingsForm({
                   <Field label="Eyebrow"><Input value={form.storefrontContent.heroEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroEyebrow: event.target.value })} /></Field>
                   <Field label="Headline"><Input value={form.storefrontContent.heroHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroHeadline: event.target.value })} placeholder="A taste of | our story." /></Field>
                   <Field label="Supporting text" className="sm:col-span-2"><Textarea rows={2} value={form.storefrontContent.heroSubheadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroSubheadline: event.target.value })} /></Field>
+                  <Field label="Hero media type">
+                    <SegmentedControl size="sm" value={form.storefrontContent.heroMediaType} onChange={(next) => set('storefrontContent', { ...form.storefrontContent, heroMediaType: next as 'image' | 'video' })} options={[{ value: 'image', label: 'Image' }, { value: 'video', label: 'Video' }]} />
+                  </Field>
+                  <Field label={form.storefrontContent.heroMediaType === 'video' ? 'Hero video URL' : 'Hero image URL'} className="sm:col-span-2">
+                    <Input value={form.storefrontContent.heroMediaUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, heroMediaUrl: event.target.value })} placeholder={form.storefrontContent.heroMediaType === 'video' ? 'https://example.com/hero-video.mp4' : 'https://example.com/hero-image.jpg'} />
+                  </Field>
+                  <p className="sm:col-span-2 -mt-1 text-[11.5px] leading-relaxed text-ink-500">Use a direct, publicly accessible media URL. Videos should be MP4 or WebM and muted autoplay is used in the hero.</p>
                 </div>
               </div>
               <div>
@@ -819,6 +826,7 @@ export function SettingsForm({
                   <Field label="Heading"><Input value={form.storefrontContent.storyHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyHeadline: event.target.value })} placeholder="Rooted in flavour. | Made for now." /></Field>
                   <Field label="Lead sentence"><Textarea rows={2} value={form.storefrontContent.storyLead} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyLead: event.target.value })} /></Field>
                   <Field label="Description"><Textarea rows={3} value={form.storefrontContent.storyBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyBody: event.target.value })} /></Field>
+                  <Field label="Story image URL" className="sm:col-span-2"><Input value={form.storefrontContent.storyImageUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyImageUrl: event.target.value })} placeholder="https://example.com/story.jpg" /></Field>
                   <Field label="Photo note" className="sm:col-span-2"><Input value={form.storefrontContent.storyImageNote} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyImageNote: event.target.value })} /></Field>
                 </div>
               </div>
@@ -828,6 +836,7 @@ export function SettingsForm({
                   <Field label="Eyebrow"><Input value={form.storefrontContent.menuEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuEyebrow: event.target.value })} /></Field>
                   <Field label="Heading"><Input value={form.storefrontContent.menuHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuHeadline: event.target.value })} placeholder="Good food, | made to be shared." /></Field>
                   <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.storefrontContent.menuDescription} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuDescription: event.target.value })} /></Field>
+                  <Field label="Menu page hero image URL" className="sm:col-span-2"><Input value={form.storefrontContent.menuPageImageUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, menuPageImageUrl: event.target.value })} placeholder="https://example.com/menu-cover.jpg" /></Field>
                 </div>
               </div>
               <div>
@@ -836,6 +845,7 @@ export function SettingsForm({
                   <Field label="Eyebrow"><Input value={form.storefrontContent.experienceEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceEyebrow: event.target.value })} /></Field>
                   <Field label="Heading"><Input value={form.storefrontContent.experienceHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceHeadline: event.target.value })} placeholder="Good food. | Better company." /></Field>
                   <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.storefrontContent.experienceBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceBody: event.target.value })} /></Field>
+                  <Field label="Experience background image URL" className="sm:col-span-2"><Input value={form.storefrontContent.experienceImageUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceImageUrl: event.target.value })} placeholder="https://example.com/experience.jpg" /></Field>
                 </div>
               </div>
               <div>
