@@ -134,9 +134,11 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
       </header>
 
       <section className="sugar-hero" style={{ height: device === 'phone' ? 440 : 500, minHeight: 0 }}>
-        {theme.heroImageUrl ? (
+        {copy.heroMediaType === 'video' && copy.heroMediaUrl ? (
+          <video src={copy.heroMediaUrl} autoPlay muted loop playsInline className="sugar-hero-image" />
+        ) : copy.heroMediaUrl || theme.heroImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={theme.heroImageUrl} alt="" className="sugar-hero-image" />
+          <img src={copy.heroMediaUrl || theme.heroImageUrl || ''} alt="" className="sugar-hero-image" />
         ) : <div className="sugar-image-placeholder absolute inset-0 -z-10" />}
         <div className="sugar-hero-shade" />
         <div className="sugar-hero-content" style={{ bottom: '9%', left: 24, right: 24 }}>
@@ -158,9 +160,9 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
             <p>{copy.storyBody || input.description || 'A place for good food, warm hospitality and the kind of conversations that make a meal memorable.'}</p>
           </div>
           <div className="sugar-story-visual" style={{ minHeight: 170, aspectRatio: '16/9' }}>
-            {theme.heroImageUrl ? (
+            {copy.storyImageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={theme.heroImageUrl} alt="" className="sugar-cover-image absolute inset-0 size-full object-cover" />
+              <img src={copy.storyImageUrl} alt="" className="sugar-cover-image absolute inset-0 size-full object-cover" />
             ) : <div className="sugar-image-placeholder" />}
             <div className="sugar-image-note" style={{ right: -5, bottom: -18, maxWidth: 205, padding: 14 }}>
               <span>01</span><p>{copy.storyImageNote || 'Where every table has a story to tell.'}</p>
@@ -188,9 +190,9 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
       </section>
 
       <section className="sugar-experience" style={{ minHeight: 300 }}>
-        {theme.heroImageUrl ? (
+        {copy.experienceImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={theme.heroImageUrl} alt="" className="sugar-cover-image absolute inset-0 -z-10 size-full object-cover" />
+          <img src={copy.experienceImageUrl} alt="" className="sugar-cover-image absolute inset-0 -z-10 size-full object-cover" />
         ) : null}
         <div className="sugar-experience-shade" />
         <div className="sugar-experience-content" style={{ width: 'auto', margin: '0 24px', padding: '48px 0' }}>
