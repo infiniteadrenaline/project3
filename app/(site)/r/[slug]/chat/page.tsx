@@ -3,6 +3,7 @@ import { getSiteContext } from '@/lib/site';
 import { requireCustomerPage } from '@/lib/customer-guard';
 import { CustomerChat } from '@/components/customer/CustomerChat';
 import { ToastProvider } from '@/components/ui/Toast';
+import { PageMedia } from '@/components/customer/PageMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ export default async function ChatPage({ params }: { params: Promise<{ slug: str
 
   return (
     <ToastProvider>
+      <PageMedia src={restaurant.storefrontContent.chatPageImageUrl} alt={`${restaurant.name} chat`} />
       <CustomerChat restaurantSlug={restaurant.slug} restaurantName={restaurant.name} />
       <div className="mx-auto w-full max-w-[820px] px-[clamp(24px,6vw,90px)] pb-16">
         <div className="grid gap-px border border-[rgb(24_23_20_/_0.22)] bg-[rgb(24_23_20_/_0.22)] sm:grid-cols-2">
