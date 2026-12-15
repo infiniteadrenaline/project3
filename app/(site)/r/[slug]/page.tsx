@@ -32,9 +32,9 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
     ...allItems.filter((item) => item.is_featured),
     ...allItems.filter((item) => !item.is_featured),
   ].filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index).slice(0, 3);
-  const heroImage = restaurant.theme.heroImageUrl ?? dishes.find((item) => item.image_url)?.image_url ?? allItems.find((item) => item.image_url)?.image_url ?? null;
-  const storyImage = allItems.find((item) => item.image_url && item.image_url !== heroImage)?.image_url ?? heroImage;
-  const experienceImage = events.find((event) => event.image_url)?.image_url ?? allItems.find((item) => item.image_url && item.image_url !== storyImage)?.image_url ?? storyImage ?? heroImage;
+  const heroImage = copy.heroMediaUrl || restaurant.theme.heroImageUrl || dishes.find((item) => item.image_url)?.image_url || allItems.find((item) => item.image_url)?.image_url || null;
+  const storyImage = copy.storyImageUrl || null;
+  const experienceImage = copy.experienceImageUrl || null;
   const todayHours = hours.find((entry) => entry.weekday === todayWeekday);
   const todayLabel = todayHours && !todayHours.is_closed && todayHours.opens_at
     ? `${formatTime(todayHours.opens_at)} – ${formatTime(todayHours.closes_at)}`
@@ -53,7 +53,11 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
       } as React.CSSProperties}
     >
       <section id="home" className="sugar-hero">
-        {heroImage ? (
+        {copy.heroMediaType === 'video' && copy.heroMediaUrl ? (
+          <video className="sugar-hero-image" autoPlay muted loop playsInline preload="metadata" aria-hidden="true">
+            <source src={copy.heroMediaUrl} />
+          </video>
+        ) : heroImage ? (
           <Image src={heroImage} alt="" fill priority sizes="100vw" className="sugar-hero-image" />
         ) : null}
         <div className="sugar-hero-shade" />
