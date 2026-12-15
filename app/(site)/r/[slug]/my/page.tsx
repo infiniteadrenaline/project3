@@ -3,6 +3,7 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { getSiteContext } from '@/lib/site';
 import { requireCustomerPage } from '@/lib/customer-guard';
 import { MyVisitsClient } from './MyVisitsClient';
+import { PageMedia } from '@/components/customer/PageMedia';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,7 @@ export default async function MyVisitsPage({ params }: { params: Promise<{ slug:
   const { restaurant } = await getSiteContext(slug);
   return (
     <ToastProvider>
+      <PageMedia src={restaurant.storefrontContent.visitsPageImageUrl} alt={`${restaurant.name} visits`} />
       <MyVisitsClient restaurantSlug={restaurant.slug} timezone={restaurant.timezone} />
     </ToastProvider>
   );
