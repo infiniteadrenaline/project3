@@ -18,13 +18,9 @@ Copy the branch storage endpoint and the credential's access key ID and secret.
 
 ## 3. Configure bucket CORS
 
-Allow browser uploads from the deployed storefront origin(s). Configure:
-- Allowed origin: the exact production Vercel domain (and a local development origin if needed).
-- Allowed method: `PUT`.
-- Allowed header: `Content-Type`.
-- Expose headers: `ETag` (optional).
+Browser uploads use a presigned `PUT`. Neon handles CORS preflight requests. Buckets created through the Neon CLI or `neon.ts` receive a permissive default CORS rule; check the bucket's CORS configuration if uploads from the browser are blocked.
 
-Do not use a wildcard origin for production if the console lets you specify exact origins.
+Allow the deployed storefront origin(s), method `PUT`, and header `Content-Type`. Prefer the exact production Vercel origin (plus a local development origin if needed) rather than a wildcard. Neon supports S3 `GetBucketCors` and `PutBucketCors` operations if you need to inspect or update the rule.
 
 ## 4. Add server environment variables
 
