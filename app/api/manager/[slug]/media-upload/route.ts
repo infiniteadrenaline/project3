@@ -33,7 +33,7 @@ export const POST = route<Ctx>(async (req, ctx) => {
 
   const safeName = input.data.fileName.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
   const key = `${actor.restaurantId}/storefront/${randomUUID()}-${safeName}`;
-  const signed = await createNeonUploadUrl(key, input.data.contentType);
+  const signed = await createNeonUploadUrl(key);
 
   return ok({
     ...signed,
