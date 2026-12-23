@@ -84,6 +84,7 @@ export const settingsSchema = z.object({
     heroMediaType: z.enum(['image', 'video']).optional(),
     storyImageUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
     experienceImageUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
+    galleryImageUrls: z.string().trim().max(6000).optional(),
     menuPageImageUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
     reservePageImageUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
     orderPageImageUrl: z.union([z.string().trim().url(), z.literal('')]).optional(),
