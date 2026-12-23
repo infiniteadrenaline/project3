@@ -191,7 +191,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
                 {item.image_url ? <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 768px) 90vw, 30vw" /> : <div className="sugar-ref-menu-placeholder" />}
                 {item.is_featured ? <div className="menu-card-badge">Featured</div> : null}
               </div>
-              <div className="menu-card-body"><div className="menu-card-name">{item.name}</div><div className="menu-card-desc">{item.description || 'Discover this dish and its details.'}</div><div className="menu-card-footer"><div className="menu-card-price">Explore dish</div><div className="menu-card-tag">{selectedCategory.name}</div></div></div>
+              <div className="menu-card-body"><div className="menu-card-name">{item.name}</div><div className="menu-card-desc">{item.description || 'Discover this dish and its details.'}</div><div className="menu-card-footer"><div className="menu-card-price">{(item.price_cents / 100).toLocaleString('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 })}</div><div className="menu-card-tag">{selectedCategory.name}</div></div></div>
             </Link>)}
           </div> : <p className="sugar-ref-empty">Our menu is being prepared. Check back soon.</p>}
           <div className="sugar-ref-menu-actions">
