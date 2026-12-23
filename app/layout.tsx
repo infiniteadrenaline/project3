@@ -11,6 +11,7 @@ import {
   Montserrat,
 } from 'next/font/google';
 import './globals.css';
+import './sugar-people-reference.css';
 
 /*
  * The font catalogue a restaurant can pick from.
