@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { getMenu } from '@/lib/menu';
 import { sugarPeopleAssets } from '@/lib/sugar-people-assets';
 
@@ -46,7 +46,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
   const [backTop, setBackTop] = useState(false);
 
   const address = [restaurant.addressLine1, restaurant.addressLine2, restaurant.city, restaurant.postalCode].filter(Boolean);
-  const phoneHref = restaurant.phone?.replace(/[^\\d+]/g, '');
+  const phoneHref = restaurant.phone?.replace(/[^\d+]/g, '');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPreloading(false), 2200);
