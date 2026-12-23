@@ -2027,3 +2027,6 @@ footer {
 @media(prefers-reduced-motion:reduce){
  .sugar-reference-home *, .sugar-reference-home *::before, .sugar-reference-home *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important; }
 }
+
+html:has(.sugar-reference-home) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html:has(.sugar-reference-home) { scroll-behavior: auto; } }
