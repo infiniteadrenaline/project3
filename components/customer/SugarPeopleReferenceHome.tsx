@@ -141,7 +141,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
           <div className="hero-divider" />
           <p className="hero-tagline">Experience the True Taste of Soweto</p>
           <div className="hero-cta">
-            <Link href={`${base}/menu`} className="btn-gold"><span>View Our Menu</span></Link>
+            <a href="#menu" className="btn-gold"><span>View Our Menu</span></a>
             <Link href={`${base}/reserve`} className="btn-outline">Reserve a Table</Link>
           </div>
           <div className="sugar-ref-quick-actions">
