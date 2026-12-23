@@ -35,7 +35,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
   ].filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index).slice(0, 3);
   const heroImage = copy.heroMediaUrl || restaurant.theme.heroImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.hero : null) || dishes.find((item) => item.image_url)?.image_url || allItems.find((item) => item.image_url)?.image_url || null;
   const storyImage = copy.storyImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.story : null);
-  const experienceImage = copy.experienceImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.ambience : null);
+  const experienceImage = copy.experienceImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.ambience : null);\n  const galleryImages = copy.galleryImageUrls.trim() ? copy.galleryImageUrls.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean) : restaurant.slug === 'sugar-people' ? [...sugarPeopleGallery] : [];
   const todayHours = hours.find((entry) => entry.weekday === todayWeekday);
   const todayLabel = todayHours && !todayHours.is_closed && todayHours.opens_at
     ? `${formatTime(todayHours.opens_at)} – ${formatTime(todayHours.closes_at)}`
@@ -151,7 +151,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
       {restaurant.slug === 'sugar-people' ? (
         <section id="gallery" className="sugar-reference-gallery sugar-section-pad">
           <div className="sugar-reference-gallery-heading"><p className="sugar-eyebrow sugar-gold">A taste of our world</p><h2>Inside <em>Sugar People.</em></h2></div>
-          <div className="sugar-reference-gallery-grid">{sugarPeopleGallery.map((src, index) => <figure key={src}><img src={src} alt={`Sugar People gallery ${index + 1}`} loading="lazy" /></figure>)}</div>
+          <div className="sugar-reference-gallery-grid">{galleryImages.map((src, index) => <figure key={`${src}-${index}`}><img src={src} alt={`Sugar People gallery ${index + 1}`} loading="lazy" /></figure>)}</div>
         </section>
       ) : null}
 
