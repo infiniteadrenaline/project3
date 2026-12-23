@@ -72,7 +72,6 @@ export default async function SiteLayout({
           <Link href={`/r/${restaurant.slug}/menu`}>Menu</Link>
           <Link href={`/r/${restaurant.slug}#experience`}>Experience</Link>
           <Link href={`/r/${restaurant.slug}#visit`}>Visit</Link>
-          <Link href={`/r/${restaurant.slug}/menu`}>Full menu</Link>
           {restaurant.acceptsOrders ? <Link href={`/r/${restaurant.slug}/order`}>Order online</Link> : null}
           <Link href={`/r/${restaurant.slug}/reserve`}>Reserve</Link>
           <Link href={`/r/${restaurant.slug}/chat`}>Chat</Link>
