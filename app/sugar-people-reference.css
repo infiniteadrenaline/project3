@@ -2030,3 +2030,88 @@ footer {
 
 html:has(.sugar-reference-home) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.sugar-reference-home) { scroll-behavior: auto; } }
+
+/* ===== Sugar People storefront corrections ===== */
+/* The hero image is supplied inline by React. Prevent the browser from tiling it. */
+.sugar-reference-home .hero-bg {
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  transform: scale(1.035) !important;
+  will-change: auto;
+}
+
+/* Match the actual React marquee class names and animate the duplicated content. */
+.sugar-reference-home .marquee-section {
+  display: block;
+  width: 100%;
+  padding: 1.15rem 0;
+  overflow: hidden;
+  background: var(--gold);
+  white-space: nowrap;
+}
+.sugar-reference-home .marquee-track {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 2.6rem;
+  animation: sugar-reference-marquee 28s linear infinite;
+  will-change: transform;
+}
+.sugar-reference-home .marquee-section:hover .marquee-track {
+  animation-play-state: paused;
+}
+.sugar-reference-home .sugar-ref-marquee-pair {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2.6rem;
+}
+.sugar-reference-home .marquee-item {
+  display: inline-block;
+  color: #0A0A08;
+  font: 500 0.62rem var(--font-sans);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+.sugar-reference-home .marquee-dot {
+  color: rgba(10,10,8,.5);
+  font-size: .65rem;
+}
+
+/* Keep inner Sugar People routes in the same dark, cinematic brand world. */
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  color: #F0E8D5;
+  border-bottom: 1px solid rgba(201,168,76,.22);
+  background-color: #0A0A08;
+  background-image:
+    linear-gradient(90deg, rgba(10,10,8,.94), rgba(10,10,8,.78) 55%, rgba(10,10,8,.9)),
+    url("https://raw.githubusercontent.com/Explora222/Sugar-People/main/hero.webp");
+  background-size: cover;
+  background-position: center 42%;
+  background-repeat: no-repeat;
+  box-shadow: 0 5px 24px rgba(0,0,0,.22);
+}
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header .sugar-wordmark {
+  color: #F0E8D5;
+}
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header .sugar-wordmark span {
+  color: #C9A84C;
+}
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header .nav-links a,
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header button,
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header a:not(.sugar-header-booking) {
+  color: #F0E8D5;
+}
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header .sugar-header-booking {
+  color: #C9A84C;
+  border-color: #C9A84C;
+  background: rgba(10,10,8,.28);
+}
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header .sugar-header-booking:hover {
+  color: #0A0A08;
+  background: #C9A84C;
+}
