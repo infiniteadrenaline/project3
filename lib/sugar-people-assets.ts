@@ -38,8 +38,10 @@ export const sugarPeopleAssets = Object.fromEntries(
 export const sugarPeopleGallery = [
   sugarPeopleAssets.about, sugarPeopleAssets.ambience, sugarPeopleAssets.interiorOne,
   sugarPeopleAssets.interiorTwo, sugarPeopleAssets.henny, sugarPeopleAssets.burger,
-  sugarPeopleAssets.platterWebp, sugarPeopleAssets.fish, sugarPeopleAssets.prawn,
-  sugarPeopleAssets.cocktail, sugarPeopleAssets.cocktailOne, sugarPeopleAssets.cocktailTwo,
-  sugarPeopleAssets.melktert, sugarPeopleAssets.chocolate, sugarPeopleAssets.sundae,
-  sugarPeopleAssets.rooibos, sugarPeopleAssets.wine, sugarPeopleAssets.soweto,
+  sugarPeopleAssets.platterWebp, sugarPeopleAssets.platter, sugarPeopleAssets.wors,
+  sugarPeopleAssets.oxtail, sugarPeopleAssets.pan, sugarPeopleAssets.fish,
+  sugarPeopleAssets.prawn, sugarPeopleAssets.salad, sugarPeopleAssets.cocktail,
+  sugarPeopleAssets.cocktailOne, sugarPeopleAssets.cocktailTwo, sugarPeopleAssets.melktert,
+  sugarPeopleAssets.chocolate, sugarPeopleAssets.sundae, sugarPeopleAssets.rooibos,
+  sugarPeopleAssets.wine, sugarPeopleAssets.soweto,
 ] as const;
