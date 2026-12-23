@@ -140,7 +140,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
           // eslint-disable-next-line @next/next/no-img-element
           <img src={copy.heroMediaUrl || theme.heroImageUrl || ''} alt="" className="sugar-hero-image" />
         ) : <div className="sugar-image-placeholder absolute inset-0 -z-10" />}
-        <div className="sugar-hero-shade" />
+        <div className="sugar-hero-shade" />\n        <div className="sugar-reference-rating" aria-label="Rating preview"><div className="sugar-reference-rating-inner"><span>★★★★★</span><strong>4.5</strong><small>Guest rating</small></div></div>\n        <div className="sugar-reference-scroll"><span>Scroll</span><i /></div>
         <div className="sugar-hero-content" style={{ marginInline: 24, paddingTop: device === 'phone' ? 190 : 230, paddingBottom: 30 }}>
           <p className="sugar-eyebrow">{copy.heroEyebrow || [input.city, input.cuisine].filter(Boolean).join(' · ') || 'Good food · Good people'}</p>
           <h1 style={{ fontSize: device === 'phone' ? 43 : 62 }}><EditorialTitle value={heroHeadline} fallback="A taste of|our story." /></h1>
@@ -151,7 +151,7 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
         </div>
       </section>
 
-      <section className="sugar-story sugar-section-pad" style={{ padding: '48px 24px' }}>
+      <div className="sugar-reference-tape"><div className="sugar-reference-tape-track"><span>Fine Dining　✦　Soweto Culture　✦　Premium Cuisine　✦　Vilakazi Street　✦　Sugar People　✦　</span><span>Fine Dining　✦　Soweto Culture　✦　Premium Cuisine　✦　Vilakazi Street　✦　Sugar People　✦　</span></div></div>\n\n      <section className="sugar-story sugar-section-pad" style={{ padding: '48px 24px' }}>
         <p className="sugar-eyebrow sugar-gold">{copy.storyEyebrow || `A little about us · ${input.city || 'Our neighbourhood'}`}</p>
         <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.storyHeadline} fallback="Rooted in flavour.|Made for now." /></h2>
         <div className="sugar-story-grid" style={{ gridTemplateColumns: '1fr', gap: 24, marginTop: 28 }}>
