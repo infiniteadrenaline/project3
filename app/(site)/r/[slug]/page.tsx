@@ -35,7 +35,10 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
   ].filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index).slice(0, 3);
   const heroImage = copy.heroMediaUrl || restaurant.theme.heroImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.hero : null) || dishes.find((item) => item.image_url)?.image_url || allItems.find((item) => item.image_url)?.image_url || null;
   const storyImage = copy.storyImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.story : null);
-  const experienceImage = copy.experienceImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.ambience : null);\n  const galleryImages = copy.galleryImageUrls.trim() ? copy.galleryImageUrls.split(/\\r?\\n/).map((url) => url.trim()).filter(Boolean) : restaurant.slug === 'sugar-people' ? [...sugarPeopleGallery] : [];
+  const experienceImage = copy.experienceImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.ambience : null);
+  const galleryImages = copy.galleryImageUrls.trim()
+    ? copy.galleryImageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean)
+    : restaurant.slug === 'sugar-people' ? [...sugarPeopleGallery] : [];
   const todayHours = hours.find((entry) => entry.weekday === todayWeekday);
   const todayLabel = todayHours && !todayHours.is_closed && todayHours.opens_at
     ? `${formatTime(todayHours.opens_at)} – ${formatTime(todayHours.closes_at)}`
