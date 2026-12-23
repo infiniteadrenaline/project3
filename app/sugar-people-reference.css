@@ -2770,3 +2770,45 @@ html:has(.sugar-reference-home) { scroll-behavior: smooth; }
     gap: 9px 14px !important;
   }
 }
+
+/* ===== Final viewport + menu dismissal corrections ===== */
+.sugar-reference-home .sugar-ref-hero,
+.sugar-reference-home #hero {
+  height: 100vh !important;
+  height: 100svh !important;
+  min-height: 100vh !important;
+  min-height: 100svh !important;
+  padding-block: 0 !important;
+}
+.sugar-reference-home .hero-bg {
+  inset: 0 !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+}
+@media screen and (max-width: 767px) {
+  .site-scope.sugar-brand-scope > header > div > div > .hamburger {
+    position: relative !important;
+    z-index: 120 !important;
+    color: #f0e8d5 !important;
+    background: #111109 !important;
+    border-color: rgba(201,168,76,.55) !important;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu {
+    z-index: 100 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100vh !important;
+    max-height: 100dvh !important;
+    padding-top: max(88px, calc(env(safe-area-inset-top) + 76px)) !important;
+    padding-bottom: max(28px, env(safe-area-inset-bottom)) !important;
+  }
+  .sugar-reference-home .sugar-ref-hero,
+  .sugar-reference-home #hero {
+    height: 100vh !important;
+    height: 100svh !important;
+    min-height: 100vh !important;
+    min-height: 100svh !important;
+    padding: 0 !important;
+  }
+}
