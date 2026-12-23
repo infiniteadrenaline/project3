@@ -1991,7 +1991,7 @@ footer {
 .sugar-reference-home .sugar-ref-contact-actions { display:flex; flex-wrap:wrap; gap:12px; }
 .sugar-reference-home .sugar-ref-contact-actions .btn-outline { display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 24px; }
 .sugar-reference-home .sugar-ref-marquee-pair { display:inline-flex; align-items:center; }
-.sugar-reference-home .gallery-item { border:0; padding:0; cursor:zoom-in; text-align:left; }
+.sugar-reference-home .gallery-item { display:block; width:100%; border:0; padding:0; background:transparent; color:inherit; font:inherit; cursor:zoom-in; text-align:left; }
 .sugar-reference-home .gallery-item img { object-fit:cover; }
 .sugar-reference-home .sugar-ref-footer { background:var(--black); }
 .sugar-reference-home .sugar-ref-footer .footer-credit { color:var(--warm-grey); }
