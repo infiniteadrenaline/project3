@@ -855,7 +855,12 @@ export function SettingsForm({
                   <MediaUrlField slug={slug} label="My Visits page image / GIF" value={form.storefrontContent.visitsPageImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, visitsPageImageUrl: value })} />
                 </div>
               </div>
+                      <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Gallery photography</h3>
+                <p className="mb-3 text-[12px] leading-relaxed text-ink-500">Use one direct image URL per line. Leave blank to use the Sugar People reference gallery. These images appear in the customer-facing homepage and its preview.</p>
+                <Field label="Gallery image URLs"><Textarea rows={5} value={form.storefrontContent.galleryImageUrls} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, galleryImageUrls: event.target.value })} placeholder={"https://…/image-one.webp\nhttps://…/image-two.webp"} /></Field>
+              </div>
               <div>
+        <div>
                 <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Visit & reservation close</h3>
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <Field label="Visit eyebrow"><Input value={form.storefrontContent.visitEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, visitEyebrow: event.target.value })} /></Field>
