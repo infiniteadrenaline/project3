@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { resolveTheme, themeStyle, type ThemeSettings } from '@/lib/theme';
+import { resolveTheme, themeStyle, shade, type ThemeSettings } from '@/lib/theme';
 import type { StorefrontContent } from '@/lib/storefront-content';
 import { sugarPeopleAssets, sugarPeopleGallery } from '@/lib/sugar-people-assets';
 
@@ -116,6 +116,15 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
     '--sugar-paper': input.backgroundColor,
     '--sugar-cream': input.surfaceColor || input.backgroundColor,
     '--sugar-ink': input.textColor || '#181714',
+    '--gold': theme.buttonColor,
+    '--gold-light': shade(theme.buttonColor, 0.22),
+    '--dark': theme.backgroundColor,
+    '--dark2': shade(theme.backgroundColor, 0.08),
+    '--dark3': shade(theme.backgroundColor, 0.14),
+    '--charcoal': theme.surfaceColor,
+    '--cream': theme.textColor,
+    '--white': theme.textColor,
+    '--black': theme.backgroundColor,
   } as React.CSSProperties;
 
   return (
@@ -192,7 +201,9 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
       </section>
 
       <section className="sugar-experience" style={{ minHeight: 300 }}>
-        {copy.experienceImageUrl ? (
+        {copy.experienceVideoUrl ? (
+          <video src={copy.experienceVideoUrl} autoPlay muted loop playsInline className="sugar-cover-image absolute inset-0 -z-10 size-full object-cover" />
+        ) : copy.experienceImageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={copy.experienceImageUrl || sugarPeopleAssets.ambience} alt="" className="sugar-cover-image absolute inset-0 -z-10 size-full object-cover" />
         ) : null}
@@ -223,6 +234,15 @@ export function SitePreview({ input, device }: { input: PreviewInput; device: 'p
         <p className="sugar-eyebrow">{copy.reservationEyebrow || 'Your table is waiting'}</p>
         <h2 style={{ fontSize: 42 }}><EditorialTitle value={copy.reservationHeadline} fallback="Make a little time|for good things." /></h2>
         <span className="sugar-button sugar-button-gold">Reserve a table　↗</span>
+      </section>
+      <section className="sugar-preview-socials" style={{ padding: '18px 20px', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 14, background: 'var(--dark)', color: 'var(--cream)' }}>
+        {([
+          ['Instagram', copy.instagramUrl],
+          ['Facebook', copy.facebookUrl],
+          ['TikTok', copy.tiktokUrl],
+          ['YouTube', copy.youtubeUrl],
+          ['X', copy.xUrl],
+        ] as const).filter(([, url]) => Boolean(url)).map(([label, url]) => <span key={label} style={{ fontSize: 9, letterSpacing: '.12em', textTransform: 'uppercase' }}>{label} ↗</span>)}
       </section>
     </div>
   );
