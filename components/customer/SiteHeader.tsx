@@ -8,10 +8,12 @@ import { api } from '@/lib/client';
 import type { NavStyle } from '@/lib/theme';
 
 const HOME_LINKS = [
-  { href: '#story', label: 'Our story' },
+  { href: '#about', label: 'About' },
   { href: '#menu', label: 'Menu' },
-  { href: '#experience', label: 'Experience' },
-  { href: '#visit', label: 'Visit' },
+  { href: '#reviews', label: 'Reviews' },
+  { href: '#gallery', label: 'Gallery' },
+  { href: '#location', label: 'Location' },
+  { href: '#contact', label: 'Contact' },
 ];
 const HOME_ACTION_LINKS = [
   { href: '/order', label: 'Order online' },
@@ -86,9 +88,9 @@ export function SiteHeader({
           overlay && 'text-white',
         )}
       >
-        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}</Link>
+        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}<span>Soweto · Est. Vilakazi Street</span></Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
+        <nav className="nav-links hidden items-center gap-7 md:flex" aria-label="Sections">
           {links.map((link) => {
             const href = isHome ? link.href : `${base}${link.href}`;
             const active = !isHome && pathname.startsWith(href);
@@ -155,7 +157,7 @@ export function SiteHeader({
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            className="relative z-50 grid size-10 place-items-center md:hidden"
+            className="hamburger relative z-50 grid size-10 place-items-center md:hidden"
           >
             <span className="sr-only">Menu</span>
             <span aria-hidden className="flex w-6 flex-col gap-[5px]">
@@ -179,7 +181,7 @@ export function SiteHeader({
 
       {/* Mobile: a full-screen wine panel rather than a dropdown, as in the reference. */}
       {menuOpen ? (
-        <div className="fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
+        <div className="mobile-menu fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
           <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
             {mobileLinks.map((link) => (
               <Link
