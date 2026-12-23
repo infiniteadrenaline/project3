@@ -1061,31 +1061,31 @@
   letter-spacing: .17em;
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold {
-  color: #fbf8f1;
-  background: #4b1718;
+  color: var(--site-button-text);
+  background: var(--site-button);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold:hover {
-  background: #2d0e0f;
+  background: var(--site-button-hover);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-outline {
-  border: 1px solid rgb(24 23 20 / 35%);
-  color: #181714;
+  border: 1px solid var(--site-border);
+  color: var(--site-text);
   background: transparent;
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea {
-  border-radius: 0;
-  border-color: rgb(24 23 20 / 28%);
-  background-color: #fffdf8;
-  color: #181714;
+  border-radius: var(--site-button-radius);
+  border-color: var(--site-border);
+  background-color: var(--site-surface);
+  color: var(--site-text);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input:focus,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select:focus,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea:focus {
-  border-color: #b99a5d;
-  outline-color: #b99a5d;
-  box-shadow: 0 0 0 2px rgb(185 154 93 / 14%);
+  border-color: var(--site-button);
+  outline-color: var(--site-button);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--site-button) 18%, transparent);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-selected="true"],
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-pressed="true"] {
@@ -1399,6 +1399,6 @@
   letter-spacing: .17em;
 }
 .sugar-brand-scope .sugar-footer {
-  color: #F0E8D5;
-  background: #0A0A08;
+  color: var(--site-text);
+  background: var(--site-bg);
 }
