@@ -1265,7 +1265,7 @@ section {
   overflow: hidden;
   background:
     linear-gradient(rgba(10, 10, 8, 0.7), rgba(10, 10, 8, 0.7)),
-    url('int.webp') center/cover fixed;
+    url('https://raw.githubusercontent.com/Explora222/Sugar-People/main/int.webp') center/cover fixed;
 }
 
 .parallax-quote blockquote {
