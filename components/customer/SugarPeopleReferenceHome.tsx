@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { getMenu } from '@/lib/menu';
 import { sugarPeopleAssets } from '@/lib/sugar-people-assets';
+import type { StorefrontContent } from '@/lib/storefront-content';
+import type { ThemeSettings } from '@/lib/theme';
+import { themeStyle, shade } from '@/lib/theme';
 
 type Categories = Awaited<ReturnType<typeof getMenu>>;
 type Props = {
@@ -12,8 +15,9 @@ type Props = {
     slug: string; name: string; city: string | null; addressLine1: string | null;
     addressLine2: string | null; postalCode: string | null; phone: string | null;
     email: string | null; mapsUrl: string | null; tagline: string | null;
-    description: string | null; acceptsOrders: boolean;
+    description: string | null; acceptsOrders: boolean; theme: ThemeSettings;
   };
+  storefrontContent: StorefrontContent;
   categories: Categories;
   hours: { day: string; time: string }[];
   isOpen: boolean;
@@ -38,7 +42,7 @@ const gallery = [
 
 const mapEmbed = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1789.3514645807888!2d27.902324274057058!3d-26.238840479033392!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x1e95a7dfcff66e37%3A0x30f8628b1f659761!2sSugar%20People%20On%20Vilakazi%20Street!5e0!3m2!1sen!2sza!4v1773508122838!5m2!1sen!2sza';
 
-export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen, todayLabel }: Props) {
+export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen, todayLabel, storefrontContent }: Props) {
   const base = `/r/${restaurant.slug}`;
   const [activeCategory, setActiveCategory] = useState(categories[0]?.id ?? 'all');
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -48,6 +52,22 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
 
   const address = [restaurant.addressLine1, restaurant.addressLine2, restaurant.city, restaurant.postalCode].filter(Boolean);
   const phoneHref = restaurant.phone?.replace(/[^\d+]/g, '');
+  const galleryOverrides = storefrontContent.galleryImageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const visibleGallery = galleryOverrides.length
+    ? gallery.map((item, index) => ({ ...item, src: galleryOverrides[index] || item.src }))
+    : gallery;
+  const sugarThemeStyle = {
+    ...themeStyle(restaurant.theme),
+    '--gold': restaurant.theme.buttonColor,
+    '--gold-light': shade(restaurant.theme.buttonColor, 0.22),
+    '--dark': restaurant.theme.backgroundColor,
+    '--dark2': shade(restaurant.theme.backgroundColor, 0.08),
+    '--dark3': shade(restaurant.theme.backgroundColor, 0.14),
+    '--charcoal': restaurant.theme.surfaceColor,
+    '--cream': restaurant.theme.textColor,
+    '--white': restaurant.theme.textColor,
+    '--black': restaurant.theme.backgroundColor,
+  } as React.CSSProperties;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPreloading(false), 2200);
@@ -125,13 +145,13 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
   const selectedCategory = visibleCategories.find((category) => category.id === activeCategory) ?? visibleCategories[0];
 
   return (
-    <div className="sugar-reference-home">
+    <div className="sugar-reference-home" style={sugarThemeStyle}>
       {preloading ? <div id="preloader"><div className="preloader-logo">Sugar People</div><div className="preloader-line" /><div className="preloader-sub">Vilakazi Street · Soweto</div></div> : null}
       <div className="cursor" aria-hidden="true" />
       <div className="cursor-ring" aria-hidden="true" />
 
       <section id="hero" className="sugar-ref-hero">
-        <div className="hero-bg" style={{ backgroundImage: `url("${sugarPeopleAssets.hero}")` }} />
+        {storefrontContent.heroMediaUrl && storefrontContent.heroMediaType === "video" ? <video className="hero-bg" src={storefrontContent.heroMediaUrl} autoPlay muted loop playsInline aria-hidden="true" /> : <div className="hero-bg" style={{ backgroundImage: `url("${storefrontContent.heroMediaUrl || sugarPeopleAssets.hero}")` }} />}
         <div className="hero-texture" />
         <div className="hero-content">
           <p className="hero-eyebrow">Vilakazi Street · Orlando West · Soweto</p>
@@ -172,8 +192,8 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
             </div>
           </div>
           <div className="about-images reveal-right">
-            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-main" src={sugarPeopleAssets.story} alt="Sugar People cuisine" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-accent" src={sugarPeopleAssets.henny} alt="Dining experience" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-main" src={storefrontContent.storyImageUrl || sugarPeopleAssets.story} alt="Sugar People cuisine" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-accent" src={storefrontContent.aboutAccentImageUrl || sugarPeopleAssets.henny} alt="Dining experience" />
             <div className="about-gold-box" />
           </div>
         </div>
@@ -210,7 +230,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
         <div className="video-container">
           <div className="video-header reveal"><p className="section-label">A Taste of Our World</p><h2 className="section-title">Watch the <em>Experience</em></h2><div className="gold-line" /><p className="sugar-ref-menu-intro">Step inside Sugar People and feel the heartbeat of Soweto</p></div>
           <div className="video-wrapper reveal">
-            {!videoLoaded ? <button type="button" className="video-placeholder" onClick={() => setVideoLoaded(true)}><span className="play-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span><span className="video-caption">Play Promotional Video</span></button> : <video src={sugarPeopleAssets.video} controls autoPlay playsInline className="sugar-ref-video-player" />}
+            {!videoLoaded ? <button type="button" className="video-placeholder" onClick={() => setVideoLoaded(true)}><span className="play-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span><span className="video-caption">Play Promotional Video</span></button> : storefrontContent.experienceVideoUrl ? <video src={storefrontContent.experienceVideoUrl} controls autoPlay playsInline className="sugar-ref-video-player" /> : storefrontContent.experienceImageUrl ? <img src={storefrontContent.experienceImageUrl} alt="Sugar People experience" className="sugar-ref-video-player" /> : <video src={sugarPeopleAssets.video} controls autoPlay playsInline className="sugar-ref-video-player" />}
           </div>
         </div>
       </section>
@@ -244,7 +264,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
 
       <section id="gallery" className="sugar-ref-gallery">
         <div className="gallery-container"><div className="gallery-header reveal"><p className="section-label">Visual Stories</p><h2 className="section-title">The Sugar People <em>Experience</em></h2><div className="gold-line" /></div>
-          <div className="gallery-grid">{gallery.map((item) => <button type="button" className={`gallery-item ${item.size}`} key={item.label} onClick={() => setLightbox(item.src)} aria-label={`Open ${item.label} image`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.src} alt={item.alt} loading="lazy" /><span className="gallery-overlay"><span>{item.label}</span></span></button>)}</div>
+          <div className="gallery-grid">{visibleGallery.map((item) => <button type="button" className={`gallery-item ${item.size}`} key={item.label} onClick={() => setLightbox(item.src)} aria-label={`Open ${item.label} image`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.src} alt={item.alt} loading="lazy" /><span className="gallery-overlay"><span>{item.label}</span></span></button>)}</div>
         </div>
       </section>
 
@@ -266,7 +286,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
       <footer className="sugar-ref-footer">
         <div className="footer-top">
           <div className="footer-brand"><a href="#hero" className="nav-logo">Sugar People<span>Soweto · Vilakazi Street</span></a><p>Where culture meets cuisine. A luxury dining experience in the heart of Soweto, celebrating the vibrant spirit of Vilakazi Street.</p>
-            <div className="social-links">{restaurant.phone ? <a className="social-link" href={`https://wa.me/${phoneHref?.replace(/^0/, '27')}`} aria-label="WhatsApp">WA</a> : null}{restaurant.email ? <a className="social-link" href={`mailto:${restaurant.email}`} aria-label="Email">✉</a> : null}</div>
+            <div className="social-links">{storefrontContent.instagramUrl ? <a className="social-link" href={storefrontContent.instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram">IG</a> : null}{storefrontContent.facebookUrl ? <a className="social-link" href={storefrontContent.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook">f</a> : null}{storefrontContent.tiktokUrl ? <a className="social-link" href={storefrontContent.tiktokUrl} target="_blank" rel="noreferrer" aria-label="TikTok">♪</a> : null}{storefrontContent.youtubeUrl ? <a className="social-link" href={storefrontContent.youtubeUrl} target="_blank" rel="noreferrer" aria-label="YouTube">▶</a> : null}{storefrontContent.xUrl ? <a className="social-link" href={storefrontContent.xUrl} target="_blank" rel="noreferrer" aria-label="X">𝕏</a> : null}{restaurant.phone ? <a className="social-link" href={`https://wa.me/${phoneHref?.replace(/^0/, '27')}`} aria-label="WhatsApp">WA</a> : null}{restaurant.email ? <a className="social-link" href={`mailto:${restaurant.email}`} aria-label="Email">✉</a> : null}</div>
           </div>
           <div className="footer-col"><h4>Navigation</h4><ul><li><a href="#about">About Us</a></li><li><a href="#menu">Our Menu</a></li><li><a href="#video">Video Tour</a></li><li><a href="#reviews">Reviews</a></li><li><a href="#gallery">Gallery</a></li><li><a href="#contact">Contact</a></li></ul></div>
           <div className="footer-col"><h4>Guest services</h4><ul><li><Link href={`${base}/reserve`}>Reserve a table</Link></li>{restaurant.acceptsOrders ? <li><Link href={`${base}/order`}>Order online</Link></li> : null}<li><Link href={`${base}/chat`}>Chat with us</Link></li><li><Link href={`${base}/my`}>My visits</Link></li><li><Link href={`${base}/menu`}>Full menu</Link></li></ul></div>
