@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
 import type { NavStyle } from '@/lib/theme';
@@ -49,6 +49,7 @@ export function SiteHeader({
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
+  const headerRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -61,6 +62,13 @@ export function SiteHeader({
     ? [...HOME_LINKS, ...(acceptsOrders ? HOME_ACTION_LINKS : HOME_ACTION_LINKS.filter((link) => link.href !== '/order'))]
     : INNER_LINKS;
 
+  useEffect(() => {
+    const onScroll = () => headerRef.current?.classList.toggle('sugar-header-scrolled', window.scrollY > 60);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const signOut = async () => {
     setSigningOut(true);
     await api('/api/auth/customer/logout', { method: 'POST' }).catch(() => undefined);
@@ -71,6 +79,7 @@ export function SiteHeader({
 
   return (
     <header
+      ref={headerRef}
       className={clsx(
         // Keep the header above page content so its fixed mobile menu is not
         // painted underneath the inner-page main content.
