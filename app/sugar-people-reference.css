@@ -13,7 +13,7 @@
   --black: var(--site-bg, #0A0A08);
   --dark: var(--site-primary, #111109);
   --dark2: var(--site-surface, #1A1A15);
-  --dark3: var(--site-sunken, #242418);
+  --dark3: var(--site-secondary, #242418);
   --charcoal: var(--site-border, #2E2E26);
   --warm-grey: #8A8778;
   --cream: var(--site-text, #F0E8D5);
