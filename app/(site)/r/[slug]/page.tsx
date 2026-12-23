@@ -39,6 +39,7 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
           tagline: restaurant.tagline,
           description: restaurant.description,
           acceptsOrders: restaurant.acceptsOrders,
+          heroImageUrl: restaurant.heroImageUrl,
           theme: restaurant.theme,
         }}
         storefrontContent={restaurant.storefrontContent}
