@@ -6,6 +6,7 @@ export const DEFAULT_STOREFRONT_CONTENT = {
   heroMediaType: 'image',
   storyImageUrl: '',
   experienceImageUrl: '',
+  galleryImageUrls: '',
   menuPageImageUrl: '',
   reservePageImageUrl: '',
   orderPageImageUrl: '',
