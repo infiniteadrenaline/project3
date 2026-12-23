@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { getMenu } from '@/lib/menu';
@@ -46,7 +45,6 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
   const [preloading, setPreloading] = useState(true);
   const [backTop, setBackTop] = useState(false);
 
-  const allItems = useMemo(() => categories.flatMap((category) => category.items), [categories]);
   const address = [restaurant.addressLine1, restaurant.addressLine2, restaurant.city, restaurant.postalCode].filter(Boolean);
   const phoneHref = restaurant.phone?.replace(/[^\\d+]/g, '');
 
@@ -168,8 +166,8 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
             </div>
           </div>
           <div className="about-images reveal-right">
-            <Image className="about-img-main" src={sugarPeopleAssets.story} alt="Sugar People cuisine" width={900} height={1100} />
-            <Image className="about-img-accent" src={sugarPeopleAssets.henny} alt="Dining experience" width={600} height={700} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-main" src={sugarPeopleAssets.story} alt="Sugar People cuisine" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}<img className="about-img-accent" src={sugarPeopleAssets.henny} alt="Dining experience" />
             <div className="about-gold-box" />
           </div>
         </div>
@@ -234,13 +232,13 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
             <div className="location-detail reveal"><div className="detail-icon">🕐</div><div><div className="detail-title">Opening Hours</div><div className="hours-grid">{hours.map((row) => <span className="sugar-ref-hours-row" key={row.day}><span className="hours-day">{row.day}</span><span className="hours-time">{row.time}</span></span>)}</div><p className="sugar-ref-open-status">{isOpen ? 'Open now' : 'Currently closed'} · {todayLabel}</p></div></div>
             <div className="location-detail reveal"><div className="detail-icon">📞</div><div><div className="detail-title">Reservations</div><div className="detail-value">{restaurant.phone ? <a href={`tel:${phoneHref}`}>{restaurant.phone}</a> : <Link href={`${base}/reserve`}>Reserve a table online</Link>}<br /><span className="sugar-ref-contact-hint">Or use our reservation page below</span></div></div></div>
           </div>
-          <div className="map-wrapper reveal-right"><iframe src={mapEmbed} width="600" height="450" style={{ border: 0 }} allowFullScreen loading="lazy" referrerPolicy="no-referrer-when-downgrade" title="Sugar People on Vilakazi Street" /><div className="map-overlay"><p>Sugar People Soweto</p><span>Vilakazi Street, Orlando West</span></div></div>
+          <div className="map-wrapper reveal-right"><iframe src={mapEmbed} width="600" height="450" style={{ border: 0 }} allowFullScreen loading="lazy" referrerPolicy="no-referrer-when-downgrade" title="Sugar People on Vilakazi Street" /><div className="map-overlay"><p>Sugar People Soweto</p><span>Vilakazi Street, Orlando West</span>{restaurant.mapsUrl ? <a href={restaurant.mapsUrl} target="_blank" rel="noreferrer">Get directions ↗</a> : null}</div></div>
         </div>
       </section>
 
       <section id="gallery" className="sugar-ref-gallery">
         <div className="gallery-container"><div className="gallery-header reveal"><p className="section-label">Visual Stories</p><h2 className="section-title">The Sugar People <em>Experience</em></h2><div className="gold-line" /></div>
-          <div className="gallery-grid">{gallery.map((item) => <button type="button" className={`gallery-item ${item.size}`} key={item.label} onClick={() => setLightbox(item.src)} aria-label={`Open ${item.label} image`}><Image src={item.src} alt={item.alt} fill sizes="(max-width: 768px) 50vw, 25vw" /><span className="gallery-overlay"><span>{item.label}</span></span></button>)}</div>
+          <div className="gallery-grid">{gallery.map((item) => <button type="button" className={`gallery-item ${item.size}`} key={item.label} onClick={() => setLightbox(item.src)} aria-label={`Open ${item.label} image`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={item.src} alt={item.alt} loading="lazy" /><span className="gallery-overlay"><span>{item.label}</span></span></button>)}</div>
         </div>
       </section>
 
@@ -271,7 +269,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
         <div className="footer-bottom"><p className="footer-copy">© {new Date().getFullYear()} {restaurant.name}. All rights reserved.</p><p className="footer-credit">A place for <span>good people.</span></p></div>
       </footer>
 
-      {lightbox ? <div className="lightbox open" role="dialog" aria-modal="true" aria-label="Gallery image" onClick={() => setLightbox(null)}><button type="button" className="lightbox-close" onClick={() => setLightbox(null)} aria-label="Close image">✕</button><Image src={lightbox} alt="Sugar People gallery" width={1600} height={1200} onClick={(event) => event.stopPropagation()} /></div> : null}
+      {lightbox ? <div className="lightbox open" role="dialog" aria-modal="true" aria-label="Gallery image" onClick={() => setLightbox(null)}><button type="button" className="lightbox-close" onClick={() => setLightbox(null)} aria-label="Close image">✕</button>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={lightbox} alt="Sugar People gallery" onClick={(event) => event.stopPropagation()} /></div> : null}
       <button type="button" className={`back-top ${backTop ? 'visible' : ''}`} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z" /></svg></button>
     </div>
   );
