@@ -226,7 +226,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
             <div className="rating-bars">{[{ star: '5★', width: '70%' }, { star: '4★', width: '20%' }, { star: '3★', width: '7%' }, { star: '2★', width: '2%' }, { star: '1★', width: '1%' }].map((bar) => <div className="bar-row" key={bar.star}><span className="bar-label">{bar.star}</span><div className="bar-track"><div className="bar-fill" style={{ width: bar.width }} /></div></div>)}</div>
           </div>
           <div className="reviews-grid">{reviews.map((review, index) => <article className="review-card reveal" key={review.initials} style={{ transitionDelay: `${(index + 1) * 0.1}s` }}><div className="review-stars">★★★★★</div><p className="review-text">{review.text}</p><div className="review-author"><div className="review-avatar">{review.initials}</div><div><div className="review-name">{review.name}</div><div className="review-date">{review.date}</div></div></div></article>)}</div>
-          <div className="sugar-ref-google-badge reveal"><span className="g-icon">🌐</span><span>Rated 4.5 on Google · 35 Reviews</span></div>
+          <div className="google-badge sugar-ref-google-badge reveal"><span className="g-icon">🌐</span><span>Rated 4.5 on Google · 35 Reviews</span></div>
         </div>
       </section>
 
