@@ -13,6 +13,11 @@ const HOME_LINKS = [
   { href: '#experience', label: 'Experience' },
   { href: '#visit', label: 'Visit' },
 ];
+const HOME_ACTION_LINKS = [
+  { href: '/order', label: 'Order online' },
+  { href: '/chat', label: 'Chat with us' },
+  { href: '/my', label: 'My visits' },
+];
 const INNER_LINKS = [
   { href: '/menu', label: 'Menu' },
   { href: '/reserve', label: 'Reserve' },
@@ -28,6 +33,7 @@ export function SiteHeader({
   statusLabel,
   customer,
   navStyle = 'solid',
+  acceptsOrders = false,
 }: {
   slug: string;
   name: string;
@@ -37,6 +43,7 @@ export function SiteHeader({
   customer?: { name: string } | null;
   /** Inner-page navigation alignment retained for owner theme compatibility. */
   navStyle?: NavStyle;
+  acceptsOrders?: boolean;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
@@ -48,6 +55,9 @@ export function SiteHeader({
   const isHome = pathname === base;
   const overlay = isHome;
   const links = isHome ? HOME_LINKS : INNER_LINKS;
+  const mobileLinks = isHome
+    ? [...HOME_LINKS, ...(acceptsOrders ? HOME_ACTION_LINKS : HOME_ACTION_LINKS.filter((link) => link.href !== '/order'))]
+    : INNER_LINKS;
 
   const signOut = async () => {
     setSigningOut(true);
@@ -109,6 +119,11 @@ export function SiteHeader({
             {statusLabel}
           </span>
 
+          {acceptsOrders ? (
+            <Link href={`${base}/order`} className="sugar-header-booking hidden lg:inline-flex">
+              Order online
+            </Link>
+          ) : null}
           <Link
             href={`${base}/reserve`}
             className="sugar-header-booking hidden sm:inline-flex"
@@ -166,10 +181,10 @@ export function SiteHeader({
       {menuOpen ? (
         <div className="fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
           <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
-            {links.map((link) => (
+            {mobileLinks.map((link) => (
               <Link
                 key={link.href}
-                href={isHome ? link.href : `${base}${link.href}`}
+                href={isHome ? (link.href.startsWith('/') ? `${base}${link.href}` : link.href) : `${base}${link.href}`}
                 onClick={() => setMenuOpen(false)}
                 className="display-md border-b border-white/12 py-5 text-white"
               >
