@@ -1049,8 +1049,11 @@
   background: var(--site-surface-fill);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card {
-  border: 1px solid rgb(24 23 20 / 18%);
-  background: #fffdf8;
+  border: var(--site-surface-border);
+  border-radius: var(--site-card-radius);
+  box-shadow: var(--site-surface-shadow);
+  color: var(--site-text);
+  background: var(--site-surface-fill);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn {
   min-height: 54px;
