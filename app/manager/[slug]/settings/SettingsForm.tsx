@@ -824,6 +824,7 @@ export function SettingsForm({
                   <Field label="Lead sentence"><Textarea rows={2} value={form.storefrontContent.storyLead} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyLead: event.target.value })} /></Field>
                   <Field label="Description"><Textarea rows={3} value={form.storefrontContent.storyBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyBody: event.target.value })} /></Field>
                   <div className="sm:col-span-2"><MediaUrlField slug={slug} label="Story image / GIF" value={form.storefrontContent.storyImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, storyImageUrl: value })} /></div>
+                  <div className="sm:col-span-2"><MediaUrlField slug={slug} label="Story accent image / GIF" value={form.storefrontContent.aboutAccentImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, aboutAccentImageUrl: value })} /></div>
                   <Field label="Photo note" className="sm:col-span-2"><Input value={form.storefrontContent.storyImageNote} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, storyImageNote: event.target.value })} /></Field>
                 </div>
               </div>
@@ -842,6 +843,7 @@ export function SettingsForm({
                   <Field label="Eyebrow"><Input value={form.storefrontContent.experienceEyebrow} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceEyebrow: event.target.value })} /></Field>
                   <Field label="Heading"><Input value={form.storefrontContent.experienceHeadline} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceHeadline: event.target.value })} placeholder="Good food. | Better company." /></Field>
                   <Field label="Description" className="sm:col-span-2"><Textarea rows={3} value={form.storefrontContent.experienceBody} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, experienceBody: event.target.value })} /></Field>
+                  <div className="sm:col-span-2"><MediaUrlField slug={slug} label="Experience video (optional)" value={form.storefrontContent.experienceVideoUrl} video onChange={(value) => set('storefrontContent', { ...form.storefrontContent, experienceVideoUrl: value })} hint="If set, this replaces the default promotional video. Clear it to restore the original video." /></div>
                   <div className="sm:col-span-2"><MediaUrlField slug={slug} label="Bottom experience image / GIF" value={form.storefrontContent.experienceImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, experienceImageUrl: value })} /></div>
                 </div>
               </div>
@@ -853,6 +855,22 @@ export function SettingsForm({
                   <MediaUrlField slug={slug} label="Order page image / GIF" value={form.storefrontContent.orderPageImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, orderPageImageUrl: value })} />
                   <MediaUrlField slug={slug} label="Chat page image / GIF" value={form.storefrontContent.chatPageImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, chatPageImageUrl: value })} />
                   <MediaUrlField slug={slug} label="My Visits page image / GIF" value={form.storefrontContent.visitsPageImageUrl} onChange={(value) => set('storefrontContent', { ...form.storefrontContent, visitsPageImageUrl: value })} />
+                </div>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Gallery photography</h3>
+                <p className="mb-3 text-[12px] leading-relaxed text-ink-500">Use one direct image URL per line. Leave blank to use the Sugar People reference gallery. These images appear in the customer-facing homepage and its preview.</p>
+                <Field label="Gallery image URLs"><Textarea rows={5} value={form.storefrontContent.galleryImageUrls} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, galleryImageUrls: event.target.value })} placeholder={"https://…/image-one.webp\nhttps://…/image-two.webp"} /></Field>
+              </div>
+              <div>
+                <h3 className="mb-3 text-[12px] font-semibold tracking-wide text-ink-700 uppercase">Social media</h3>
+                <p className="mb-3 text-[12px] leading-relaxed text-ink-500">Add public profile links. Only links you fill in appear in the homepage footer.</p>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label="Instagram URL"><Input value={form.storefrontContent.instagramUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, instagramUrl: event.target.value })} placeholder="https://instagram.com/yourprofile" /></Field>
+                  <Field label="Facebook URL"><Input value={form.storefrontContent.facebookUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, facebookUrl: event.target.value })} placeholder="https://facebook.com/yourpage" /></Field>
+                  <Field label="TikTok URL"><Input value={form.storefrontContent.tiktokUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, tiktokUrl: event.target.value })} placeholder="https://tiktok.com/@yourprofile" /></Field>
+                  <Field label="YouTube URL"><Input value={form.storefrontContent.youtubeUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, youtubeUrl: event.target.value })} placeholder="https://youtube.com/@yourchannel" /></Field>
+                  <Field label="X URL"><Input value={form.storefrontContent.xUrl} onChange={(event) => set('storefrontContent', { ...form.storefrontContent, xUrl: event.target.value })} placeholder="https://x.com/yourprofile" /></Field>
                 </div>
               </div>
               <div>

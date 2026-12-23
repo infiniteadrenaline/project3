@@ -843,9 +843,9 @@
   -webkit-font-smoothing: antialiased;
 }
 .sugar-storefront h1,.sugar-storefront h2,.sugar-storefront h3 {
-  font-family: var(--font-editorial), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: -.045em;
+  font-family: var(--site-heading-font, var(--font-editorial)), Georgia, serif;
+  font-weight: var(--site-heading-weight, 700);
+  letter-spacing: var(--site-heading-tracking, 0);
 }
 .sugar-storefront h1 em,.sugar-storefront h2 em { color: var(--sugar-gold); font-weight: 500; }
 .sugar-storefront svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -980,52 +980,53 @@
    The homepage has its own composition; inner pages keep their workflows but
    inherit the same paper, wine, gold, typography and editorial controls. */
 .site-scope.sugar-brand-scope {
-  --site-bg: #fbf8f1 !important;
-  --site-sunken: #f3eee4 !important;
-  --site-surface: #fbf8f1 !important;
-  --site-surface-fill: #fbf8f1 !important;
-  --site-text: #181714 !important;
-  --site-muted: #5c5851 !important;
-  --site-border: rgb(24 23 20 / 18%) !important;
-  --site-primary: #4b1718 !important;
-  --site-primary-strong: #2d0e0f !important;
-  --site-primary-soft: #f3eee4 !important;
-  --site-button: #4b1718 !important;
-  --site-button-hover: #2d0e0f !important;
-  --site-button-text: #fbf8f1 !important;
-  --site-heading-font: var(--font-editorial), Georgia, serif !important;
-  --site-body-font: var(--font-humanist), Arial, sans-serif !important;
-  --site-heading-weight: 500 !important;
-  --site-heading-tracking: -.045em !important;
-  --site-type-scale: 1 !important;
-  --site-card-radius: 0 !important;
-  --site-button-radius: 0 !important;
-  --site-media-radius: 0 !important;
+  --color-paper: var(--site-bg);
+  --color-cream: var(--site-sunken);
+  --color-cream-50: var(--site-bg);
+  --color-cream-100: var(--site-sunken);
+  --color-cream-200: var(--site-border);
+  --color-cream-300: var(--site-border-strong);
+  --color-ink: var(--site-text);
+  --color-ink-soft: var(--site-muted);
+  --color-ink-500: var(--site-muted);
+  --color-ink-700: var(--site-text);
+  --color-ink-900: var(--site-text);
+  --color-wine: var(--site-primary);
+  --color-wine-dark: var(--site-primary-strong);
+  --color-gold: var(--site-button);
+  --color-gold-deep: var(--site-button-hover);
+  --color-terracotta-50: var(--site-primary-soft);
+  --color-terracotta-100: var(--site-sunken);
+  --color-terracotta-300: var(--site-muted);
+  --color-terracotta-500: var(--site-button);
+  --color-terracotta-600: var(--site-button-hover);
+  --color-terracotta-700: var(--site-button-hover);
 }
 
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) {
   min-height: 62vh;
-  color: #181714;
-  background: #fbf8f1;
-  font-family: var(--font-humanist), Arial, sans-serif;
+  color: var(--site-text);
+  background: var(--site-bg);
+  font-family: var(--site-body-font), Georgia, serif;
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .font-display {
-  color: #181714;
-  font-family: var(--font-editorial), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: -.045em;
+  color: var(--site-text);
+  font-family: var(--site-heading-font), Georgia, serif;
+  font-weight: var(--site-heading-weight);
+  letter-spacing: var(--site-heading-tracking);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1 em,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2 em,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3 em {
-  color: #b99a5d;
+  color: var(--site-button);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow-gold {
-  color: #8a6e3e;
+  color: var(--site-button);
+  font-family: var(--site-accent-font), Arial, sans-serif;
   font-size: 10px;
   font-weight: 400;
   letter-spacing: .25em;
@@ -1037,85 +1038,96 @@
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-xl"],
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) [class*="rounded-2xl"] {
-  border-radius: 0;
-  box-shadow: none;
+  border-radius: var(--site-card-radius);
+  box-shadow: var(--site-surface-shadow);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card {
-  border: 1px solid rgb(24 23 20 / 18%);
-  background: #fffdf8;
+  border: var(--site-surface-border);
+  border-radius: var(--site-card-radius);
+  box-shadow: var(--site-surface-shadow);
+  color: var(--site-text);
+  background: var(--site-surface-fill);
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card {
+  border: var(--site-surface-border);
+  border-radius: var(--site-card-radius);
+  box-shadow: var(--site-surface-shadow);
+  color: var(--site-text);
+  background: var(--site-surface-fill);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn {
   min-height: 54px;
-  border-radius: 0;
-  font-family: var(--font-humanist), Arial, sans-serif;
+  border-radius: var(--site-button-radius);
+  font-family: var(--site-accent-font), Arial, sans-serif;
   font-size: 10px;
   font-weight: 400;
   letter-spacing: .17em;
-  text-transform: uppercase;
-  transition: background .2s, color .2s, border-color .2s;
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold {
-  color: #fbf8f1;
-  background: #4b1718;
+  color: var(--site-button-text);
+  background: var(--site-button);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-gold:hover {
-  background: #2d0e0f;
+  background: var(--site-button-hover);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn-outline {
-  border: 1px solid rgb(24 23 20 / 35%);
-  color: #181714;
+  border: 1px solid var(--site-border);
+  color: var(--site-text);
   background: transparent;
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea {
-  border-radius: 0;
-  border-color: rgb(24 23 20 / 28%);
-  background-color: #fffdf8;
-  color: #181714;
+  border-radius: var(--site-button-radius);
+  border-color: var(--site-border);
+  background-color: var(--site-surface);
+  color: var(--site-text);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) input:focus,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) select:focus,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) textarea:focus {
-  border-color: #b99a5d;
-  outline-color: #b99a5d;
-  box-shadow: 0 0 0 2px rgb(185 154 93 / 14%);
+  border-color: var(--site-button);
+  outline-color: var(--site-button);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--site-button) 18%, transparent);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-selected="true"],
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) button[aria-pressed="true"] {
-  color: #fbf8f1;
-  background: #4b1718;
+  color: var(--site-button-text);
+  background: var(--site-button);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) a:not([class*="btn"]):hover {
-  color: #8a6e3e;
+  color: var(--site-button-hover);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-t,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-b,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .border-y {
-  border-color: rgb(24 23 20 / 18%);
+  border-color: var(--site-border);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-ink-900 {
-  background-color: #4b1718;
+  background-color: var(--site-primary);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .text-gold,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .text-gold-deep {
-  color: #8a6e3e;
+  color: var(--site-button);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-paper {
-  background-color: #fbf8f1;
+  background-color: var(--site-bg);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-cream {
-  background-color: #f3eee4;
+  background-color: var(--site-sunken);
 }
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine,
 .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .bg-wine-dark {
-  background-color: #4b1718;
+  background-color: var(--site-primary-strong);
 }
 @media (max-width: 640px) {
   .sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) {
-    min-height: 70vh;
-  }
+  min-height: 62vh;
+  color: var(--site-text);
+  background: var(--site-bg);
+  font-family: var(--site-body-font), Georgia, serif;
+}
 }
 
 
@@ -1134,18 +1146,18 @@
   width: 38px;
   height: 38px;
   place-items: center;
-  border: 1px solid rgb(185 154 93 / 58%);
-  color: #fbf8f1;
-  background: rgb(45 14 15 / 88%);
+  border: 1px solid color-mix(in srgb, var(--site-button, #C9A84C) 58%, transparent);
+  color: var(--site-text, #F0E8D5);
+  background: color-mix(in srgb, var(--site-primary-strong, #0A0A08) 88%, transparent);
   font-size: 17px;
   backdrop-filter: blur(12px);
   transition: background .2s, border-color .2s;
 }
 .sugar-alert-button:hover,
 .sugar-alert-button.is-enabled {
-  border-color: #b99a5d;
-  color: #2d0e0f;
-  background: #b99a5d;
+  border-color: var(--site-button, #C9A84C);
+  color: var(--site-button-text, #0A0A08);
+  background: var(--site-button, #C9A84C);
 }
 .sugar-alert-count {
   position: absolute;
@@ -1264,3 +1276,163 @@
   .sugar-image-note { right: 0; bottom: 0; padding: 14px 16px; }
   .sugar-visit-details > div { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Explora222 reference language: near-black grounds, warm ivory, antique gold.
+   The same variables drive the live storefront and the manager's preview. */
+.sugar-storefront {
+  font-family: var(--site-body-font, var(--font-cormorant)), Georgia, serif;
+  color: var(--sugar-ink, #F0E8D5);
+  background: var(--sugar-paper, #0A0A08);
+}
+.sugar-storefront .sugar-eyebrow,
+.sugar-storefront .sugar-button,
+.sugar-storefront .sugar-text-link,
+.sugar-storefront .sugar-menu-order,
+.sugar-storefront .sugar-visit-link,
+.sugar-storefront .sugar-hero-address {
+  font-family: var(--site-accent-font, var(--font-montserrat)), Arial, sans-serif;
+}
+.sugar-storefront .sugar-gold,
+.sugar-storefront .sugar-visit-details>div>span {
+  color: var(--sugar-gold, #C9A84C);
+}
+.sugar-storefront .sugar-story,
+.sugar-storefront .sugar-visit {
+  background: var(--sugar-paper, #0A0A08);
+  color: var(--sugar-ink, #F0E8D5);
+}
+.sugar-storefront .sugar-story-copy>p:not(.sugar-drop-copy) {
+  color: color-mix(in srgb, var(--sugar-ink, #F0E8D5) 72%, transparent);
+  font-size: 16px;
+  line-height: 1.85;
+}
+.sugar-storefront .sugar-drop-copy,
+.sugar-storefront .sugar-visit-details p {
+  color: var(--sugar-ink, #F0E8D5);
+}
+.sugar-storefront .sugar-menu {
+  background: var(--sugar-wine, #111109);
+}
+.sugar-storefront .sugar-image-note {
+  background: var(--sugar-wine, #111109);
+}
+.sugar-storefront .sugar-visit-details,
+.sugar-storefront .sugar-visit-details>div {
+  border-color: color-mix(in srgb, var(--sugar-ink, #F0E8D5) 22%, transparent);
+}
+.sugar-storefront .sugar-visit-details a {
+  border-color: color-mix(in srgb, var(--sugar-ink, #F0E8D5) 45%, transparent);
+}
+.sugar-storefront .sugar-visit-details small {
+  color: color-mix(in srgb, var(--sugar-ink, #F0E8D5) 60%, transparent);
+}
+.sugar-storefront .sugar-image-placeholder {
+  background: linear-gradient(135deg, var(--sugar-wine, #111109), var(--sugar-wine-dark, #0A0A08));
+}
+.sugar-storefront .sugar-footer {
+  background: var(--sugar-wine-dark, #0A0A08);
+}
+
+/* Customer workflows inherit the same dark-and-gold system, while retaining
+   their own forms, calendars, chat, cart and order-state interactions. */
+.site-scope.sugar-brand-scope {
+  --color-paper: var(--site-bg);
+  --color-cream: var(--site-sunken);
+  --color-cream-50: var(--site-bg);
+  --color-cream-100: var(--site-sunken);
+  --color-cream-200: var(--site-border);
+  --color-cream-300: var(--site-border-strong);
+  --color-ink: var(--site-text);
+  --color-ink-soft: var(--site-muted);
+  --color-ink-500: var(--site-muted);
+  --color-ink-700: var(--site-text);
+  --color-ink-900: var(--site-text);
+  --color-wine: var(--site-primary);
+  --color-wine-dark: var(--site-primary-strong);
+  --color-gold: var(--site-button);
+  --color-gold-deep: var(--site-button-hover);
+  --color-terracotta-50: var(--site-primary-soft);
+  --color-terracotta-100: var(--site-sunken);
+  --color-terracotta-300: var(--site-muted);
+  --color-terracotta-500: var(--site-button);
+  --color-terracotta-600: var(--site-button-hover);
+  --color-terracotta-700: var(--site-button-hover);
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) {
+  min-height: 62vh;
+  color: var(--site-text);
+  background: var(--site-bg);
+  font-family: var(--site-body-font), Georgia, serif;
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .font-display {
+  color: var(--site-text);
+  font-family: var(--site-heading-font), Georgia, serif;
+  font-weight: var(--site-heading-weight);
+  letter-spacing: var(--site-heading-tracking);
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h1 em,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h2 em,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) h3 em {
+  color: var(--site-button);
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow,
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .eyebrow-gold {
+  color: var(--site-button);
+  font-family: var(--site-accent-font), Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: .25em;
+  text-transform: uppercase;
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .card {
+  border-color: #2E2E26;
+  color: #F0E8D5;
+  background: #111109;
+}
+.sugar-brand-scope .sugar-customer-main:not(:has(.sugar-storefront)) .btn {
+  min-height: 54px;
+  border-radius: var(--site-button-radius);
+  font-family: var(--site-accent-font), Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: .17em;
+}
+.sugar-brand-scope .sugar-footer {
+  color: var(--site-text);
+  background: var(--site-bg);
+}
+
+
+/* Sugar People reference details: scroll cue, rotating rating seal and gold tape. */
+.sugar-reference-rating{position:absolute;z-index:3;right:clamp(22px,5vw,76px);bottom:clamp(28px,5vw,72px);width:104px;height:104px;border:1px solid color-mix(in srgb,var(--sugar-gold) 55%,transparent);border-radius:50%;display:grid;place-items:center;color:var(--sugar-gold);animation:sugar-seal-rotate 20s linear infinite;opacity:.9}
+.sugar-reference-rating-inner{display:flex;flex-direction:column;align-items:center;line-height:1.1;text-align:center;animation:sugar-seal-counter 20s linear infinite}
+.sugar-reference-rating-inner span{font:10px/1 var(--font-montserrat,Arial,sans-serif);letter-spacing:1px}
+.sugar-reference-rating-inner strong{font:700 23px/1.2 var(--font-editorial,Georgia,serif)}
+.sugar-reference-rating-inner small{font:7px/1.2 var(--font-montserrat,Arial,sans-serif);letter-spacing:.16em;text-transform:uppercase}
+@keyframes sugar-seal-rotate{to{transform:rotate(360deg)}}
+@keyframes sugar-seal-counter{to{transform:rotate(-360deg)}}
+.sugar-reference-scroll{position:absolute;z-index:3;left:50%;bottom:28px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;color:var(--sugar-cream);text-decoration:none;font:9px var(--font-montserrat,Arial,sans-serif);letter-spacing:.3em;text-transform:uppercase}
+.sugar-reference-scroll i{display:block;width:1px;height:46px;background:linear-gradient(var(--sugar-gold),transparent);transform-origin:top;animation:sugar-scroll-line 1.5s ease-in-out infinite}
+@keyframes sugar-scroll-line{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform:scaleY(1);transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+.sugar-reference-tape{overflow:hidden;white-space:nowrap;background:var(--sugar-gold);color:#0a0a08;padding:17px 0;position:relative;z-index:2}
+.sugar-reference-tape-track{display:flex;width:max-content;animation:sugar-tape-marquee 26s linear infinite;font:500 10px var(--font-montserrat,Arial,sans-serif);letter-spacing:.24em;text-transform:uppercase}
+.sugar-reference-tape-track span{display:block;padding-right:2rem}
+.sugar-reference-tape:hover .sugar-reference-tape-track{animation-play-state:paused}
+@keyframes sugar-tape-marquee{to{transform:translateX(-50%)}}
+.sugar-reference-gallery{background:var(--sugar-wine-dark);color:var(--sugar-cream)}
+.sugar-reference-gallery-heading{margin:0 auto 34px;max-width:1280px}
+.sugar-reference-gallery-heading h2,.sugar-reference-film h2{font-family:var(--font-cormorant,Georgia,serif);font-size:clamp(38px,5vw,68px);line-height:1.02}
+.sugar-reference-gallery-heading h2 em,.sugar-reference-film h2 em{color:var(--sugar-gold)}
+.sugar-reference-gallery-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1280px;margin:auto}
+.sugar-reference-gallery-grid figure{overflow:hidden;aspect-ratio:4/3;background:#1a1a15}
+.sugar-reference-gallery-grid figure:nth-child(5n+1){grid-row:span 2;aspect-ratio:auto}
+.sugar-reference-gallery-grid img{width:100%;height:100%;object-fit:cover;filter:brightness(.88) contrast(1.04);transition:transform .8s cubic-bezier(.2,.7,.2,1),filter .5s}
+.sugar-reference-gallery-grid figure:hover img{transform:scale(1.055);filter:brightness(1) contrast(1.04)}
+.sugar-reference-film{background:#0a0a08;color:#f0e8d5;display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr);gap:44px;align-items:center}
+.sugar-reference-film video{width:100%;aspect-ratio:16/9;object-fit:cover;background:#111}
+@media(max-width:760px){.sugar-reference-rating{width:78px;height:78px;right:18px;bottom:22px}.sugar-reference-rating-inner strong{font-size:18px}.sugar-reference-scroll{left:28px;transform:none;bottom:18px;align-items:flex-start}.sugar-reference-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sugar-reference-film{grid-template-columns:1fr;gap:22px}}
+@media(prefers-reduced-motion:reduce){.sugar-reference-rating,.sugar-reference-rating-inner,.sugar-reference-scroll i,.sugar-reference-tape-track{animation:none}}

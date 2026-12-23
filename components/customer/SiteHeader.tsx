@@ -2,16 +2,23 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clsx } from '@/lib/clsx';
 import { api } from '@/lib/client';
 import type { NavStyle } from '@/lib/theme';
 
 const HOME_LINKS = [
-  { href: '#story', label: 'Our story' },
+  { href: '#about', label: 'About' },
   { href: '#menu', label: 'Menu' },
-  { href: '#experience', label: 'Experience' },
-  { href: '#visit', label: 'Visit' },
+  { href: '#reviews', label: 'Reviews' },
+  { href: '#gallery', label: 'Gallery' },
+  { href: '#location', label: 'Location' },
+  { href: '#contact', label: 'Contact' },
+];
+const HOME_ACTION_LINKS = [
+  { href: '/order', label: 'Order online' },
+  { href: '/chat', label: 'Chat with us' },
+  { href: '/my', label: 'My visits' },
 ];
 const INNER_LINKS = [
   { href: '/menu', label: 'Menu' },
@@ -28,6 +35,7 @@ export function SiteHeader({
   statusLabel,
   customer,
   navStyle = 'solid',
+  acceptsOrders = false,
 }: {
   slug: string;
   name: string;
@@ -37,9 +45,11 @@ export function SiteHeader({
   customer?: { name: string } | null;
   /** Inner-page navigation alignment retained for owner theme compatibility. */
   navStyle?: NavStyle;
+  acceptsOrders?: boolean;
 }) {
   const pathname = usePathname();
   const base = `/r/${slug}`;
+  const headerRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -48,6 +58,29 @@ export function SiteHeader({
   const isHome = pathname === base;
   const overlay = isHome;
   const links = isHome ? HOME_LINKS : INNER_LINKS;
+  const mobileLinks = isHome
+    ? [...HOME_LINKS, ...(acceptsOrders ? HOME_ACTION_LINKS : HOME_ACTION_LINKS.filter((link) => link.href !== '/order'))]
+    : INNER_LINKS;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+  useEffect(() => {
+    const onScroll = () => headerRef.current?.classList.toggle('sugar-header-scrolled', window.scrollY > 60);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -59,6 +92,7 @@ export function SiteHeader({
 
   return (
     <header
+      ref={headerRef}
       className={clsx(
         // Keep the header above page content so its fixed mobile menu is not
         // painted underneath the inner-page main content.
@@ -76,9 +110,9 @@ export function SiteHeader({
           overlay && 'text-white',
         )}
       >
-        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}</Link>
+        <Link href={base} className="sugar-wordmark" aria-label={name + " home"}>{name}<span>Soweto · Est. Vilakazi Street</span></Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
+        <nav className="nav-links hidden items-center gap-7 md:flex" aria-label="Sections">
           {links.map((link) => {
             const href = isHome ? link.href : `${base}${link.href}`;
             const active = !isHome && pathname.startsWith(href);
@@ -109,6 +143,11 @@ export function SiteHeader({
             {statusLabel}
           </span>
 
+          {acceptsOrders ? (
+            <Link href={`${base}/order`} className="sugar-header-booking hidden lg:inline-flex">
+              Order online
+            </Link>
+          ) : null}
           <Link
             href={`${base}/reserve`}
             className="sugar-header-booking hidden sm:inline-flex"
@@ -139,8 +178,9 @@ export function SiteHeader({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            className="relative z-50 grid size-10 place-items-center md:hidden"
+            aria-controls="sugar-mobile-navigation"
+            aria-label={menuOpen ? 'Close menu and return to page' : 'Open menu'}
+            className="hamburger relative z-50 grid size-10 place-items-center md:hidden"
           >
             <span className="sr-only">Menu</span>
             <span aria-hidden className="flex w-6 flex-col gap-[5px]">
@@ -164,12 +204,12 @@ export function SiteHeader({
 
       {/* Mobile: a full-screen wine panel rather than a dropdown, as in the reference. */}
       {menuOpen ? (
-        <div className="fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
+        <div id="sugar-mobile-navigation" className="mobile-menu fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
           <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
-            {links.map((link) => (
+            {mobileLinks.map((link) => (
               <Link
                 key={link.href}
-                href={isHome ? link.href : `${base}${link.href}`}
+                href={isHome ? (link.href.startsWith('/') ? `${base}${link.href}` : link.href) : `${base}${link.href}`}
                 onClick={() => setMenuOpen(false)}
                 className="display-md border-b border-white/12 py-5 text-white"
               >

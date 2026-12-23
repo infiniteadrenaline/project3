@@ -134,6 +134,8 @@ export type FontKey =
   | 'anton'
   | 'inter'
   | 'dm-sans'
+  | 'cormorant'
+  | 'montserrat'
   | 'space-grotesk'
   | 'georgia'
   | 'system'
@@ -160,6 +162,8 @@ export const FONTS: FontOption[] = [
   { key: 'space-grotesk', label: 'Space Grotesk (geometric)', stack: 'var(--font-geometric), system-ui, sans-serif', kind: 'sans' },
   { key: 'inter', label: 'Inter (clean sans)', stack: 'var(--font-body), system-ui, sans-serif', kind: 'sans' },
   { key: 'dm-sans', label: 'DM Sans (light humanist)', stack: 'var(--font-humanist), system-ui, sans-serif', kind: 'sans' },
+  { key: 'cormorant', label: 'Cormorant Garamond (literary serif)', stack: 'var(--font-cormorant), Georgia, serif', kind: 'serif' },
+  { key: 'montserrat', label: 'Montserrat (tracked geometric)', stack: 'var(--font-montserrat), Arial, sans-serif', kind: 'sans' },
   { key: 'system', label: 'System UI', stack: 'system-ui, -apple-system, "Segoe UI", sans-serif', kind: 'sans' },
   { key: 'helvetica', label: 'Helvetica', stack: 'Helvetica, Arial, sans-serif', kind: 'sans' },
   { key: 'courier', label: 'Courier', stack: '"Courier New", Courier, monospace', kind: 'mono' },

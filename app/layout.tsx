@@ -7,8 +7,10 @@ import {
   Space_Grotesk,
   DM_Serif_Display,
   DM_Sans,
+  Cormorant_Garamond,
 } from 'next/font/google';
 import './globals.css';
+import './sugar-people-reference.css';
 
 /*
  * The font catalogue a restaurant can pick from.
@@ -69,6 +71,14 @@ const geometric = Space_Grotesk({
   variable: '--font-geometric',
 });
 
+const cormorant = Cormorant_Garamond({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['300', '400', '500'],
+  style: ['normal', 'italic'],
+  variable: '--font-cormorant',
+});
+
 const classicSerif = DM_Serif_Display({
   subsets: ['latin'],
   display: 'swap',
@@ -101,6 +111,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     geometric.variable,
     classicSerif.variable,
     humanistSans.variable,
+    cormorant.variable,
   ].join(' ');
   return (
     <html lang="en" className={fontVars}>
