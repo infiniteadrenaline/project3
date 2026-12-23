@@ -15,7 +15,7 @@ type Props = {
     slug: string; name: string; city: string | null; addressLine1: string | null;
     addressLine2: string | null; postalCode: string | null; phone: string | null;
     email: string | null; mapsUrl: string | null; tagline: string | null;
-    description: string | null; acceptsOrders: boolean; theme: ThemeSettings;
+    description: string | null; acceptsOrders: boolean; heroImageUrl: string | null; theme: ThemeSettings;
   };
   storefrontContent: StorefrontContent;
   categories: Categories;
@@ -151,7 +151,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
       <div className="cursor-ring" aria-hidden="true" />
 
       <section id="hero" className="sugar-ref-hero">
-        {storefrontContent.heroMediaUrl && storefrontContent.heroMediaType === "video" ? <video className="hero-bg" src={storefrontContent.heroMediaUrl} autoPlay muted loop playsInline aria-hidden="true" /> : <div className="hero-bg" style={{ backgroundImage: `url("${storefrontContent.heroMediaUrl || sugarPeopleAssets.hero}")` }} />}
+        {storefrontContent.heroMediaUrl && storefrontContent.heroMediaType === "video" ? <video className="hero-bg" src={storefrontContent.heroMediaUrl} autoPlay muted loop playsInline aria-hidden="true" /> : <div className="hero-bg" style={{ backgroundImage: `url("${storefrontContent.heroMediaUrl || restaurant.heroImageUrl || sugarPeopleAssets.hero}")` }} />}
         <div className="hero-texture" />
         <div className="hero-content">
           <p className="hero-eyebrow">Vilakazi Street · Orlando West · Soweto</p>
