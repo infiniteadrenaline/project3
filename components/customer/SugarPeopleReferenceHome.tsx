@@ -106,6 +106,13 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
   }, []);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      document.querySelectorAll('.sugar-reference-home .menu-tab-content.active .menu-card.reveal').forEach((element) => element.classList.add('visible'));
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [activeCategory]);
+
+  useEffect(() => {
     if (!lightbox) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setLightbox(null); };
     document.body.style.overflow = 'hidden';
