@@ -2496,3 +2496,184 @@ html:has(.sugar-reference-home) { scroll-behavior: smooth; }
     transform: none;
   }
 }
+
+
+/* ===== Mobile integration: explicit overrides for the shared Tailwind header =====
+   The reference stylesheet's unlayered nav/.hamburger rules can outrank Tailwind
+   display utilities. Set the mobile header states explicitly at the component. */
+@media screen and (max-width: 767px) {
+  html, body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .site-scope.sugar-brand-scope > header {
+    width: 100%;
+    max-width: 100%;
+  }
+  .site-scope.sugar-brand-scope > header > div {
+    display: flex !important;
+    width: 100%;
+    height: 68px !important;
+    min-height: 68px !important;
+    padding: 0 16px !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 12px !important;
+  }
+  .site-scope.sugar-brand-scope > header > div > nav.nav-links {
+    display: none !important;
+  }
+  .site-scope.sugar-brand-scope > header > div > div {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0 !important;
+  }
+  .site-scope.sugar-brand-scope > header > div > div > .hamburger {
+    display: grid !important;
+    place-items: center !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px;
+    color: #f0e8d5 !important;
+    background: transparent !important;
+    border: 1px solid rgba(201,168,76,.42);
+    cursor: pointer;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu {
+    display: flex !important;
+    position: fixed !important;
+    inset: 76px 12px auto auto !important;
+    width: min(360px, calc(100vw - 24px)) !important;
+    max-height: calc(100dvh - 92px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    padding: 18px 22px 22px !important;
+    background: rgba(10,10,8,.985) !important;
+    border: 1px solid rgba(201,168,76,.38);
+    box-shadow: 0 22px 60px rgba(0,0,0,.48);
+    border-radius: 2px;
+    z-index: 100 !important;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu > nav {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    padding: 0 !important;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu > nav > a {
+    display: block !important;
+    padding: 13px 0 !important;
+    border-bottom: 1px solid rgba(240,232,213,.14);
+    color: #f0e8d5 !important;
+    font: 26px/1.15 var(--font-cormorant), Georgia, serif !important;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu > div {
+    padding: 18px 0 0 !important;
+  }
+  .site-scope.sugar-brand-scope > header > .mobile-menu > div > a {
+    display: inline-flex !important;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px !important;
+    padding: 0 16px !important;
+    border: 1px solid #c9a84c !important;
+    color: #c9a84c !important;
+    font: 9px/1.2 var(--font-montserrat), sans-serif !important;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  .sugar-reference-home {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: clip !important;
+  }
+  .sugar-reference-home .sugar-ref-hero,
+  .sugar-reference-home #hero {
+    width: 100% !important;
+    min-height: max(620px, 100svh) !important;
+    height: auto !important;
+    padding: 108px 0 88px !important;
+  }
+  .sugar-reference-home .hero-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 20px !important;
+  }
+  .sugar-reference-home .hero-title {
+    font-size: clamp(48px, 14vw, 76px) !important;
+    line-height: .96 !important;
+    overflow-wrap: anywhere;
+  }
+  .sugar-reference-home .hero-cta {
+    display: flex !important;
+    width: 100% !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .sugar-reference-home .hero-cta a {
+    width: 100% !important;
+    min-height: 50px !important;
+    justify-content: center !important;
+    padding: 14px 12px !important;
+  }
+  .sugar-reference-home .about-container,
+  .sugar-reference-home .menu-container,
+  .sugar-reference-home .reviews-container,
+  .sugar-reference-home .location-container,
+  .sugar-reference-home .gallery-container,
+  .sugar-reference-home .contact-container,
+  .sugar-reference-home .video-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 20px !important;
+    padding-right: 20px !important;
+  }
+  .sugar-reference-home .about-container,
+  .sugar-reference-home .location-container,
+  .sugar-reference-home .contact-container {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .sugar-reference-home .menu-tab-content.active,
+  .sugar-reference-home .reviews-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .sugar-reference-home .menu-tabs {
+    display: flex !important;
+    max-width: 100%;
+    overflow-x: auto !important;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sugar-reference-home .menu-tabs > * {
+    flex: 0 0 auto !important;
+  }
+  .sugar-reference-home .gallery-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: 34vw !important;
+  }
+  .sugar-reference-home .map-wrapper,
+  .sugar-reference-home .map-wrapper iframe,
+  .sugar-reference-home .video-wrapper,
+  .sugar-reference-home .sugar-ref-video-player {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .sugar-reference-home .footer-top {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .site-scope.sugar-brand-scope > header > .mobile-menu {
+    display: none !important;
+  }
+}
