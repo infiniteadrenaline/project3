@@ -52,8 +52,38 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPreloading(false), 2200);
-    const onScroll = () => setBackTop(window.scrollY > 400);
+    const onScroll = () => {
+      setBackTop(window.scrollY > 400);
+      const hero = document.querySelector('.sugar-reference-home .hero-bg') as HTMLElement | null;
+      if (hero) hero.style.transform = `scale(1.05) translateY(${window.scrollY * 0.3}px)`;
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
+
+    const finePointer = window.matchMedia('(pointer: fine)').matches;
+    const cursor = document.querySelector('.sugar-reference-home .cursor') as HTMLElement | null;
+    const ring = document.querySelector('.sugar-reference-home .cursor-ring') as HTMLElement | null;
+    let mouseX = 0, mouseY = 0, ringX = 0, ringY = 0, frame = 0;
+    const onMove = (event: MouseEvent) => {
+      mouseX = event.clientX; mouseY = event.clientY;
+      if (cursor) { cursor.style.left = `${mouseX}px`; cursor.style.top = `${mouseY}px`; }
+    };
+    const animateRing = () => {
+      ringX += (mouseX - ringX) * 0.12;
+      ringY += (mouseY - ringY) * 0.12;
+      if (ring) { ring.style.left = `${ringX}px`; ring.style.top = `${ringY}px`; }
+      frame = window.requestAnimationFrame(animateRing);
+    };
+    const hoverables = document.querySelectorAll('.sugar-reference-home a, .sugar-reference-home button, .sugar-reference-home .menu-card, .sugar-reference-home .review-card');
+    const onEnter = () => ring?.classList.add('hovered');
+    const onLeave = () => ring?.classList.remove('hovered');
+    if (finePointer) {
+      window.addEventListener('mousemove', onMove);
+      frame = window.requestAnimationFrame(animateRing);
+      hoverables.forEach((element) => {
+        element.addEventListener('mouseenter', onEnter);
+        element.addEventListener('mouseleave', onLeave);
+      });
+    }
     const revealObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
@@ -66,6 +96,12 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('mousemove', onMove);
+      window.cancelAnimationFrame(frame);
+      hoverables.forEach((element) => {
+        element.removeEventListener('mouseenter', onEnter);
+        element.removeEventListener('mouseleave', onLeave);
+      });
       revealObserver.disconnect();
     };
   }, []);
