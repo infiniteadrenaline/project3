@@ -4,6 +4,7 @@ import { getSiteContext, formatTime } from '@/lib/site';
 import { getMenu, type MenuItem } from '@/lib/menu';
 import { getUpcomingEvents } from '@/lib/events-data';
 import { WEEKDAYS } from '@/lib/restaurant';
+import { sugarPeopleAssets, sugarPeopleGallery } from '@/lib/sugar-people-assets';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,9 +33,9 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
     ...allItems.filter((item) => item.is_featured),
     ...allItems.filter((item) => !item.is_featured),
   ].filter((item, index, list) => list.findIndex((candidate) => candidate.id === item.id) === index).slice(0, 3);
-  const heroImage = copy.heroMediaUrl || restaurant.theme.heroImageUrl || dishes.find((item) => item.image_url)?.image_url || allItems.find((item) => item.image_url)?.image_url || null;
-  const storyImage = copy.storyImageUrl || null;
-  const experienceImage = copy.experienceImageUrl || null;
+  const heroImage = copy.heroMediaUrl || restaurant.theme.heroImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.hero : null) || dishes.find((item) => item.image_url)?.image_url || allItems.find((item) => item.image_url)?.image_url || null;
+  const storyImage = copy.storyImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.story : null);
+  const experienceImage = copy.experienceImageUrl || (restaurant.slug === 'sugar-people' ? sugarPeopleAssets.ambience : null);
   const todayHours = hours.find((entry) => entry.weekday === todayWeekday);
   const todayLabel = todayHours && !todayHours.is_closed && todayHours.opens_at
     ? `${formatTime(todayHours.opens_at)} – ${formatTime(todayHours.closes_at)}`
@@ -72,6 +73,14 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
             <Link href={`${base}/menu`} className="sugar-circle-link" aria-label="Explore the menu"><Arrow /></Link>
           </div>
         </div>
+        {restaurant.slug === 'sugar-people' ? (
+          <>
+            <div className="sugar-reference-rating" aria-label="4.5 star rating">
+              <div className="sugar-reference-rating-inner"><span>★★★★★</span><strong>4.5</strong><small>Guest rating</small></div>
+            </div>
+            <a href="#story" className="sugar-reference-scroll" aria-label="Scroll to discover"><span>Scroll</span><i /></a>
+          </>
+        ) : null}
         {restaurant.addressLine1 ? (
           <a className="sugar-hero-address" href={restaurant.mapsUrl ?? `${base}/reserve`} target={restaurant.mapsUrl ? '_blank' : undefined} rel={restaurant.mapsUrl ? 'noreferrer' : undefined}>
             {[restaurant.addressLine1, restaurant.city].filter(Boolean).join(' · ')}
@@ -138,6 +147,20 @@ export default async function HomePage({ params }: { params: Promise<{ slug: str
         </div>
         <p className="sugar-experience-index">{restaurant.name}</p>
       </section>
+
+      {restaurant.slug === 'sugar-people' ? (
+        <section id="gallery" className="sugar-reference-gallery sugar-section-pad">
+          <div className="sugar-reference-gallery-heading"><p className="sugar-eyebrow sugar-gold">A taste of our world</p><h2>Inside <em>Sugar People.</em></h2></div>
+          <div className="sugar-reference-gallery-grid">{sugarPeopleGallery.map((src, index) => <figure key={src}><img src={src} alt={`Sugar People gallery ${index + 1}`} loading="lazy" /></figure>)}</div>
+        </section>
+      ) : null}
+
+      {restaurant.slug === 'sugar-people' ? (
+        <section className="sugar-reference-film sugar-section-pad">
+          <div><p className="sugar-eyebrow sugar-gold">A taste of our world</p><h2>Watch the <em>experience.</em></h2></div>
+          <video controls preload="metadata" poster={sugarPeopleAssets.hero} playsInline><source src={sugarPeopleAssets.video} type="video/mp4" /></video>
+        </section>
+      ) : null}
 
       <section id="visit" className="sugar-visit sugar-section-pad">
         <div>
