@@ -1,23 +1,23 @@
 /* Full port of the Sugar People reference stylesheet, isolated to this tenant homepage. */
 @scope (.sugar-reference-home) {
 :scope {
-  --font-display: var(--font-editorial, 'Playfair Display', Georgia, serif);
-  --font-body: var(--font-cormorant, 'Cormorant Garamond', Georgia, serif);
-  --font-sans: var(--font-montserrat, 'Montserrat', sans-serif);
+  --font-display: var(--site-heading-font, var(--font-editorial, 'Playfair Display', Georgia, serif));
+  --font-body: var(--site-body-font, var(--font-cormorant, 'Cormorant Garamond', Georgia, serif));
+  --font-sans: var(--site-accent-font, var(--font-montserrat, 'Montserrat', sans-serif));
 }
 /* ===== CSS VARIABLES ===== */
 :scope {
-  --gold: #C9A84C;
-  --gold-light: #E4C97E;
-  --gold-pale: #F5E6C0;
-  --black: #0A0A08;
-  --dark: #111109;
-  --dark2: #1A1A15;
-  --dark3: #242418;
-  --charcoal: #2E2E26;
+  --gold: var(--site-button, #C9A84C);
+  --gold-light: color-mix(in srgb, var(--gold) 68%, white);
+  --gold-pale: color-mix(in srgb, var(--gold) 42%, white);
+  --black: var(--site-bg, #0A0A08);
+  --dark: var(--site-primary, #111109);
+  --dark2: var(--site-surface, #1A1A15);
+  --dark3: var(--site-sunken, #242418);
+  --charcoal: var(--site-border, #2E2E26);
   --warm-grey: #8A8778;
-  --cream: #F0E8D5;
-  --white: #FDFAF4;
+  --cream: var(--site-text, #F0E8D5);
+  --white: var(--site-surface, #FDFAF4);
   --font-display: 'Playfair Display', Georgia, serif;
   --font-body: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Montserrat', sans-serif;
@@ -2001,7 +2001,7 @@ footer {
 .sugar-reference-home .sugar-ref-footer .footer-brand .nav-logo span { display:block; }
 
 /* The original navigation is rendered by Project3 so sign-in and account actions remain real. */
-.site-scope.sugar-brand-scope > header { position:absolute; inset:0 0 auto; z-index:100; color:#fff; border:0; background:transparent; }
+.site-scope.sugar-brand-scope:has(.sugar-reference-home) > header { position:absolute; inset:0 0 auto; z-index:100; color:#fff; border:0; background:transparent; }
 .site-scope.sugar-brand-scope > header > div { height:86px; max-width:1500px; padding-inline:clamp(24px,5vw,80px); }
 .site-scope.sugar-brand-scope .sugar-wordmark { display:flex; flex-direction:column; color:#f0e8d5; font-family:var(--font-editorial),Georgia,serif; font-size:clamp(22px,2vw,29px); font-weight:600; line-height:1; letter-spacing:.01em; text-decoration:none; white-space:nowrap; }
 .site-scope.sugar-brand-scope .sugar-wordmark span { margin-top:7px; color:#c9a84c; font:400 8px var(--font-montserrat),Arial,sans-serif; letter-spacing:.22em; text-transform:uppercase; }
@@ -2012,9 +2012,10 @@ footer {
 .site-scope.sugar-brand-scope .sugar-header-booking { display:inline-flex; align-items:center; justify-content:center; min-height:43px; padding:0 20px; border:1px solid #c9a84c; color:#c9a84c; font:500 9px var(--font-montserrat),Arial,sans-serif; letter-spacing:.15em; text-transform:uppercase; text-decoration:none; transition:background .3s,color .3s; }
 .site-scope.sugar-brand-scope .sugar-header-booking:hover { background:#c9a84c; color:#0a0a08; }
 .site-scope.sugar-brand-scope .hamburger { color:#f0e8d5; }
-.site-scope.sugar-brand-scope .sugar-footer { display:none; }
 .site-scope.sugar-brand-scope:has(.sugar-reference-home) .sugar-footer { display:none; }
 .site-scope.sugar-brand-scope:has(.sugar-reference-home) > header { position:absolute; }
+.site-scope.sugar-brand-scope > header.sugar-header-scrolled { background:rgba(10,10,8,.96); box-shadow:0 4px 24px rgba(0,0,0,.22); backdrop-filter:blur(12px); }
+.site-scope.sugar-brand-scope:not(:has(.sugar-reference-home)) > header { position:sticky; background:var(--site-bg); color:var(--site-text); border-bottom:1px solid var(--site-border); }
 .site-scope.sugar-brand-scope .mobile-menu { position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; justify-content:center; gap:0; padding:90px 32px 40px; background:#0a0a08; }
 .site-scope.sugar-brand-scope .mobile-menu a { padding:18px 0; border-bottom:1px solid rgba(240,232,213,.14); color:#f0e8d5; font:clamp(25px,6vw,42px) var(--font-cormorant),Georgia,serif; text-decoration:none; }
 @media(max-width:768px){
