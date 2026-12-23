@@ -7,6 +7,8 @@ import {
   Space_Grotesk,
   DM_Serif_Display,
   DM_Sans,
+  Cormorant_Garamond,
+  Montserrat,
 } from 'next/font/google';
 import './globals.css';
 
@@ -69,6 +71,21 @@ const geometric = Space_Grotesk({
   variable: '--font-geometric',
 });
 
+const cormorant = Cormorant_Garamond({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['300', '400', '500'],
+  style: ['normal', 'italic'],
+  variable: '--font-cormorant',
+});
+
+const montserrat = Montserrat({
+  subsets: ['latin'],
+  display: 'swap',
+  weight: ['300', '400', '500', '600'],
+  variable: '--font-montserrat',
+});
+
 const classicSerif = DM_Serif_Display({
   subsets: ['latin'],
   display: 'swap',
@@ -101,6 +118,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     geometric.variable,
     classicSerif.variable,
     humanistSans.variable,
+    cormorant.variable,
+    montserrat.variable,
   ].join(' ');
   return (
     <html lang="en" className={fontVars}>
