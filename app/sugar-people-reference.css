@@ -17,7 +17,7 @@
   --charcoal: var(--site-border, #2E2E26);
   --warm-grey: #8A8778;
   --cream: var(--site-text, #F0E8D5);
-  --white: var(--site-surface, #FDFAF4);
+  --white: #FDFAF4;
   --font-display: 'Playfair Display', Georgia, serif;
   --font-body: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Montserrat', sans-serif;
