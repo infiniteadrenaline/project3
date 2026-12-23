@@ -63,6 +63,19 @@ export function SiteHeader({
     : INNER_LINKS;
 
   useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+  useEffect(() => {
     const onScroll = () => headerRef.current?.classList.toggle('sugar-header-scrolled', window.scrollY > 60);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -165,7 +178,8 @@ export function SiteHeader({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-controls="sugar-mobile-navigation"
+            aria-label={menuOpen ? 'Close menu and return to page' : 'Open menu'}
             className="hamburger relative z-50 grid size-10 place-items-center md:hidden"
           >
             <span className="sr-only">Menu</span>
@@ -190,7 +204,7 @@ export function SiteHeader({
 
       {/* Mobile: a full-screen wine panel rather than a dropdown, as in the reference. */}
       {menuOpen ? (
-        <div className="mobile-menu fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
+        <div id="sugar-mobile-navigation" className="mobile-menu fixed inset-0 z-40 flex flex-col bg-wine-dark pt-[72px] text-white md:hidden">
           <nav className="flex flex-1 flex-col justify-center px-8" aria-label="Sections">
             {mobileLinks.map((link) => (
               <Link
