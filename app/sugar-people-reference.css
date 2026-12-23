@@ -103,7 +103,7 @@
   font-size: clamp(2rem, 5vw, 3.5rem);
   color: var(--gold);
   letter-spacing: 0.1em;
-  animation: pulse 1.5s ease-in-out infinite;
+  animation: sugar-reference-pulse 1.5s ease-in-out infinite;
 }
 
 .preloader-line {
@@ -111,7 +111,7 @@
   height: 1px;
   background: var(--gold);
   margin-top: 1.5rem;
-  animation: expandLine 2s ease forwards;
+  animation: sugar-reference-expandLine 2s ease forwards;
 }
 
 .preloader-sub {
@@ -122,10 +122,10 @@
   margin-top: 0.8rem;
   text-transform: uppercase;
   opacity: 0;
-  animation: fadeIn 2s ease 0.5s forwards;
+  animation: sugar-reference-fadeIn 2s ease 0.5s forwards;
 }
 
-@keyframes pulse {
+@keyframes sugar-reference-pulse {
 
   0%,
   100% {
@@ -137,13 +137,13 @@
   }
 }
 
-@keyframes expandLine {
+@keyframes sugar-reference-expandLine {
   to {
     width: 200px;
   }
 }
 
-@keyframes fadeIn {
+@keyframes sugar-reference-fadeIn {
   to {
     opacity: 1;
   }
@@ -344,7 +344,7 @@ nav.scrolled {
   color: var(--gold);
   margin-bottom: 1.5rem;
   opacity: 0;
-  animation: slideUp 1s ease 0.5s forwards;
+  animation: sugar-reference-slideUp 1s ease 0.5s forwards;
 }
 
 .hero-title {
@@ -355,7 +355,7 @@ nav.scrolled {
   color: var(--white);
   margin-bottom: 0.2em;
   opacity: 0;
-  animation: slideUp 1s ease 0.7s forwards;
+  animation: sugar-reference-slideUp 1s ease 0.7s forwards;
 }
 
 .hero-title em {
@@ -370,7 +370,7 @@ nav.scrolled {
   font-style: italic;
   color: var(--cream);
   opacity: 0;
-  animation: slideUp 1s ease 0.9s forwards;
+  animation: sugar-reference-slideUp 1s ease 0.9s forwards;
   margin-bottom: 2.5rem;
   font-weight: 300;
 }
@@ -381,7 +381,7 @@ nav.scrolled {
   background: var(--gold);
   margin: 1.5rem auto;
   opacity: 0;
-  animation: expandLine 1s ease 1.1s forwards;
+  animation: sugar-reference-expandLine 1s ease 1.1s forwards;
 }
 
 .hero-cta {
@@ -390,7 +390,7 @@ nav.scrolled {
   justify-content: center;
   flex-wrap: wrap;
   opacity: 0;
-  animation: slideUp 1s ease 1.3s forwards;
+  animation: sugar-reference-slideUp 1s ease 1.3s forwards;
 }
 
 .btn-gold {
@@ -453,7 +453,7 @@ nav.scrolled {
   align-items: center;
   gap: 0.5rem;
   opacity: 0;
-  animation: fadeIn 1s ease 2s forwards;
+  animation: sugar-reference-fadeIn 1s ease 2s forwards;
 }
 
 .hero-scroll span {
@@ -468,10 +468,10 @@ nav.scrolled {
   width: 1px;
   height: 50px;
   background: linear-gradient(to bottom, var(--gold), transparent);
-  animation: scrollLine 1.5s ease infinite;
+  animation: sugar-reference-scrollLine 1.5s ease infinite;
 }
 
-@keyframes scrollLine {
+@keyframes sugar-reference-scrollLine {
   0% {
     transform: scaleY(0);
     transform-origin: top
@@ -493,7 +493,7 @@ nav.scrolled {
   }
 }
 
-@keyframes slideUp {
+@keyframes sugar-reference-slideUp {
   from {
     opacity: 0;
     transform: translateY(30px)
@@ -517,7 +517,7 @@ nav.scrolled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  animation: rotateSlow 20s linear infinite;
+  animation: sugar-reference-rotateSlow 20s linear infinite;
   opacity: 0.7;
 }
 
@@ -546,7 +546,7 @@ nav.scrolled {
   text-transform: uppercase;
 }
 
-@keyframes rotateSlow {
+@keyframes sugar-reference-rotateSlow {
   to {
     transform: rotate(360deg);
   }
@@ -716,24 +716,24 @@ section {
 }
 
 /* ===== MARQUEE ===== */
-.marquee-section {
+.sugar-reference-marquee-section {
   padding: 1.5rem 0;
   background: var(--gold);
   overflow: hidden;
   white-space: nowrap;
 }
 
-.marquee-track {
+.sugar-reference-marquee-track {
   display: inline-flex;
   gap: 3rem;
-  animation: marquee 20s linear infinite;
+  animation: sugar-reference-marquee 20s linear infinite;
 }
 
-.marquee-section:hover .marquee-track {
+.sugar-reference-marquee-section:hover .sugar-reference-marquee-track {
   animation-play-state: paused;
 }
 
-.marquee-item {
+.sugar-reference-marquee-item {
   font-family: var(--font-sans);
   font-size: 0.6rem;
   letter-spacing: 0.3em;
@@ -742,12 +742,12 @@ section {
   font-weight: 500;
 }
 
-.marquee-dot {
+.sugar-reference-marquee-dot {
   color: rgba(10, 10, 8, 0.4);
   font-size: 0.5rem;
 }
 
-@keyframes marquee {
+@keyframes sugar-reference-marquee {
   to {
     transform: translateX(-50%);
   }
@@ -1005,7 +1005,7 @@ section {
   inset: -8px;
   border: 1px solid rgba(201, 168, 76, 0.3);
   border-radius: 50%;
-  animation: pulseRing 2s ease infinite;
+  animation: sugar-reference-pulseRing 2s ease infinite;
 }
 
 .play-btn svg {
@@ -1032,7 +1032,7 @@ section {
   opacity: 0.7;
 }
 
-@keyframes pulseRing {
+@keyframes sugar-reference-pulseRing {
   0% {
     transform: scale(1);
     opacity: 1
@@ -1138,11 +1138,11 @@ section {
   height: 100%;
   background: var(--gold);
   border-radius: 2px;
-  animation: barFill 1.5s ease forwards;
+  animation: sugar-reference-barFill 1.5s ease forwards;
   transform-origin: left;
 }
 
-@keyframes barFill {
+@keyframes sugar-reference-barFill {
   from {
     transform: scaleX(0)
   }
@@ -1990,7 +1990,7 @@ footer {
 .sugar-reference-home .sugar-ref-contact-copy { max-width:54ch; margin:30px 0; color:var(--warm-grey); font-size:17px; line-height:1.8; }
 .sugar-reference-home .sugar-ref-contact-actions { display:flex; flex-wrap:wrap; gap:12px; }
 .sugar-reference-home .sugar-ref-contact-actions .btn-outline { display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 24px; }
-.sugar-reference-home .sugar-ref-marquee-pair { display:inline-flex; align-items:center; }
+.sugar-reference-home .sugar-ref-sugar-reference-marquee-pair { display:inline-flex; align-items:center; }
 .sugar-reference-home .gallery-item { display:block; width:100%; border:0; padding:0; background:transparent; color:inherit; font:inherit; cursor:zoom-in; text-align:left; }
 .sugar-reference-home .gallery-item img { object-fit:cover; }
 .sugar-reference-home .sugar-ref-footer { background:var(--black); }
