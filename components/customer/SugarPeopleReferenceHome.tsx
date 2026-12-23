@@ -54,7 +54,10 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
   const phoneHref = restaurant.phone?.replace(/[^\d+]/g, '');
   const galleryOverrides = storefrontContent.galleryImageUrls.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
   const visibleGallery = galleryOverrides.length
-    ? gallery.map((item, index) => ({ ...item, src: galleryOverrides[index] || item.src }))
+    ? galleryOverrides.map((src, index) => ({
+        ...(gallery[index] ?? { label: `Gallery image ${index + 1}`, alt: `Sugar People gallery image ${index + 1}`, size: '' }),
+        src,
+      }))
     : gallery;
   const sugarThemeStyle = {
     ...themeStyle(restaurant.theme),
@@ -230,7 +233,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
         <div className="video-container">
           <div className="video-header reveal"><p className="section-label">A Taste of Our World</p><h2 className="section-title">Watch the <em>Experience</em></h2><div className="gold-line" /><p className="sugar-ref-menu-intro">Step inside Sugar People and feel the heartbeat of Soweto</p></div>
           <div className="video-wrapper reveal">
-            {!videoLoaded ? <button type="button" className="video-placeholder" onClick={() => setVideoLoaded(true)}><span className="play-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span><span className="video-caption">Play Promotional Video</span></button> : storefrontContent.experienceVideoUrl ? <video src={storefrontContent.experienceVideoUrl} controls autoPlay playsInline className="sugar-ref-video-player" /> : storefrontContent.experienceImageUrl ? <img src={storefrontContent.experienceImageUrl} alt="Sugar People experience" className="sugar-ref-video-player" /> : <video src={sugarPeopleAssets.video} controls autoPlay playsInline className="sugar-ref-video-player" />}
+            {!videoLoaded ? <button type="button" className="video-placeholder" onClick={() => setVideoLoaded(true)}><span className="play-btn"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span><span className="video-caption">Play Promotional Video</span></button> : storefrontContent.experienceVideoUrl ? <video src={storefrontContent.experienceVideoUrl} controls autoPlay playsInline className="sugar-ref-video-player" /> : <video src={sugarPeopleAssets.video} controls autoPlay playsInline className="sugar-ref-video-player" />}
           </div>
         </div>
       </section>
@@ -248,7 +251,7 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
         </div>
       </section>
 
-      <div className="parallax-quote"><blockquote className="reveal">“In Soweto, every meal is a <em>celebration</em> — a conversation between flavour, memory, and the promise of tomorrow.”</blockquote><cite className="reveal">— Sugar People Soweto, Vilakazi Street</cite></div>
+      <div className="parallax-quote" style={storefrontContent.experienceImageUrl ? { backgroundImage: `linear-gradient(rgba(10,10,8,.66), rgba(10,10,8,.66)), url("${storefrontContent.experienceImageUrl}")` } : undefined}><blockquote className="reveal">“In Soweto, every meal is a <em>celebration</em> — a conversation between flavour, memory, and the promise of tomorrow.”</blockquote><cite className="reveal">— Sugar People Soweto, Vilakazi Street</cite></div>
 
       <section id="location" className="sugar-ref-location">
         <div className="location-container">
