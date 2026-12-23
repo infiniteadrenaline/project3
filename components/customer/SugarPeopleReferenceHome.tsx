@@ -53,8 +53,6 @@ export function SugarPeopleReferenceHome({ restaurant, categories, hours, isOpen
     const timer = window.setTimeout(() => setPreloading(false), 2200);
     const onScroll = () => {
       setBackTop(window.scrollY > 400);
-      const hero = document.querySelector('.sugar-reference-home .hero-bg') as HTMLElement | null;
-      if (hero) hero.style.transform = `scale(1.05) translateY(${window.scrollY * 0.3}px)`;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
 
