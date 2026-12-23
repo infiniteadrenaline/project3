@@ -60,6 +60,7 @@ export default async function SiteLayout({
         statusLabel={now.label}
         customer={customer ? { name: customer.name } : null}
         navStyle="transparent"
+        acceptsOrders={restaurant.acceptsOrders}
       />
       <main className="sugar-customer-main flex-1">{children}</main>
 
@@ -71,7 +72,11 @@ export default async function SiteLayout({
           <Link href={`/r/${restaurant.slug}/menu`}>Menu</Link>
           <Link href={`/r/${restaurant.slug}#experience`}>Experience</Link>
           <Link href={`/r/${restaurant.slug}#visit`}>Visit</Link>
-          <Link href={`/r/${restaurant.slug}/chat`}>Contact</Link>
+          <Link href={`/r/${restaurant.slug}/menu`}>Full menu</Link>
+          {restaurant.acceptsOrders ? <Link href={`/r/${restaurant.slug}/order`}>Order online</Link> : null}
+          <Link href={`/r/${restaurant.slug}/reserve`}>Reserve</Link>
+          <Link href={`/r/${restaurant.slug}/chat`}>Chat</Link>
+          <Link href={`/r/${restaurant.slug}/my`}>My visits</Link>
         </nav>
         <div className="sugar-footer-bottom">
           <span>© {new Date().getFullYear()} {restaurant.name}</span>
