@@ -1,4 +1,5 @@
 /* Full port of the Sugar People reference stylesheet, isolated to this tenant homepage. */
+:root { --font-montserrat: 'Montserrat', Arial, sans-serif; }
 @scope (.sugar-reference-home) {
 :scope {
   --font-display: var(--site-heading-font, var(--font-editorial, 'Playfair Display', Georgia, serif));
